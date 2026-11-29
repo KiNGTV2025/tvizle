@@ -316,6 +316,29 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
     private var recGen = 0
     private var startToken = 0            // gecikmeli başlatmaları iptal etmek için
     private var lastRecDestroyAt = 0L     // son recognizer.destroy() zamanı (SystemClock.uptimeMillis)
+    // v14.5: tek tanıyıcıyı canlı tut. Her komuttan sonra destroy()+yeniden create() döngüsü bu kutuda 3. oturumda
+    // ses servisini kilitliyordu. Biten oturumun tanıyıcısı yok edilmeden "park edilir", sonraki komutta yeniden kullanılır.
+    private var keepRec: SpeechRecognizer? = null
+    private val keepIdleRunnable = Runnable { destroyParked("boşta 60 sn") }
+    private fun destroyParked(why: String) {
+        uiHandler.removeCallbacks(keepIdleRunnable)
+        val k = keepRec ?: return
+        keepRec = null
+        runCatching { k.setRecognitionListener(noopRecListener) }
+        runCatching { k.cancel() }
+        lastRecDestroyAt = SystemClock.uptimeMillis() + REC_DESTROY_DELAY_MS
+        uiHandler.postDelayed({ runCatching { k.destroy() }; slog("park edilmiş tanıyıcı yok edildi ($why)") }, REC_DESTROY_DELAY_MS)
+    }
+    private fun parkRecognizer(r: SpeechRecognizer, gen: Int) {
+        if (gen != recGen || recognizer !== r) return
+        if (silentFails >= 2) { destroyRecognizer(sessionEnded = true); return }   // ses gelmiyorsa tam sıfırlama
+        recGen++; startToken++; sessLive = false; recognizer = null
+        runCatching { r.setRecognitionListener(noopRecListener) }
+        destroyParked("yenisi park edildi")
+        keepRec = r
+        uiHandler.postDelayed(keepIdleRunnable, 60_000L)
+        slog("tanıyıcı park edildi (yok edilmedi)")
+    }
     @Volatile private var sessLive = false  // v13.8: sonuç/hata gelmiş (bitmiş) oturuma stopListening() gönderilmesin
 
     /** v13.8: cihazdaki ses tanıma servisleri (Google önce). Varsayılan servis üst üste sessiz kalırsa sırayla diğerleri denenir. */
@@ -1293,6 +1316,7 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
             if (startSpeechViaIntent(lang, maxAlt)) return
         }
         if (silentFails >= 2) slog("üst üste $silentFails sessiz oturum → tam sıfırlama")
+        if (silentFails >= 2) destroyParked("tam sıfırlama")
         destroyRecognizer(immediate = true)
         val token = startToken
         val wait = (lastRecDestroyAt + REC_COOLDOWN_MS - SystemClock.uptimeMillis()).coerceIn(0L, REC_COOLDOWN_MS + REC_DESTROY_DELAY_MS)
@@ -1308,7 +1332,10 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
         // v13.8: 2+ sessiz oturumdan sonra varsayılan servis yerine cihazdaki diğer tanıma servislerini sırayla dene
         val svcs = if (silentFails >= 2) recServices() else emptyList()
         val comp = if (svcs.isNotEmpty()) svcs[(silentFails - 2) % svcs.size] else null
-        val r = try {
+        val reuse = if (comp == null) keepRec else null
+        if (reuse != null) { keepRec = null; uiHandler.removeCallbacks(keepIdleRunnable); slog("park edilmiş tanıyıcı yeniden kullanılıyor") }
+        else destroyParked("yeni oturum")
+        val r = reuse ?: try {
             if (comp != null) { slog("alternatif servis: ${comp.flattenToShortString()}"); SpeechRecognizer.createSpeechRecognizer(this, comp) }
             else SpeechRecognizer.createSpeechRecognizer(this)
         } catch (t: Throwable) { slog("servis seçilemedi: ${t.javaClass.simpleName}"); SpeechRecognizer.createSpeechRecognizer(this) }
@@ -1430,7 +1457,7 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
 
     /** Oturum bittiğinde (sonuç/hata) recognizer'ı ana iş parçacığında bırak; aynı oturum hâlâ güncelse yok et. */
     private fun releaseRecognizer(r: SpeechRecognizer, gen: Int) {
-        uiHandler.post { if (gen == recGen && recognizer === r) destroyRecognizer(sessionEnded = true) }
+        uiHandler.post { if (gen == recGen && recognizer === r) parkRecognizer(r, gen) }
     }
 
     private fun alts(b: Bundle?): JSONArray {
@@ -1856,6 +1883,7 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
         mediaSession?.isActive = false           // arka plandayken müzik/navigasyon uygulamasının tuşlarını çalma
         if (btnReceiverOn) { runCatching { unregisterReceiver(mediaBtnReceiver) }; btnReceiverOn = false }
         // Başka uygulamaya geçişte Android ses tanıma servisini ve mikrofonu hemen bırak.
+        destroyParked("onPause")
         destroyRecognizer(immediate = true)
         if (!pipLayoutActive && !(Build.VERSION.SDK_INT >= Build.VERSION_CODES.N && isInPictureInPictureMode)) {
             // WebView tarafındaki HTML5 video/ses oturumlarını da kapat; yalnızca
@@ -1870,6 +1898,7 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
 
     override fun onDestroy() {
         destroyRecognizer(immediate = true)
+        destroyParked("onDestroy")
         mediaSession?.release(); mediaSession = null
         fileCb?.onReceiveValue(null); fileCb = null
         if (dlReceiverOn) { runCatching { unregisterReceiver(dlCompleteReceiver) }; dlReceiverOn = false }
