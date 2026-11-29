@@ -1170,6 +1170,7 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
     }
 
     // ───────── Tanı / kurtarma yardımcıları ─────────
+    private var keyAt = 0L               // son asistan/ses tuşu basış zamanı (tuştan→mikrofon hazır gecikmesini ölçmek için)
     private var silentFails = 0          // üst üste "hiç ses gelmeyen" oturum sayısı
     private var sessStartAt = 0L
     private var voiceUiSuppressUntil = 0L
@@ -1313,15 +1314,16 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
         var gotAny = false
         var ready = false
         var heard = false
+        var rmsMax = -100f            // oturum boyunca görülen en yüksek mikrofon seviyesi (dB); hiç değişmiyorsa mikrofondan ses gelmiyor demektir
         sessStartAt = SystemClock.uptimeMillis()
         slog("oturum başladı attempt=$attempt lang=$lang")
         val tag = if (lang.length == 2) lang.lowercase() + "-" + lang.uppercase() else lang
 
         r.setRecognitionListener(object : RecognitionListener {
             private fun live() = gen == recGen
-            override fun onReadyForSpeech(p: Bundle?) { if (live()) { ready = true; slog("hazır (" + (SystemClock.uptimeMillis() - sessStartAt) + " ms)"); jsSR("start"); jsSR("audiostart") } }
-            override fun onBeginningOfSpeech() { if (live()) { heard = true; jsSR("speechstart") } }
-            override fun onRmsChanged(v: Float) {}
+            override fun onReadyForSpeech(p: Bundle?) { if (live()) { ready = true; slog("hazır (" + (SystemClock.uptimeMillis() - sessStartAt) + " ms, tuştan " + (if (keyAt > 0L) (SystemClock.uptimeMillis() - keyAt).toString() else "?") + " ms)"); jsSR("start"); jsSR("audiostart") } }
+            override fun onBeginningOfSpeech() { if (live()) { heard = true; slog("konuşma algılandı rmsMax=" + rmsMax); jsSR("speechstart") } }
+            override fun onRmsChanged(v: Float) { if (v > rmsMax) rmsMax = v }
             override fun onBufferReceived(b: ByteArray?) {}
             override fun onEndOfSpeech() { if (live()) jsSR("speechend") }
             override fun onEvent(t: Int, b: Bundle?) {}
@@ -1345,7 +1347,7 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
             override fun onError(e: Int) {
                 if (!live()) return
                 sessLive = false
-                slog("hata kodu=$e heard=$heard ready=$ready gotAny=$gotAny " + micDiag())
+                slog("hata kodu=$e heard=$heard ready=$ready gotAny=$gotAny rmsMax=$rmsMax " + micDiag())
                 // Servis meşgul / istemci hatası: JS'e hata göstermeden yerel olarak yeniden dene
                 if (!gotAny && attempt < 2 && (e == SpeechRecognizer.ERROR_RECOGNIZER_BUSY ||
                             e == SpeechRecognizer.ERROR_CLIENT || e == 10 /* ERROR_TOO_MANY_REQUESTS */)) {
@@ -1568,7 +1570,7 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
     override fun dispatchKeyEvent(e: KeyEvent): Boolean {
         if (onTvDevice && !inPip() && (e.keyCode == KeyEvent.KEYCODE_ASSIST || e.keyCode == KeyEvent.KEYCODE_VOICE_ASSIST ||
                     e.keyCode == KeyEvent.KEYCODE_SEARCH)) {
-            if (e.action == KeyEvent.ACTION_DOWN && e.repeatCount == 0) { slog("asistan tuşu yakalandı kod=${e.keyCode}"); exportSpeechLog(); triggerInAppVoice() }
+            if (e.action == KeyEvent.ACTION_DOWN && e.repeatCount == 0) { keyAt = SystemClock.uptimeMillis(); slog("asistan tuşu yakalandı kod=${e.keyCode}"); exportSpeechLog(); triggerInAppVoice() }
             return true
         }
         // PiP'teyken kumandanın OK/yön/menü/oynat tuşları tam ekrana döndürür (Android TV'de PiP'e odaklanılamıyor).
@@ -1835,9 +1837,9 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
             val f = IntentFilter(Intent.ACTION_MEDIA_BUTTON).apply { priority = 1000 }
             runCatching { registerReceiver(mediaBtnReceiver, f); btnReceiverOn = true }
         }
+        checkPendingInstallResume()      // önce izin dönüşünü yakala (süreç öldüyse modal/args geri yüklenir)
         maybeCheckForUpdate()
         startUpdateWatch()
-        checkPendingInstallResume()
         ensureUpdBanner()
     }
 
@@ -2154,89 +2156,170 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
         if (bps >= 1048576f) String.format(java.util.Locale.forLanguageTag("tr-TR"), "%.1f MB/sn", bps / 1048576f)
         else String.format(java.util.Locale.forLanguageTag("tr-TR"), "%d KB/sn", (bps / 1024f).toInt())
 
-    /** Üstten animasyonla inen, sayfayı aşağı iten (butonlara binmeyen) güncelleme modalı. Kumanda ile kullanılır. */
+    private var updIdleText = "Güncelleme var"
+    private var updNotesDlg: android.app.Dialog? = null
+
+    /** Sistemin kendi (beyaz/kesik görünen) odak vurgusunu kapatır; odağı biz çiziyoruz. */
+    private fun noSysHighlight(v: View) {
+        if (Build.VERSION.SDK_INT >= 26) runCatching { v.setDefaultFocusHighlightEnabled(false) }
+    }
+
+    /**
+     * Kumanda odak halkası: dışta kalın halka (tema metin rengi), 1 dp boşluk, içte dolu düğme.
+     * Halka görünümün KENDİ sınırları içinde çizilir ve kartın kenarından en az 10 dp uzaktadır: asla kesilmez.
+     */
+    private fun focusBg(fill: Int, ring: Int, focused: Boolean): android.graphics.drawable.Drawable {
+        val ringD = GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE; cornerRadius = dp(40).toFloat(); setColor(Color.TRANSPARENT)
+            if (focused) setStroke(dp(3), ring)
+        }
+        val fillD = GradientDrawable().apply { shape = GradientDrawable.RECTANGLE; cornerRadius = dp(40).toFloat(); setColor(fill) }
+        return android.graphics.drawable.LayerDrawable(arrayOf<android.graphics.drawable.Drawable>(ringD, fillD))
+            .apply { setLayerInset(1, dp(4), dp(4), dp(4), dp(4)) }
+    }
+
+    /** kind 0: vurgu rengiyle dolu ana düğme — kind 1: yumuşak saydam ikincil düğme. */
+    private fun upBtnFill(kind: Int, focused: Boolean): Int =
+        if (kind == 0) (if (focused) blendColor(thAcc, Color.WHITE, 0.20f) else thAcc)
+        else withAlpha(thText, if (focused) 0.26f else 0.10f)
+
+    private fun styleUpdBtn(v: View, kind: Int) {
+        noSysHighlight(v)
+        v.background = focusBg(upBtnFill(kind, v.isFocused), thText, v.isFocused)
+        v.setOnFocusChangeListener { _, f ->
+            v.background = focusBg(upBtnFill(kind, f), thText, f)
+            v.animate().scaleX(if (f) 1.06f else 1f).scaleY(if (f) 1.06f else 1f).setDuration(120).start()
+        }
+    }
+
+    /** "i" düğmesi: sürüm notlarını, modalla aynı temada şık bir pencerede gösterir (kumandayla kaydırılır). */
+    private fun showUpdNotes(title: String, msg: String) {
+        runCatching {
+            updNotesDlg?.dismiss()
+            val dlg = android.app.Dialog(this)
+            dlg.requestWindowFeature(android.view.Window.FEATURE_NO_TITLE)
+            val box = android.widget.LinearLayout(this).apply {
+                orientation = android.widget.LinearLayout.VERTICAL
+                setPadding(dp(24), dp(22), dp(24), dp(14))
+                background = GradientDrawable().apply {
+                    setColor(thBg); cornerRadius = dp(24).toFloat(); setStroke(dp(1), withAlpha(thText, 0.16f))
+                }
+            }
+            val t = android.widget.TextView(this).apply {
+                text = title; textSize = 18f; setTypeface(typeface, android.graphics.Typeface.BOLD); setTextColor(thText)
+            }
+            box.addView(t)
+            val maxH = (resources.displayMetrics.heightPixels * 0.55f).toInt()
+            val sc = UpdMaxHeightScroll(this, maxH).apply { isFocusable = true; isVerticalScrollBarEnabled = false; noSysHighlight(this) }
+            val body = android.widget.TextView(this).apply {
+                text = msg; textSize = 14.5f; setTextColor(withAlpha(thText, 0.86f)); setLineSpacing(0f, 1.18f)
+            }
+            sc.addView(body)
+            box.addView(sc, android.widget.LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(12) })
+            val ok = android.widget.TextView(this).apply {
+                text = "Tamam"; textSize = 15f; gravity = Gravity.CENTER
+                setTypeface(typeface, android.graphics.Typeface.BOLD); setTextColor(thOn)
+                isFocusable = true; isClickable = true; setPadding(dp(28), 0, dp(28), 0)
+                setOnClickListener { dlg.dismiss() }
+            }
+            styleUpdBtn(ok, 0)
+            box.addView(ok, android.widget.LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(52)).apply { topMargin = dp(10); gravity = Gravity.END })
+            dlg.setContentView(box)
+            dlg.window?.apply {
+                setBackgroundDrawable(android.graphics.drawable.ColorDrawable(Color.TRANSPARENT))
+                val w = Math.min((resources.displayMetrics.widthPixels * 0.92f).toInt(), dp(560))
+                setLayout(w, ViewGroup.LayoutParams.WRAP_CONTENT)
+                setDimAmount(0.6f)
+            }
+            dlg.setOnDismissListener { updNotesDlg = null }
+            updNotesDlg = dlg
+            dlg.show()
+            ok.requestFocus()
+        }
+    }
+
+    /** Üstten animasyonla inen, sayfayı aşağı iten (butonlara binmeyen) şık güncelleme kartı. Kumanda ile kullanılır. */
     private fun showUpdateBanner(apkUrl: String, versionName: String, sizeBytes: Long, notes: String, code: Int, chime: Boolean = true) {
         if (updBanner != null || isFinishing) return
         updHidden = false
         updArgs = UpdArgs(apkUrl, versionName, sizeBytes, notes, code)
         val ver = versionName.trim().removePrefix("ÜmitTV").trim().ifBlank { "yeni sürüm" }
         val verLabel = if (ver.firstOrNull()?.isDigit() == true) "v$ver" else ver
-        val sub = verLabel + if (sizeBytes > 0) "  •  " + Math.max(1L, Math.round(sizeBytes / 1048576.0)).toString() + " MB" else ""
-        val ORANGE = Color.parseColor("#F97316"); val AMBER = Color.parseColor("#FBBF24")
+        val sizeTxt = if (sizeBytes > 0) Math.max(1L, Math.round(sizeBytes / 1048576.0)).toString() + " MB" else ""
+        val title = "ÜmitTV  $verLabel"
+        updIdleText = if (sizeTxt.isNotEmpty()) "Yeni sürüm hazır  •  $sizeTxt" else "Yeni sürüm hazır"
         val sbH = resources.getIdentifier("status_bar_height", "dimen", "android").let { if (it > 0) resources.getDimensionPixelSize(it) else 0 }
 
-        val title = verLabel + if (sizeBytes > 0) "  •  " + Math.max(1L, Math.round(sizeBytes / 1048576.0)).toString() + " MB" else ""
-
-        // Düz üst şerit: arkada soldan sağa dolan ilerleme, önde simge • metin • düğmeler. Renkler seçili temadan gelir.
-        val card = FrameLayout(this).apply { elevation = dp(16).toFloat() }
+        // Yüzen yuvarlak kart: arkada soldan sağa dolan ilerleme, önde rozet • metin • düğmeler. Renkler seçili temadan gelir.
+        val card = FrameLayout(this).apply {
+            elevation = dp(18).toFloat(); clipToOutline = true; clipChildren = false; clipToPadding = false
+        }
+        noSysHighlight(card)
         val prog = UpdProgressView(this)
         card.addView(prog, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
 
         val row = android.widget.LinearLayout(this).apply {
             orientation = android.widget.LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(14), sbH + dp(10), dp(12), dp(10))
+            clipChildren = false; clipToPadding = false
+            setPadding(dp(16), dp(12), dp(10), dp(12))
         }
+        val badge = FrameLayout(this)
         val cloud = UpdCloudIcon(this)
-        row.addView(cloud, android.widget.LinearLayout.LayoutParams(dp(30), dp(30)))
+        badge.addView(cloud, FrameLayout.LayoutParams(dp(26), dp(26), Gravity.CENTER))
+        row.addView(badge, android.widget.LinearLayout.LayoutParams(dp(46), dp(46)))
+
         val texts = android.widget.LinearLayout(this).apply { orientation = android.widget.LinearLayout.VERTICAL }
         val titleTv = android.widget.TextView(this).apply {
-            text = title; textSize = 16.5f; setTypeface(typeface, android.graphics.Typeface.BOLD); maxLines = 1
+            text = title; textSize = 17f; setTypeface(typeface, android.graphics.Typeface.BOLD); maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.END
         }
         texts.addView(titleTv)
-        val subTv = android.widget.TextView(this).apply { text = "Güncelleme var"; textSize = 13f; maxLines = 1 }
+        val subTv = android.widget.TextView(this).apply {
+            text = updIdleText; textSize = 13f; maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END
+        }
         texts.addView(subTv)
         row.addView(texts, android.widget.LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { leftMargin = dp(14); rightMargin = dp(8) })
 
-        // kind 0: tema vurgu rengiyle dolu (i, Güncelle/Kur) — kind 1: saydam (✕)
-        fun roundBg(kind: Int, r: Int, focused: Boolean) = GradientDrawable().apply {
-            setColor(if (kind == 0) thAcc else Color.TRANSPARENT); cornerRadius = dp(r).toFloat()
-            if (focused) setStroke(dp(3), thText)
-        }
-        fun styleBtn(v: View, kind: Int, r: Int) {
-            v.background = roundBg(kind, r, false)
-            v.setOnFocusChangeListener { _, f ->
-                v.background = roundBg(kind, r, f)
-                v.animate().scaleX(if (f) 1.08f else 1f).scaleY(if (f) 1.08f else 1f).setDuration(120).start()
-            }
-        }
+        // Düğmeler: görünür gövde 4 dp içeride; odak halkası boşluğa çizilir (kesilmez).
         val infoBtn = android.widget.TextView(this).apply {
             text = "i"; textSize = 17f; gravity = Gravity.CENTER
             setTypeface(android.graphics.Typeface.SERIF, android.graphics.Typeface.BOLD)
             isFocusable = true; isClickable = true
-            setOnClickListener {
-                val msg = notes.trim().ifBlank { title }
-                runCatching { android.app.AlertDialog.Builder(this@MainActivity).setTitle("ÜmitTV " + ver).setMessage(msg).setPositiveButton("Tamam", null).show() }
-            }
+            setOnClickListener { showUpdNotes("ÜmitTV $verLabel", notes.trim().ifBlank { "Yeni sürüm yayınlandı." }) }
         }
-        row.addView(infoBtn, android.widget.LinearLayout.LayoutParams(dp(34), dp(34)))
+        row.addView(infoBtn, android.widget.LinearLayout.LayoutParams(dp(48), dp(48)))
         val priBtn = android.widget.TextView(this).apply {
             text = "Güncelle"; textSize = 15f; gravity = Gravity.CENTER
             setTypeface(typeface, android.graphics.Typeface.BOLD); isFocusable = true; isClickable = true
-            setPadding(dp(20), 0, dp(20), 0)
+            setPadding(dp(26), 0, dp(26), 0)
             setOnClickListener { onUpdPrimaryClick() }
         }
-        row.addView(priBtn, android.widget.LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(44)).apply { leftMargin = dp(12) })
+        row.addView(priBtn, android.widget.LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(52)).apply { leftMargin = dp(6) })
         val xBtn = android.widget.TextView(this).apply {
-            text = "✕"; textSize = 20f; gravity = Gravity.CENTER
+            text = "✕"; textSize = 17f; gravity = Gravity.CENTER
             isFocusable = true; isClickable = true
             setOnClickListener { if (!updBusy) snoozeUpdate() }
         }
-        row.addView(xBtn, android.widget.LinearLayout.LayoutParams(dp(44), dp(44)).apply { leftMargin = dp(4) })
+        row.addView(xBtn, android.widget.LinearLayout.LayoutParams(dp(48), dp(48)).apply { leftMargin = dp(6) })
         card.addView(row, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         card.isFocusable = true
 
-        // Seçili temanın renklerini şeride uygular (önce varsayılan turuncu, sayfadan okununca güncellenir)
+        // Seçili temanın renklerini karta uygular (önce varsayılan turuncu, sayfadan okununca güncellenir)
         updThemeApply = {
-            card.setBackgroundColor(thBg)
-            prog.setFillColor(blendColor(thBg, thAcc, 0.30f))
-            cloud.setIconColor(thText)
+            card.background = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, intArrayOf(blendColor(thBg, thAcc, 0.16f), thBg)).apply {
+                cornerRadius = dp(24).toFloat(); setStroke(dp(1), withAlpha(thText, 0.16f))
+            }
+            badge.background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(withAlpha(thAcc, 0.24f)) }
+            prog.setFillColor(withAlpha(thAcc, 0.30f))
+            cloud.setIconColor(thAcc)
             titleTv.setTextColor(thText)
-            subTv.setTextColor(if (updBusy || updState == UPD_ERR) thText else withAlpha(thText, 0.68f))
-            infoBtn.setTextColor(thOn); priBtn.setTextColor(thOn); xBtn.setTextColor(thText)
-            styleBtn(infoBtn, 0, 17); styleBtn(priBtn, 0, 22); styleBtn(xBtn, 1, 22)
+            subTv.setTextColor(if (updBusy || updState == UPD_ERR) thText else withAlpha(thText, 0.72f))
+            infoBtn.setTextColor(thText); priBtn.setTextColor(thOn); xBtn.setTextColor(thText)
+            styleUpdBtn(infoBtn, 1); styleUpdBtn(priBtn, 0); styleUpdBtn(xBtn, 1)
         }
         updThemeApply?.invoke()
         readPageTheme()
+        uiHandler.postDelayed({ if (updBanner === card) readPageTheme() }, 1500)   // sayfa geç yüklendiyse (süreç yeniden başladıysa) tema yine oturur
 
         updBanner = card; updCard = card; updBtn = priBtn; updSecBtn = xBtn; updInfoBtn = infoBtn
         updStatusTv = subTv; updPctTv = android.widget.TextView(this); updDetailTv = android.widget.TextView(this)
@@ -2244,9 +2327,12 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
 
         // sayfayı kartın altına it: kart hiçbir butonun üstüne binmesin
         card.addOnLayoutChangeListener { _, _, _, _, b, _, _, _, _ ->
-            if (updBanner === card) animateWebTop(b)
+            if (updBanner === card) animateWebTop(b + dp(10))
         }
-        val lp = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP)
+        val side = dp(if (onTvDevice) 28 else 12)      // TV'de overscan payı: kart ekran kenarında kesilmez
+        val lp = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP).apply {
+            leftMargin = side; rightMargin = side; topMargin = sbH + dp(if (onTvDevice) 20 else 10)
+        }
         root.addView(card, lp)
         card.bringToFront()
 
@@ -2294,7 +2380,7 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
             x.visibility = if (showX) View.VISIBLE else View.GONE
         }
         when (st) {
-            UPD_IDLE -> { buttons(true, true); pri.text = "Güncelle"; sub?.text = "Güncelleme var"; pv?.indeterminate = false; pv?.setTarget(0f) }
+            UPD_IDLE -> { buttons(true, true); pri.text = "Güncelle"; sub?.text = updIdleText; pv?.indeterminate = false; pv?.setTarget(0f) }
             UPD_PREP -> { buttons(false, false); sub?.text = "Hazırlanıyor…"; pv?.indeterminate = true }
             UPD_PERM -> { buttons(false, false); sub?.text = "İzin bekleniyor… (açılan ekranda izni aç, sonra geri dön)"; pv?.indeterminate = true }
             UPD_DL -> { buttons(false, false); sub?.text = "İndiriliyor…"; if (pv != null && pv.target <= 0f) pv.indeterminate = true }
@@ -2482,6 +2568,7 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
             awaitingInstallPermission = true
             // Android, "bilinmeyen kaynaklar" izni verilince uygulama sürecini öldürebilir (özellikle TV box'larda): durumu kalıcı tut.
             getSharedPreferences("umittv", MODE_PRIVATE).edit().putString("upd_perm_url", apkUrl).putLong("upd_perm_at", System.currentTimeMillis()).apply()
+            persistUpdArgs()
             setUpdState(UPD_PERM)
             toast("Kurulum için bir sonraki ekranda ÜmitTV'ye izin ver")
             try {
@@ -2495,30 +2582,47 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
         startApkDownload(apkUrl)
     }
 
-    /** Ayarlar ekranından dönünce: izin verildiyse indirmeye devam et, verilmediyse modal yerinde kalır. */
+    /** İzin ekranına gitmeden önce güncelleme bilgisini kalıcı yazar: Android izin verilince süreci öldürürse modal geri kurulabilsin. */
+    private fun persistUpdArgs() {
+        val a = updArgs ?: return
+        runCatching {
+            val j = JSONObject().put("url", a.url).put("ver", a.ver).put("size", a.size)
+                .put("notes", a.notes).put("code", a.code).put("sha", updExpectedSha)
+            getSharedPreferences("umittv", MODE_PRIVATE).edit().putString("upd_perm_args", j.toString()).apply()
+        }
+    }
+
+    private fun restoreUpdArgs(url: String) {
+        if (updArgs != null) return
+        val sp = getSharedPreferences("umittv", MODE_PRIVATE)
+        val j = runCatching { JSONObject(sp.getString("upd_perm_args", "") ?: "") }.getOrNull()
+        updArgs = if (j != null) UpdArgs(j.optString("url", url).ifBlank { url }, j.optString("ver", ""), j.optLong("size", 0L), j.optString("notes", ""), j.optInt("code", 0))
+        else UpdArgs(url, "", 0L, "", 0)
+        val sh = j?.optString("sha", "") ?: ""
+        if (updExpectedSha.isEmpty() && UpdateUtil.isValidSha256(sh)) updExpectedSha = sh
+    }
+
+    /** Ayarlar ekranından dönünce: izin verildiyse indirmeye devam et, verilmediyse modal yerinde kalır (hata + "Tekrar dene"). */
     private fun checkPendingInstallResume(fromResult: Boolean = false) {
         if (!awaitingInstallPermission) {
-            // Uygulama izin ekranındayken öldürüldüyse (süreç yeniden başladı): izin verildiyse indirmeyi kaldığı yerden başlat
+            // Uygulama/aktivite izin ekranındayken öldürüldüyse (Android izin verilince süreci yeniden başlatır): modalı geri getir.
             val sp = getSharedPreferences("umittv", MODE_PRIVATE)
-            val pu = sp.getString("upd_perm_url", null)
-            if (pu != null) {
-                val fresh = System.currentTimeMillis() - sp.getLong("upd_perm_at", 0L) < 10L * 60 * 1000
-                if (canInstallUnknown() || !fresh) {
-                    sp.edit().remove("upd_perm_url").remove("upd_perm_at").apply()
-                    if (fresh && updState != UPD_DL && updState != UPD_PREP && pendingDownloadId == -1L && !ownDlActive) {
-                        updHidden = false
-                        ensureUpdBanner()
-                        setUpdState(UPD_PREP)
-                        startApkDownload(pu)
-                    }
-                }
-            }
+            val pu = sp.getString("upd_perm_url", null) ?: return
+            val fresh = System.currentTimeMillis() - sp.getLong("upd_perm_at", 0L) < 10L * 60 * 1000
+            if (fresh) restoreUpdArgs(pu)
+            sp.edit().remove("upd_perm_url").remove("upd_perm_at").remove("upd_perm_args").apply()
+            if (!fresh || isFinishing) return
+            updHidden = false
+            ensureUpdBanner()
+            if (updState == UPD_DL || updState == UPD_PREP || pendingDownloadId != -1L || ownDlActive) return
+            if (canInstallUnknown()) { setUpdState(UPD_PREP); startApkDownload(pu) }
+            else setUpdState(UPD_ERR, "Kurulum izni verilmedi")
             return
         }
         val granted = canInstallUnknown()
         if (!granted && !fromResult) return          // izin ekranı hâlâ açık olabilir; sonucu bekle
         awaitingInstallPermission = false
-        getSharedPreferences("umittv", MODE_PRIVATE).edit().remove("upd_perm_url").remove("upd_perm_at").apply()
+        getSharedPreferences("umittv", MODE_PRIVATE).edit().remove("upd_perm_url").remove("upd_perm_at").remove("upd_perm_args").apply()
         val u = pendingApkUrl; pendingApkUrl = null
         updHidden = false
         ensureUpdBanner()
@@ -2812,6 +2916,13 @@ private class UpdProgressView(ctx: Context) : View(ctx) {
         } else if (shown > 0.002f) {
             c.drawRect(0f, 0f, w * shown, h, fill)
         }
+    }
+}
+
+/** Yüksekliği sınırlı ScrollView (sürüm notları ekrana sığmazsa kumandayla kaydırılır). */
+private class UpdMaxHeightScroll(ctx: Context, private val maxH: Int) : android.widget.ScrollView(ctx) {
+    override fun onMeasure(w: Int, h: Int) {
+        super.onMeasure(w, View.MeasureSpec.makeMeasureSpec(maxH, View.MeasureSpec.AT_MOST))
     }
 }
 
