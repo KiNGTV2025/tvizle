@@ -322,6 +322,9 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
     private fun recServices(): List<android.content.ComponentName> = runCatching {
         packageManager.queryIntentServices(Intent(android.speech.RecognitionService.SERVICE_INTERFACE), 0)
             .mapNotNull { ri -> ri.serviceInfo?.let { android.content.ComponentName(it.packageName, it.name) } }
+            // v14.4: Katniss (Google TV arama/Asistan) kumanda mikrofonunun sahibi; üçüncü taraf olarak ona bağlanmak
+            // kutuda mikrofon yolunu kilitleyip Asistan/YouTube'u da susturuyordu (yeniden başlatana kadar). Rotasyondan çıkarıldı.
+            .filter { !it.packageName.contains("katniss") && !it.className.contains("tvsearch", ignoreCase = true) }
             .sortedByDescending { it.packageName.startsWith("com.google.") }
     }.getOrDefault(emptyList())
 
@@ -1571,6 +1574,11 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
         if (onTvDevice && !inPip() && (e.keyCode == KeyEvent.KEYCODE_ASSIST || e.keyCode == KeyEvent.KEYCODE_VOICE_ASSIST ||
                     e.keyCode == KeyEvent.KEYCODE_SEARCH)) {
             if (e.action == KeyEvent.ACTION_DOWN && e.repeatCount == 0) { keyAt = SystemClock.uptimeMillis(); slog("asistan tuşu yakalandı kod=${e.keyCode}"); exportSpeechLog(); triggerInAppVoice() }
+            // v14.4: basılı tut-konuş: tuş 600 ms'den uzun basılıp bırakıldıysa konuşma bitti say, tanıyıcıyı durdur (sonuç hemen gelsin)
+            if (e.action == KeyEvent.ACTION_UP && keyAt > 0L && SystemClock.uptimeMillis() - keyAt > 600L) {
+                val r = recognizer
+                if (r != null && sessLive) { slog("tuş bırakıldı → stopListening"); runCatching { r.stopListening() } }
+            }
             return true
         }
         // PiP'teyken kumandanın OK/yön/menü/oynat tuşları tam ekrana döndürür (Android TV'de PiP'e odaklanılamıyor).
