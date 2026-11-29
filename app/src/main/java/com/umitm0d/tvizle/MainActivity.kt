@@ -1195,6 +1195,12 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
             val src = File(getExternalFilesDir(null) ?: filesDir, "speech_log.txt")
             if (!src.exists()) { if (force) toast("Henüz ses günlüğü yok"); return }
             val bytes = src.readBytes()
+            // Günlüğü telefon kumanda panelindeki "TV'den gelen kayıtlar" bölümüne de gönder (TV box'tan dosya almak zor).
+            // Panel eşleşmemişse sayfa tarafı sessizce yok sayar.
+            runCatching {
+                val txt = String(bytes, Charsets.UTF_8).takeLast(60_000)
+                web.evaluateJavascript("try{window.umitSpeechLogUpload&&window.umitSpeechLogUpload(" + org.json.JSONObject.quote(txt) + ")}catch(e){}", null)
+            }
             if (Build.VERSION.SDK_INT >= 29) {
                 val col = android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI
                 runCatching { contentResolver.delete(col, android.provider.MediaStore.Downloads.DISPLAY_NAME + "=?", arrayOf("umit_speech_log.txt")) }
