@@ -299,11 +299,12 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
         web.evaluateJavascript("(function(){try{var e=document.getElementById('umit-early');if(e)e.remove();}catch(x){}})()", null)
         web.alpha = 1f
         web.requestFocus()   // kumanda tuşları kesin sayfaya gitsin
-        // sayfa aynı kanalı yüklemediyse (üyelik engeli, farklı kanal vb.) erken oynatmayı durdur
-        // Kumanda tuşuyla erken açıldıysa sayfa henüz yayını devralmamış olabilir: yayını kesme.
-        if (!fromKey) uiHandler.postDelayed({
-            if (!earlyAdopted && !isFinishing && !isDestroyed) runCatching { nv.stop() }
-        }, 6000)
+        // Sayfa hazır olsa bile kanal listesi / üyelik denetimi arka planda yükleniyor olabilir.
+        // Erken başlatılan son yayını yalnızca "henüz devralınmadı" diye durdurma:
+        // bu, açılıştan birkaç saniye sonra siyah ekran ve yayın kesilmesine yol açıyordu.
+        // Sayfa farklı bir kanal seçtiğinde VideoBridge.load() zaten yeni yayını yükleyerek
+        // mevcut yayını değiştirecektir. Aynı kanal istendiğinde ise earlyHealthy() ile
+        // mevcut ExoPlayer örneği korunur.
     }
 
     private lateinit var nv: NativeVideo
