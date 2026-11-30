@@ -79,6 +79,9 @@ open class MainActivity : Activity() {
 
 
     companion object {
+        /** v14.6: MicAccessibility servisi için ön plandaki aktivite ve servisin açık olup olmadığı. */
+        @Volatile var current: java.lang.ref.WeakReference<MainActivity>? = null
+        @Volatile var micServiceOn = false
         private const val REQ_FILE = 4101
         private const val REQ_AUDIO = 4102
         private const val REQ_VOICE_UI = 4110
@@ -115,6 +118,8 @@ open class MainActivity : Activity() {
         }
         /** SpeechRecognizer yok edildikten sonra yenisini açmadan önce beklenecek süre (ms). */
         private const val REC_COOLDOWN_MS = 900L
+        /** v14.6: false = çalışan v22 APK gibi her komutta yeni tanıyıcı; true = v14.5'in park/yeniden kullanma denemesi. */
+        private const val REC_REUSE = false
         /** destroy() öncesi cancel()'ın Google ses servisine ulaşması için beklenen süre (ms). */
         private const val REC_DESTROY_DELAY_MS = 300L
         /** onReadyForSpeech bu sürede gelmezse servis bağlantısı takılmış sayılır (ms). */
@@ -1457,7 +1462,7 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
 
     /** Oturum bittiğinde (sonuç/hata) recognizer'ı ana iş parçacığında bırak; aynı oturum hâlâ güncelse yok et. */
     private fun releaseRecognizer(r: SpeechRecognizer, gen: Int) {
-        uiHandler.post { if (gen == recGen && recognizer === r) parkRecognizer(r, gen) }
+        uiHandler.post { if (gen == recGen && recognizer === r) { if (REC_REUSE) parkRecognizer(r, gen) else destroyRecognizer(sessionEnded = true) } }
     }
 
     private fun alts(b: Bundle?): JSONArray {
@@ -1587,6 +1592,19 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
     private fun inPip(): Boolean = Build.VERSION.SDK_INT >= Build.VERSION_CODES.N && isInPictureInPictureMode
 
     /** v13.8: kumandadaki Google Asistan / arama tuşu → Asistan yerine uygulamanın kendi sesli komutunu aç. */
+    private var micHintShown = false
+    /** MicAccessibility servisi mikrofon tuşunu bıraktığında çağırır. */
+    fun onMicKeyFromService() {
+        if (!onTvDevice || inPip()) return
+        keyAt = SystemClock.uptimeMillis(); slog("mikrofon tuşu (erişilebilirlik servisi)"); exportSpeechLog(); triggerInAppVoice()
+    }
+    /** Servis kapalıysa tuş sisteme de gidiyor ve Asistan mikrofonu kapabiliyor: bir kez hatırlat. */
+    private fun hintMicService() {
+        if (micHintShown || micServiceOn) return
+        micHintShown = true
+        toast("Mikrofon tuşu için: Ayarlar → Erişilebilirlik → ÜmitTV Mikrofon Tuşu'nu aç")
+    }
+
     private fun triggerInAppVoice() {
         if (!::web.isInitialized || !isTrustedUrl(web.url)) return
         web.evaluateJavascript("(function(){try{if(typeof toggleVoiceCommand==='function'){toggleVoiceCommand();return 1}}catch(e){}return 0})()", null)
@@ -1598,9 +1616,8 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
     }
 
     override fun dispatchKeyEvent(e: KeyEvent): Boolean {
-        if (onTvDevice && !inPip() && (e.keyCode == KeyEvent.KEYCODE_ASSIST || e.keyCode == KeyEvent.KEYCODE_VOICE_ASSIST ||
-                    e.keyCode == KeyEvent.KEYCODE_SEARCH)) {
-            if (e.action == KeyEvent.ACTION_DOWN && e.repeatCount == 0) { keyAt = SystemClock.uptimeMillis(); slog("asistan tuşu yakalandı kod=${e.keyCode}"); exportSpeechLog(); triggerInAppVoice() }
+        if (onTvDevice && !inPip() && MicAccessibility.isMic(e)) {
+            if (e.action == KeyEvent.ACTION_DOWN && e.repeatCount == 0) { keyAt = SystemClock.uptimeMillis(); slog("asistan tuşu yakalandı kod=${e.keyCode} tarama=${e.scanCode}"); exportSpeechLog(); hintMicService(); triggerInAppVoice() }
             // v14.4: basılı tut-konuş: tuş 600 ms'den uzun basılıp bırakıldıysa konuşma bitti say, tanıyıcıyı durdur (sonuç hemen gelsin)
             if (e.action == KeyEvent.ACTION_UP && keyAt > 0L && SystemClock.uptimeMillis() - keyAt > 600L) {
                 val r = recognizer
@@ -1867,6 +1884,7 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
 
     override fun onResume() {
         super.onResume(); web.onResume(); immersive(); nv.onHostStart(); gv.onHostStart()
+        current = java.lang.ref.WeakReference(this)
         mediaSession?.isActive = true            // direksiyon medya tuşları bu uygulamaya gelsin
         if (!btnReceiverOn) {
             val f = IntentFilter(Intent.ACTION_MEDIA_BUTTON).apply { priority = 1000 }
@@ -1884,6 +1902,7 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
         if (btnReceiverOn) { runCatching { unregisterReceiver(mediaBtnReceiver) }; btnReceiverOn = false }
         // Başka uygulamaya geçişte Android ses tanıma servisini ve mikrofonu hemen bırak.
         destroyParked("onPause")
+        if (current?.get() === this) current = null
         destroyRecognizer(immediate = true)
         if (!pipLayoutActive && !(Build.VERSION.SDK_INT >= Build.VERSION_CODES.N && isInPictureInPictureMode)) {
             // WebView tarafındaki HTML5 video/ses oturumlarını da kapat; yalnızca
