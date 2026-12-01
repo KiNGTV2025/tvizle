@@ -245,7 +245,7 @@ class NativeVideo(
     }
 
     // Görüntü gelmeme koruması: ses çalıp ilk video karesi çizilmezse (donanım dekoder sorunu) yazılım dekoderine geç
-    private var preferSw = false   // DONANIM ZORUNLU: yazılım dekoder hiçbir zaman öncelikli olmaz (bkz. DecoderTweaks.hwOnly); eski "sw" tercihi yok sayılır
+    private var preferSw = false   // İlk deneme donanım; kare gelmezse aynı kaynak yazılım dekoderle yeniden kurulur.; eski "sw" tercihi yok sayılır
     private var hwRebuilds = 0   // donanım dekoder çökerse oynatıcıyı yeniden kurma sayısı (yüklemeye başına en çok 2)
     private var decName = ""
     private var lastDiag = ""
@@ -668,7 +668,7 @@ class NativeVideo(
 
     /** Sayfadan: "sw" = yazılım dekoder öncelikli, "hw" = donanım (varsayılan). Kalıcıdır. */
     fun setDecoder(mode: String) {
-        val sw = false   // "sw" isteği yok sayılır: her zaman donanım
+        val sw = mode.equals("sw", ignoreCase = true)
         act.getSharedPreferences("umittv", android.content.Context.MODE_PRIVATE).edit().putString("dec", if (sw) "sw" else "hw").apply()
         if (sw == preferSw) return
         preferSw = sw
@@ -965,11 +965,12 @@ class NativeVideo(
         applyFit()
     }
 
-    /** Donanım dekoder görüntü vermediyse: oynatıcıyı (yine donanım dekoderle) yeniden kur, kaldığı yerden devam et. */
+    /** Donanım dekoder ses üretip ilk kareyi vermezse yazılım dekoderi öne alıp aynı konumdan devam et. */
     private fun rebuildSoftware() {
         val old = player ?: return
         val pos = old.currentPosition
         val live = old.isCurrentMediaItemLive
+        preferSw = true
         handler.removeCallbacks(retryRun)
         old.release(); player = null
         val p = ensurePlayer()
@@ -977,7 +978,7 @@ class NativeVideo(
         if (!live && pos > 1000) p.seekTo(pos)
         p.playWhenReady = true
         p.prepare()
-        send(JSONObject().put("t", "dbg").put("m", "Donanım dekoder yeniden başlatılıyor…"))
+        send(JSONObject().put("t", "dbg").put("m", "Donanım görüntü vermedi; yazılım dekoder deneniyor…"))
     }
 
     private val retryRun = Runnable {
