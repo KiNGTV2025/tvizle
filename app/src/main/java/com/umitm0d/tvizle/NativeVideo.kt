@@ -9,6 +9,7 @@ import android.widget.ImageView
 import android.os.Handler
 import android.os.Looper
 import android.view.Gravity
+import android.view.Surface
 import android.view.SurfaceView
 import android.view.TextureView
 import android.view.View
@@ -274,6 +275,37 @@ class NativeVideo(
         root.addView(holder, 0, FrameLayout.LayoutParams(0, 0, Gravity.TOP or Gravity.START))
     }
 
+    /**
+     * Android Auto görüntüsü bir VirtualDisplay/Surface üzerinden sunulur. İçerik FPS'ini
+     * Surface'e bildirmek, compositor'ın kareleri hedef ekran yenilemesine daha doğru
+     * zamanlamasına yardımcı olur. Ses/görüntü saatini değiştirmez; yalnızca VOD/AA
+     * görüntü sunum ipucudur. Normal telefon/TV oynatımına dokunulmaz.
+     */
+    private var carFrameRateHint = 0f
+    private fun applyCarFrameRateHint() {
+        if (Build.VERSION.SDK_INT < 30 || act !is CarMainActivity || useTex) return
+        val fps = player?.videoFormat?.frameRate ?: return
+        if (!fps.isFinite() || fps < 20f || fps > 120f) return
+        if (kotlin.math.abs(fps - carFrameRateHint) < 0.5f) return
+        try {
+            val s = surface.holder.surface
+            if (s.isValid) {
+                s.setFrameRate(fps, Surface.FRAME_RATE_COMPATIBILITY_DEFAULT)
+                carFrameRateHint = fps
+                send(JSONObject().put("t", "dbg").put("m", "Android Auto görüntü zamanlaması: ${"%.2f".format(java.util.Locale.US, fps)} FPS"))
+            }
+        } catch (_: Throwable) {}
+    }
+
+    private fun clearCarFrameRateHint() {
+        if (Build.VERSION.SDK_INT < 30 || act !is CarMainActivity || carFrameRateHint <= 0f) return
+        try {
+            val s = surface.holder.surface
+            if (s.isValid) s.setFrameRate(0f, Surface.FRAME_RATE_COMPATIBILITY_DEFAULT)
+        } catch (_: Throwable) {}
+        carFrameRateHint = 0f
+    }
+
     // ───────────── ExoPlayer ─────────────
     private fun ensurePlayer(): ExoPlayer {
         player?.let { return it }
@@ -299,6 +331,7 @@ class NativeVideo(
             override fun onPositionDiscontinuity(
                 oldPosition: Player.PositionInfo, newPosition: Player.PositionInfo, reason: Int) = pushState()
             override fun onVideoSizeChanged(videoSize: VideoSize) {
+                applyCarFrameRateHint()
                 if (videoSize.height > 0) applyDisplayMode(videoSize.height)
                 if (videoSize.height >= 2000) setTexture(true) else if (videoSize.height in 1..1500) setTexture(forceTex)
                 if (videoSize.height > 0) {
@@ -316,6 +349,7 @@ class NativeVideo(
                 }
             }
             override fun onRenderedFirstFrame() {
+                applyCarFrameRateHint()
                 firstFrame = true
                 anyFrameEver = true
                 updateShield()
@@ -623,6 +657,7 @@ class NativeVideo(
         closeVavooProxy()
         handler.removeCallbacks(tick); handler.removeCallbacks(retryRun)
         loaded = false; everReady = false
+        clearCarFrameRateHint()
         restoreDisplayMode()
         player?.let { it.stop(); it.clearMediaItems() }
         levelRefs = emptyList(); audioRefs = emptyList()
