@@ -62,3 +62,6 @@ Selamünaleyküm
 
 ## 16.6
 - YouTube Pro (gömülü) artık her zaman öncelikli: eski sürümlerin kaydettiği "6 saat düz mod" ayarı silinir, takılma olursa düz moda kalıcı geçilmez; Pro önbellek/veri temizlenerek yeniden denenir.
+
+## 16.8
+- YouTube Pro ayar ekranı: Türkçe çeviri, Instagram bağlantısı yerine Telegram (@umitmod, gerçek Telegram logosu), imza "By ÜmitMod", disclaimer/kaynak kodu yazısı silindi.

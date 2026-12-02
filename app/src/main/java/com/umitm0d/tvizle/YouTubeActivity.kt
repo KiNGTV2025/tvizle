@@ -272,7 +272,7 @@ class YouTubeActivity : Activity() {
 
         web.loadUrl(if (tvMode) "https://www.youtube.com/tv" else "https://m.youtube.com/")
         backBtn.bringToFront()
-        Toast.makeText(this, if (safeMode) "YouTube (düz mod) 16.6" else "YouTube Pro (gömülü) 16.6", Toast.LENGTH_SHORT).show()
+        Toast.makeText(this, if (safeMode) "YouTube (düz mod) 16.8" else "YouTube Pro (gömülü) 16.8", Toast.LENGTH_SHORT).show()
         web.requestFocus()
     }
 
@@ -637,10 +637,10 @@ class YouTubeActivity : Activity() {
         /** YT PRO ayar ekranı: Türkçe çeviri, Instagram→Telegram (@umitmod), imza "By ÜmitMod", disclaimer silinir. */
         private const val TR_JS = """(function(){try{if(window.__umTr)return;window.__umTr=1;
 var D={'YT PRO Settings':'YT PRO Ayarları','Liked Videos':'Beğenilen Videolar','Check for Updates':'Güncellemeleri Denetle','Autoskip Sponsors':'Sponsorları Otomatik Atla','Gesture Controls':'Hareket Kontrolleri','Miniplayer Gesture':'Mini Oynatıcı Hareketi','Force Zoom':'Zorla Yakınlaştır','Background Play':'Arka Planda Oynat','Please follow Habitius on Instagram':'Telegram\'da bize katılın','For daily habit,lifestyle and health tips':'İletişim: @umitmod','Made with':'','by Prateek Chaubey':'By ÜmitMod','Prateek Chaubey':'By ÜmitMod','Enter Youtube URL':'YouTube bağlantısını girin','Picture in Picture':'Pencere İçinde Pencere','Picture-in-Picture':'Pencere İçinde Pencere','Block Ads':'Reklamları Engelle','Ad Block':'Reklam Engelleyici','Download':'İndir','Downloads':'İndirilenler','Close':'Kapat','Cancel':'İptal','Save':'Kaydet','Update':'Güncelle','Dark Mode':'Karanlık Mod','Theme':'Tema','Language':'Dil','Quality':'Kalite','Speed':'Hız','Autoplay':'Otomatik Oynat','Loop':'Döngü','Volume':'Ses','Brightness':'Parlaklık'};
-var DISC=/disclaimer|not affiliated|unofficial|trademark|educational purposes|responsib/i;
+var DISC=/disclaimer|not affiliated|unofficial|trademark|educational|javascript injection|source code|github\.com|prateek|YTPRO|responsib/i;
 function tg(el){var pill=el;while(pill.parentElement&&pill.parentElement.textContent.trim()===pill.textContent.trim())pill=pill.parentElement;
 if(pill.dataset.umtg)return;pill.dataset.umtg='1';pill.style.background='linear-gradient(90deg,#1b6fa8,#229ED9)';pill.style.borderColor='#229ED9';
-var im=pill.querySelectorAll('img,svg');for(var i=0;i<im.length;i++){var sp=document.createElement('span');sp.textContent='\u2708';sp.style.cssText='font-size:30px;margin:0 10px;color:#fff';im[i].replaceWith(sp)}}
+var im=pill.querySelectorAll('img,svg');for(var i=0;i<im.length;i++){var sp=document.createElement('span');sp.innerHTML='<svg width="46" height="46" viewBox="0 0 24 24"><circle cx="12" cy="12" r="12" fill="#fff"/><path fill="#229ED9" d="M16.906 7.224c.1-.002.321.023.465.14a.506.506 0 0 1 .171.325c.016.093.036.306.02.472-.18 1.898-.962 6.502-1.36 8.627-.168.9-.499 1.201-.82 1.23-.696.065-1.225-.46-1.9-.902-1.056-.693-1.653-1.124-2.678-1.8-1.185-.78-.417-1.21.258-1.91.177-.184 3.247-2.977 3.307-3.23.007-.032.014-.15-.056-.212s-.174-.041-.249-.024c-.106.024-1.793 1.14-5.061 3.345-.48.33-.913.49-1.302.48-.428-.008-1.252-.241-1.865-.44-.752-.245-1.349-.374-1.297-.789.027-.216.325-.437.893-.663 3.498-1.524 5.83-2.529 6.998-3.014 3.332-1.386 4.025-1.627 4.476-1.635z"/></svg>';sp.style.cssText='display:flex;margin:0 12px;flex:none';im[i].replaceWith(sp)}}
 function pass(){try{
 var w=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT),n,list=[];while(n=w.nextNode())list.push(n);
 for(var i=0;i<list.length;i++){n=list[i];var t=n.nodeValue.trim();if(!t)continue;
@@ -648,10 +648,10 @@ if(D.hasOwnProperty(t)){var pe=n.parentElement;n.nodeValue=D[t];
 if(t==='For daily habit,lifestyle and health tips'&&pe)tg(pe);
 if(/Prateek/.test(t)&&pe){var a=pe.closest('a');if(a)a.removeAttribute('href')}}
 else if(DISC.test(t)&&t.length<900){var e=n.parentElement;if(!e||e.closest('[data-umtg]'))continue;
-if(e.querySelector('input,button,[role=switch]')||/Background Play|Arka Planda/.test(e.textContent))continue;
-var nx=e.nextElementSibling,pv=e.previousElementSibling;e.remove();
-if(nx&&DISC.test(nx.textContent)&&!nx.querySelector('input,button'))nx.remove();
-if(pv&&/^\s*(disclaimer|uyarı)\s*[:]?\s*$/i.test(pv.textContent))pv.remove()}}
+var BAD=/Developer Mode|Report Bugs|Become a Sponsor|Ayarları|ÜmitMod|Telegram|Background Play|Arka Planda/;
+if(BAD.test(e.textContent)||e.querySelector('input,button,[role=switch]'))continue;
+while(e.parentElement&&e.parentElement!==document.body&&!BAD.test(e.parentElement.textContent)&&!e.parentElement.querySelector('input,button,[role=switch]'))e=e.parentElement;
+e.remove()}}
 var ins=document.querySelectorAll('input[placeholder]');for(var j=0;j<ins.length;j++){var ph=ins[j].getAttribute('placeholder');if(D[ph])ins[j].setAttribute('placeholder',D[ph])}
 }catch(e){}}
 document.addEventListener('click',function(ev){var p=ev.target&&ev.target.closest&&ev.target.closest('[data-umtg]');if(!p)return;
