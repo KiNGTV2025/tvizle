@@ -72,6 +72,9 @@ import javax.crypto.spec.SecretKeySpec
 open class MainActivity : Activity() {
     // PiP: sayfa düğmesi ve Android ana ekrana geçişi aynı yerel oynatıcıyı kullanır.
     @Volatile private var autoPipEnabled = true
+    /** YouTube ekranı / güncelleme kurulumu açılırken otomatik PiP'e geçilmesin. */
+    @Volatile private var noPipUntil = 0L
+    private fun suppressPip(ms: Long = 20000L) { noPipUntil = System.currentTimeMillis() + ms }
     private var pipLayoutActive = false
     @Volatile private var lastPipFailure: String = ""
     /** Televizyon / TV kutusu: PiP bu cihazlarda hiçbir yoldan açılmaz (düğme, otomatik, ana ekrana basış). */
@@ -1109,7 +1112,9 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
         @JavascriptInterface
         fun openYoutube(): Boolean {
             if (!trustedForBridge()) return false
+            suppressPip()
             runOnUiThread {
+                try { nv.pause() } catch (_: Throwable) {}
                 try { startActivity(Intent(this@MainActivity, YouTubeActivity::class.java).putExtra(YouTubeActivity.EXTRA_TV, onTvDevice)) } catch (_: Throwable) {}
             }
             return true
@@ -1848,7 +1853,7 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
     @Suppress("DEPRECATION")
     override fun onUserLeaveHint() {
         super.onUserLeaveHint()
-        if (!onTvDevice && autoPipEnabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && nv.isPlayingForPip && !gv.hasActiveCells) {
+        if (!onTvDevice && autoPipEnabled && System.currentTimeMillis() > noPipUntil && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && nv.isPlayingForPip && !gv.hasActiveCells) {
             enterNativePip()
         }
     }
@@ -2638,9 +2643,11 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
             setUpdState(UPD_PERM)
             toast("Kurulum için bir sonraki ekranda ÜmitTV'ye izin ver")
             try {
+                suppressPip(60000L)
                 val i = Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName"))
                 startActivityForResult(i, REQ_INSTALL_SRC)
             } catch (e: Exception) {
+                suppressPip(60000L)
                 startActivityForResult(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES), REQ_INSTALL_SRC)
             }
             return
@@ -2922,6 +2929,7 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
                 setDataAndType(uri, "application/vnd.android.package-archive")
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
             }
+            suppressPip(60000L)
             startActivity(i)
             true
         } catch (e: Exception) {
