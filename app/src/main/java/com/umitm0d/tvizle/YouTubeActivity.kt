@@ -114,8 +114,9 @@ class YouTubeActivity : Activity() {
         alive = true
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         tvMode = intent.getBooleanExtra(EXTRA_TV, false)
-        // Son 6 saat içinde eklentili mod takılıp düz moda düşüldüyse doğrudan düz modla aç
-        safeMode = !tvMode && System.currentTimeMillis() < getSharedPreferences("YTPRO", 0).getLong("safe_until", 0L)
+        // 16.6: YouTube Pro (gömülü) her zaman öncelikli. Eski sürümlerin kaydettiği "6 saat düz mod" kalıntısı silinir.
+        safeMode = false
+        getSharedPreferences("YTPRO", 0).edit().remove("safe_until").apply()
         root = FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
         web = WebView(this).apply {
             setBackgroundColor(Color.BLACK)
@@ -270,7 +271,7 @@ class YouTubeActivity : Activity() {
 
         web.loadUrl(if (tvMode) "https://www.youtube.com/tv" else "https://m.youtube.com/")
         backBtn.bringToFront()
-        Toast.makeText(this, if (safeMode) "YouTube (düz mod) 16.5" else "YouTube Pro (gömülü) 16.5", Toast.LENGTH_SHORT).show()
+        Toast.makeText(this, if (safeMode) "YouTube (düz mod) 16.6" else "YouTube Pro (gömülü) 16.6", Toast.LENGTH_SHORT).show()
         web.requestFocus()
     }
 
@@ -294,16 +295,14 @@ class YouTubeActivity : Activity() {
             val last = synchronized(dbg) { dbg.filter { it.contains("HATA") || it.contains("HTTP") || it.contains("JS:") }.lastOrNull() ?: "hata kaydı yok" }
             when (stage) {
                 1 -> {
-                    // eklentili mod takıldı → düz m.youtube.com (ytpro/reklam engelleyici/araya girme yok)
-                    safeMode = true
-                    getSharedPreferences("YTPRO", 0).edit().putLong("safe_until", System.currentTimeMillis() + 6 * 3600_000L).apply()
-                    Toast.makeText(this, "YouTube Pro yüklenemedi → düz mod\n" + last.takeLast(110), Toast.LENGTH_LONG).show()
-                    try { web.stopLoading(); web.clearCache(true) } catch (_: Throwable) {}
+                    // 16.6: önce YouTube Pro'yu önbelleği temizleyip yeniden dene (düz moda hemen düşme)
+                    Toast.makeText(this, "YouTube Pro yeniden deneniyor\n" + last.takeLast(110), Toast.LENGTH_LONG).show()
+                    try { web.stopLoading(); web.clearCache(true); web.resumeTimers() } catch (_: Throwable) {}
                     web.loadUrl("https://m.youtube.com/")
                 }
                 2 -> {
-                    // düz modda da boş → eski/bozuk çerez ve site verisini temizleyip bir kez daha dene
-                    Toast.makeText(this, "Düz modda da boş → YouTube verisi temizleniyor", Toast.LENGTH_LONG).show()
+                    // Pro yine boş → çerez/site verisini temizleyip Pro ile bir kez daha dene (kalıcı düz moda geçilmez)
+                    Toast.makeText(this, "YouTube verisi temizleniyor, Pro tekrar deneniyor", Toast.LENGTH_LONG).show()
                     try {
                         web.stopLoading()
                         CookieManager.getInstance().removeAllCookies(null)

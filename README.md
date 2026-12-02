@@ -59,3 +59,6 @@ Selamünaleyküm
 ## 16.5
 - YouTube ekranı %70'te takılıp gri iskelet kutularında kalıyordu (eklentili ve düz modda da). Sebep: ÜmitTV ana ekranı arka plana geçerken `WebView.pauseTimers()` çağırıyor; bu çağrı süreçteki TÜM WebView'leri durdurur, YouTube sayfasının ayrıştırma ve JS'i de donuyordu (günlükte JS hatası olmaması bundandı).
 - MainActivity.onStop artık YouTube ekranı açıkken zamanlayıcıları durdurmuyor; YouTubeActivity de açılırken/öne gelirken `resumeTimers()` çağırıyor.
+
+## 16.6
+- YouTube Pro (gömülü) artık her zaman öncelikli: eski sürümlerin kaydettiği "6 saat düz mod" ayarı silinir, takılma olursa düz moda kalıcı geçilmez; Pro önbellek/veri temizlenerek yeniden denenir.
