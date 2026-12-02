@@ -431,10 +431,9 @@ class YouTubeActivity : Activity() {
         @JavascriptInterface fun fullScreen(on: Boolean) {
             runOnUiThread {
                 dlog("fullScreen(" + on + ") " + (web.url ?: "").takeLast(40))
-                // Shorts dikey bir oynatıcıdır; "tam ekran" isteği yatay-dikey döngüsüne yol açıyordu
-                if (on && (web.url ?: "").contains("/shorts")) return@runOnUiThread
+                // Tam ekran yalnızca sistem çubuklarını etkiler; cihaz yönü sabit kalır.
                 desiredFs = on
-                // Hızlı art arda gelen istekleri birleştir: en fazla 1,5 sn'de bir yön değişir (döngüyü keser)
+                // Hızlı art arda gelen istekleri birleştir.
                 uiHandler.removeCallbacks(fsApply)
                 val wait = (1500L - (android.os.SystemClock.elapsedRealtime() - lastFsAt)).coerceAtLeast(0L)
                 uiHandler.postDelayed(fsApply, wait)
@@ -487,8 +486,9 @@ class YouTubeActivity : Activity() {
 
     // ---------------------------------------------------------------- PiP
 
-    // 16.9: YouTube ekranı kendi kendine dönmesin.
-    // Normal sayfa = dikey kilit, tam ekran video = yatay (sensörle sağ/sol), TV = hep yatay.
+    // Ekran yönü cihaz türüne göre sabittir: telefon daima dikey, TV daima yatay.
+    // YouTube tam ekran/Shorts istekleri cihaz yönünü değiştiremez; böylece
+    // WebView resize + YouTube fullscreen olaylarının birbirini tetiklediği döngü önlenir.
     private var ytFullscreen = false
     private var desiredFs = false
     private var lastFsAt = 0L
@@ -496,15 +496,15 @@ class YouTubeActivity : Activity() {
         if (desiredFs != ytFullscreen) {
             ytFullscreen = desiredFs
             lastFsAt = android.os.SystemClock.elapsedRealtime()
-            applyYtOrientation()
+            // Yalnızca sistem çubuklarını gizle/göster; ekran yönünü sabit tut.
             hideSystemUi(ytFullscreen)
         }
     }
     private fun applyYtOrientation() {
-        requestedOrientation = when {
-            tvMode -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
-            ytFullscreen || customView != null -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
-            else -> ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+        requestedOrientation = if (tvMode) {
+            ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
+        } else {
+            ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
         }
     }
 
