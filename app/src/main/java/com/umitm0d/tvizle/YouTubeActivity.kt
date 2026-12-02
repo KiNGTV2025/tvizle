@@ -196,7 +196,7 @@ class YouTubeActivity : Activity() {
 
         web.loadUrl(if (tvMode) "https://www.youtube.com/tv" else "https://m.youtube.com/")
         backBtn.bringToFront()
-        Toast.makeText(this, "YouTube Pro (gömülü) 16.0", Toast.LENGTH_SHORT).show()
+        Toast.makeText(this, "YouTube Pro (gömülü) 16.1", Toast.LENGTH_SHORT).show()
         web.requestFocus()
     }
 
@@ -474,19 +474,8 @@ class YouTubeActivity : Activity() {
             "Access-Control-Allow-Origin" to "*", "Access-Control-Allow-Methods" to "GET, POST, OPTIONS",
             "Access-Control-Allow-Headers" to "*", "Cross-Origin-Resource-Policy" to "cross-origin")
         /** Reklam engelleyici: oynatıcı yanıtlarından reklam alanlarını siler, kalan reklamı atlar/gizler. */
-        private const val ADBLOCK_JS = "(function(){try{var K=['adPlacements','playerAds','adSlots','adBreakHeartbeatParams'];" +
-            "var AK=['adSlotRenderer','promotedSparklesWebRenderer','compactPromotedVideoRenderer','promotedVideoRenderer','displayAdRenderer','companionAdRenderer','inFeedAdLayoutRenderer','bannerPromoRenderer','statementBannerRenderer','adBreakServiceRenderer'];" +
-            "function isAd(x){try{if(!x||typeof x!=='object')return false;for(var i=0;i<AK.length;i++){if(AK[i] in x)return true}" +
-            "if(x.content&&typeof x.content==='object'){for(var j=0;j<AK.length;j++){if(AK[j] in x.content)return true}}" +
-            "if(x.richItemRenderer&&isAd(x.richItemRenderer))return true}catch(e){}return false}" +
-            "function cl(o,d){d=d||0;try{if(!o||typeof o!=='object'||d>14)return o;" +
-            "if(Array.isArray(o)){for(var a=o.length-1;a>=0;a--){if(isAd(o[a]))o.splice(a,1);else cl(o[a],d+1)}return o}" +
-            "for(var i=0;i<K.length;i++){if(K[i] in o)delete o[K[i]];}" +
-            "for(var k in o){var c=o[k];if(c&&typeof c==='object')cl(c,d+1)}}catch(e){}return o}" +
-            "var jp=JSON.parse;JSON.parse=function(){return cl(jp.apply(this,arguments))};" +
-            "var rj=Response.prototype.json;Response.prototype.json=function(){return rj.apply(this,arguments).then(cl)};" +
-            "var v;try{Object.defineProperty(window,'ytInitialPlayerResponse',{configurable:true,get:function(){return v},set:function(x){v=cl(x)}});}catch(e){}" +
-            "var st=document.createElement('style');st.textContent='ytm-promoted-sparkles-web-renderer,ytm-promoted-video-renderer,ytm-companion-ad-renderer,ytm-ad-slot-renderer,ytm-in-feed-ad-layout-renderer,ytm-rich-item-renderer:has(ytm-ad-slot-renderer),ytm-rich-item-renderer:has(ytm-promoted-sparkles-web-renderer),ytm-statement-banner-renderer,ytm-companion-slot,ytm-promoted-sparkles-text-search-renderer,.ad-container,.video-ads,.ytp-ad-module,.ytp-ad-overlay-container,#player-ads,ytd-ad-slot-renderer,ytd-display-ad-renderer{display:none!important}';" +
+        private const val ADBLOCK_JS = "(function(){try{" +
+            "var st=document.createElement('style');st.textContent='ytm-promoted-sparkles-web-renderer,ytm-promoted-video-renderer,ytm-companion-ad-renderer,ytm-ad-slot-renderer,ytm-in-feed-ad-layout-renderer,ytm-rich-item-renderer:has(ytm-ad-slot-renderer),ytm-rich-item-renderer:has(ytm-promoted-sparkles-web-renderer),ytm-statement-banner-renderer,ytm-companion-slot,.ad-container,.video-ads,.ytp-ad-module,.ytp-ad-overlay-container,#player-ads{display:none!important}';" +
             "(document.head||document.documentElement).appendChild(st);var mu=false;" +
             "setInterval(function(){try{var d=document,p=d.querySelector('.html5-video-player'),vd=d.querySelector('video');" +
             "if(p&&p.classList.contains('ad-showing')&&vd){if(!mu){mu=true;vd.dataset.umm=vd.muted?'1':'0'}vd.muted=true;" +
