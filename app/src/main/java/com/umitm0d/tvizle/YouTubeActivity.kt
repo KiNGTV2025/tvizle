@@ -238,7 +238,8 @@ class YouTubeActivity : Activity() {
                     v.evaluateJavascript(PRO_JS, null)
                     v.evaluateJavascript(TR_JS, null)
                     v.evaluateJavascript(ADBLOCK_JS, null)
-                    v.evaluateJavascript(BACKBTN_JS, null)
+                    // 16.9: sayfa içi yedek ÜmitTV düğmesi kaldırıldı (yerel düğmeyle çift görünüyordu)
+                    v.evaluateJavascript("var __b=document.getElementById('umit-back');if(__b)__b.remove();", null)
                 }
                 dlog("bitti " + u.take(80) + (if (safeMode) " [düz]" else " [pro]"))
                 // izleme sayfasından çıkıldıysa arka plan servisini durdur
@@ -430,6 +431,8 @@ class YouTubeActivity : Activity() {
             runOnUiThread {
                 // 16.9: aynı durum tekrar gelirse dokunma (yatay-dikey döngüsünü kıran asıl düzeltme)
                 if (on == ytFullscreen) return@runOnUiThread
+                // Shorts dikey bir oynatıcıdır; "tam ekran" isteği yatay-dikey döngüsüne yol açıyordu
+                if (on && (web.url ?: "").contains("/shorts")) return@runOnUiThread
                 ytFullscreen = on
                 applyYtOrientation()
                 hideSystemUi(on)
@@ -491,6 +494,19 @@ class YouTubeActivity : Activity() {
             ytFullscreen || customView != null -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
             else -> ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
         }
+    }
+
+    override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
+        super.onConfigurationChanged(newConfig)
+        if (!::web.isInitialized) return
+        val fix = Runnable {
+            web.requestLayout()
+            root.requestLayout()
+            web.evaluateJavascript("window.dispatchEvent(new Event('resize'));", null)
+        }
+        web.post(fix)
+        web.postDelayed(fix, 250)
+        web.postDelayed(fix, 700)
     }
 
     private fun onWatchPage(): Boolean {
