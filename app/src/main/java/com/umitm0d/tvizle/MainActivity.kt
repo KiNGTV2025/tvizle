@@ -636,6 +636,19 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
     /** Şu an ekranda duran ana sayfa bize mi ait? (web.url üst çerçevenin adresidir.) */
     private fun pageTrusted(): Boolean = isTrustedUrl(web.url)
 
+    /** Uygulama içi YouTube ekranını açar; canlı yayını durdurur, PiP'i kapatır. UmitVideo ve UmitNative köprülerinden çağrılır. */
+    private fun openYoutubeScreen(): Boolean {
+        suppressPip(3600000L)
+        runOnUiThread {
+            try { nv.pause() } catch (_: Throwable) {}
+            try { web.evaluateJavascript("(function(){try{document.querySelectorAll('video,audio').forEach(function(m){m.pause();});}catch(e){}})()", null) } catch (_: Throwable) {}
+            try { gv.stopAll() } catch (_: Throwable) {}
+            ytOpened = true
+            try { startActivity(Intent(this, YouTubeActivity::class.java).putExtra(YouTubeActivity.EXTRA_TV, onTvDevice).addFlags(Intent.FLAG_ACTIVITY_NO_USER_ACTION)) } catch (_: Throwable) {}
+        }
+        return true
+    }
+
     /** JavaScript bridge çağrıları arka plan thread'inde gelir; WebView URL'sini UI thread'inde doğrula. */
     private fun trustedForBridge(): Boolean {
         if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) return pageTrusted()
@@ -1017,6 +1030,7 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
             autoPipEnabled = enabled   // web.url UI thread dışında okunamaz; yalnızca bool bayrağı
         }
 
+        @JavascriptInterface fun openYoutube(): Boolean = openYoutubeScreen()
         @JavascriptInterface fun play() = ui { nv.play() }
         @JavascriptInterface fun pause() = ui { nv.pause() }
         @JavascriptInterface fun seek(ms: Double) = ui { nv.seek(ms.toLong()) }
@@ -1109,20 +1123,9 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
                     .putExtra(PlayerActivity.EXTRA_REFERER, referer))
             }
         }
-        /** Uygulama içi YouTube ekranını açar (TV'de leanback, telefonda m.youtube.com + YouTube Pro betikleri). */
+        /** Uygulama içi YouTube ekranını açar (UmitNative.openYoutube). */
         @JavascriptInterface
-        fun openYoutube(): Boolean {
-            // Yalnızca uygulama içi YouTube ekranını açar (zararsız) → güven denetimi gerekmez
-            suppressPip(3600000L)
-            runOnUiThread {
-                try { nv.pause() } catch (_: Throwable) {}
-                try { web.evaluateJavascript("(function(){try{document.querySelectorAll('video,audio').forEach(function(m){m.pause();});}catch(e){}})()", null) } catch (_: Throwable) {}
-                try { gv.stopAll() } catch (_: Throwable) {}
-                ytOpened = true
-                try { startActivity(Intent(this@MainActivity, YouTubeActivity::class.java).putExtra(YouTubeActivity.EXTRA_TV, onTvDevice).addFlags(Intent.FLAG_ACTIVITY_NO_USER_ACTION)) } catch (_: Throwable) {}
-            }
-            return true
-        }
+        fun openYoutube(): Boolean = openYoutubeScreen()
         @JavascriptInterface
         fun checkUpdateNow() {
             runOnUiThread {
