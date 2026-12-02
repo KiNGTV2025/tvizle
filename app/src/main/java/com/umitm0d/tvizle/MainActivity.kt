@@ -1105,6 +1105,15 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
                     .putExtra(PlayerActivity.EXTRA_REFERER, referer))
             }
         }
+        /** Uygulama içi YouTube ekranını açar (TV'de leanback, telefonda m.youtube.com + YouTube Pro betikleri). */
+        @JavascriptInterface
+        fun openYoutube(): Boolean {
+            if (!trustedForBridge()) return false
+            runOnUiThread {
+                try { startActivity(Intent(this@MainActivity, YouTubeActivity::class.java).putExtra(YouTubeActivity.EXTRA_TV, onTvDevice)) } catch (_: Throwable) {}
+            }
+            return true
+        }
         @JavascriptInterface
         fun checkUpdateNow() {
             runOnUiThread {

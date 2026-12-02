@@ -99,6 +99,13 @@
 
         <!-- ÜmitTV'nin kendi oynatıcısı (Media3 / ExoPlayer) -->
         <activity
+            android:name=".YouTubeActivity"
+            android:exported="false"
+            android:hardwareAccelerated="true"
+            android:screenOrientation="fullSensor"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode|density"/>
+
+        <activity
             android:name=".PlayerActivity"
             android:exported="false"
             android:screenOrientation="fullSensor"
