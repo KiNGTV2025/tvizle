@@ -196,6 +196,7 @@ class YouTubeActivity : Activity() {
 
         web.loadUrl(if (tvMode) "https://www.youtube.com/tv" else "https://m.youtube.com/")
         backBtn.bringToFront()
+        Toast.makeText(this, "YouTube Pro (gömülü) v5", Toast.LENGTH_SHORT).show()
         web.requestFocus()
     }
 

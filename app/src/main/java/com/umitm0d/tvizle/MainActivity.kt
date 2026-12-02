@@ -1112,7 +1112,7 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
         /** Uygulama içi YouTube ekranını açar (TV'de leanback, telefonda m.youtube.com + YouTube Pro betikleri). */
         @JavascriptInterface
         fun openYoutube(): Boolean {
-            if (!trustedForBridge()) return false
+            // Yalnızca uygulama içi YouTube ekranını açar (zararsız) → güven denetimi gerekmez
             suppressPip(3600000L)
             runOnUiThread {
                 try { nv.pause() } catch (_: Throwable) {}
