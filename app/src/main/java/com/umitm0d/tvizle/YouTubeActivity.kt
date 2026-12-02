@@ -53,6 +53,7 @@ class YouTubeActivity : Activity() {
     private var customView: View? = null
     private var customCb: WebChromeClient.CustomViewCallback? = null
     private var tvMode = false
+    private lateinit var backBtn: android.widget.TextView
 
     @Volatile private var bgActive = false      // YouTube Pro: MainActivity.b
     @Volatile private var bgStarted = false     // YouTube Pro: MainActivity.c
@@ -72,6 +73,33 @@ class YouTubeActivity : Activity() {
         }
         root.addView(web, FrameLayout.LayoutParams(-1, -1))
         setContentView(root)
+
+        // ÜmitTV'ye dön düğmesi (dokunmatik + kumanda D-pad: odaklanınca vurgulanır, TAMAM/ENTER ile çalışır)
+        val dp = resources.displayMetrics.density
+        backBtn = android.widget.TextView(this).apply {
+            text = if (tvMode) "ÜmitTV  (MENÜ / KIRMIZI)" else "ÜmitTV"
+            setCompoundDrawablesWithIntrinsicBounds(R.drawable.ic_umit_back, 0, 0, 0)
+            compoundDrawablePadding = (8 * dp).toInt()
+            setTextColor(Color.WHITE)
+            textSize = 14f
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+            gravity = android.view.Gravity.CENTER
+            setPadding((16 * dp).toInt(), (9 * dp).toInt(), (16 * dp).toInt(), (9 * dp).toInt())
+            isFocusable = true
+            isClickable = true
+            isFocusableInTouchMode = false
+            alpha = 0.92f
+            fun bg(focused: Boolean) = android.graphics.drawable.GradientDrawable().apply {
+                cornerRadius = 24 * dp
+                setColor(if (focused) Color.parseColor("#FF7A00") else Color.parseColor("#CC1A1A1A"))
+                setStroke((2 * dp).toInt(), if (focused) Color.WHITE else Color.parseColor("#66FFFFFF"))
+            }
+            background = bg(false)
+            setOnFocusChangeListener { _, f -> background = bg(f); animate().scaleX(if (f) 1.08f else 1f).scaleY(if (f) 1.08f else 1f).setDuration(120).start() }
+            setOnClickListener { finish() }
+        }
+        root.addView(backBtn, FrameLayout.LayoutParams(-2, -2, android.view.Gravity.BOTTOM or android.view.Gravity.START)
+            .apply { setMargins((12 * dp).toInt(), 0, 0, (18 * dp).toInt()) })
 
         val s = web.settings
         s.javaScriptEnabled = true
@@ -99,6 +127,7 @@ class YouTubeActivity : Activity() {
                 customView = view; customCb = cb
                 root.addView(view, FrameLayout.LayoutParams(-1, -1))
                 web.visibility = View.GONE
+                backBtn.visibility = View.GONE
                 hideSystemUi(true)
             }
             override fun onHideCustomView() { leaveCustomView() }
@@ -348,6 +377,23 @@ class YouTubeActivity : Activity() {
         CookieManager.getInstance().flush()
     }
 
+    // ---------------------------------------------------------------- kumanda kısayolları
+    override fun dispatchKeyEvent(e: android.view.KeyEvent): Boolean {
+        if (e.action == android.view.KeyEvent.ACTION_DOWN && customView == null) {
+            when (e.keyCode) {
+                // MENÜ / KIRMIZI / BİLGİ tuşu → doğrudan ÜmitTV'ye dön
+                android.view.KeyEvent.KEYCODE_MENU, android.view.KeyEvent.KEYCODE_PROG_RED,
+                android.view.KeyEvent.KEYCODE_INFO, android.view.KeyEvent.KEYCODE_BOOKMARK -> { finish(); return true }
+                // Düğmeye odaklıyken AŞAĞI/YUKARI → sayfaya geri odaklan
+                android.view.KeyEvent.KEYCODE_DPAD_DOWN, android.view.KeyEvent.KEYCODE_DPAD_UP,
+                android.view.KeyEvent.KEYCODE_DPAD_RIGHT ->
+                    if (backBtn.isFocused) { backBtn.clearFocus(); web.requestFocus(); return true }
+                else -> {}
+            }
+        }
+        return super.dispatchKeyEvent(e)
+    }
+
     // ---------------------------------------------------------------- tam ekran / geri
 
     private fun leaveCustomView() {
@@ -357,6 +403,7 @@ class YouTubeActivity : Activity() {
         try { customCb?.onCustomViewHidden() } catch (_: Throwable) {}
         customCb = null
         web.visibility = View.VISIBLE
+        backBtn.visibility = View.VISIBLE
         web.requestFocus()
         hideSystemUi(false)
     }
