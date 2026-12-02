@@ -98,6 +98,7 @@ class YouTubeActivity : Activity() {
             background = bg(false)
             setOnFocusChangeListener { _, f -> background = bg(f); animate().scaleX(if (f) 1.08f else 1f).scaleY(if (f) 1.08f else 1f).setDuration(120).start() }
             setOnClickListener { finish() }
+            translationZ = 100 * dp
         }
         root.addView(backBtn, FrameLayout.LayoutParams(-2, -2, android.view.Gravity.BOTTOM or android.view.Gravity.START)
             .apply { setMargins((12 * dp).toInt(), 0, 0, ((if (tvMode) 18 else 76) * dp).toInt()) })
@@ -194,6 +195,7 @@ class YouTubeActivity : Activity() {
         if (Build.VERSION.SDK_INT >= 33) registerReceiver(rcv, f, Context.RECEIVER_NOT_EXPORTED) else registerReceiver(rcv, f)
 
         web.loadUrl(if (tvMode) "https://www.youtube.com/tv" else "https://m.youtube.com/")
+        backBtn.bringToFront()
         web.requestFocus()
     }
 
@@ -224,7 +226,7 @@ class YouTubeActivity : Activity() {
         val hi = html.indexOf("<head", ignoreCase = true)
         if (hi >= 0) {
             val he = html.indexOf('>', hi)
-            if (he >= 0) html = html.substring(0, he + 1) + "<script>" + ADBLOCK_JS + "</script>" + html.substring(he + 1)
+            if (he >= 0) html = html.substring(0, he + 1) + "<script>" + ADBLOCK_JS + BACKBTN_JS + "</script>" + html.substring(he + 1)
         }
         WebResourceResponse("text/html", "utf-8", c.responseCode, "OK", hdr, ByteArrayInputStream(html.toByteArray()))
     } catch (_: Throwable) { null }
@@ -418,11 +420,20 @@ class YouTubeActivity : Activity() {
         else View.SYSTEM_UI_FLAG_VISIBLE
     }
 
+    private var lastBack = 0L
+
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
+        val now = System.currentTimeMillis()
         when {
             customView != null -> leaveCustomView()
-            web.canGoBack() && !atYoutubeHome() -> web.goBack()
+            // 1,5 sn içinde 2. kez geri → her durumda ÜmitTV'ye dön
+            now - lastBack < 1500 -> finish()
+            web.canGoBack() && !atYoutubeHome() -> {
+                lastBack = now
+                web.goBack()
+                Toast.makeText(this, "ÜmitTV'ye dönmek için tekrar GERİ", Toast.LENGTH_SHORT).show()
+            }
             else -> finish()
         }
     }
@@ -479,6 +490,15 @@ class YouTubeActivity : Activity() {
             "var b=d.querySelector('.ytp-skip-ad-button,.ytp-ad-skip-button,.ytp-ad-skip-button-modern,.ytp-skip-ad-button__text');if(b)b.click();" +
             "if(isFinite(vd.duration)&&vd.duration>0)vd.currentTime=vd.duration;}" +
             "else if(mu&&vd){mu=false;if(vd.dataset.umm==='0')vd.muted=false}}catch(e){}},300);}catch(e){}})();"
+        /** Sayfa içi "ÜmitTV" düğmesi (yerel düğme görünmezse yedek): Android.gohome() → ÜmitTV'ye döner. */
+        private const val BACKBTN_JS = "(function(){try{function mk(){try{if(!window.Android||!document.body)return;" +
+            "var b=document.getElementById('umit-back');var fs=!!(document.fullscreenElement||document.webkitFullscreenElement);" +
+            "if(b){b.style.display=fs?'none':'flex';return}" +
+            "b=document.createElement('div');b.id='umit-back';b.setAttribute('role','button');b.tabIndex=0;" +
+            "b.style.cssText='position:fixed;left:12px;bottom:78px;z-index:2147483647;display:flex;align-items:center;gap:8px;background:#1a1a1a;color:#fff;border:2px solid #FF7A00;border-radius:24px;padding:9px 16px;font:700 14px sans-serif;box-shadow:0 2px 10px rgba(0,0,0,.6)';" +
+            "b.innerHTML='<svg width=\\'20\\' height=\\'20\\' viewBox=\\'0 0 24 24\\' fill=\\'#fff\\'><path d=\\'M20,3H10L7.5,5.5V8H9.5V5H20V16H11V18H20A2,2 0 0,0 22,16V5A2,2 0 0,0 20,3ZM2,13.5L7,9V12H14V15H7V18Z\\'/></svg><span>ÜmitTV</span>';" +
+            "b.onclick=function(e){e.preventDefault();e.stopPropagation();try{Android.gohome('')}catch(x){}};" +
+            "document.body.appendChild(b)}catch(e){}}setInterval(mk,700);}catch(e){}})();"
         private const val TT = "if (window.trustedTypes && window.trustedTypes.createPolicy && !window.trustedTypes.defaultPolicy) {" +
             "window.trustedTypes.createPolicy('default', {createHTML: (string) => string,createScriptURL: string => string, createScript: string => string, });}"
         private fun inj(src: String, module: Boolean = false) =
