@@ -234,6 +234,7 @@ class YouTubeActivity : Activity() {
                 if (yt && !safeMode) {
                     // 16.2: reklam engelleyici + sayfa içi düğme artık HTML'e gömülmüyor (sayfa orijinaliyle aynı kalsın), burada enjekte edilir
                     v.evaluateJavascript(PRO_JS, null)
+                    v.evaluateJavascript(TR_JS, null)
                     v.evaluateJavascript(ADBLOCK_JS, null)
                     v.evaluateJavascript(BACKBTN_JS, null)
                 }
@@ -633,6 +634,30 @@ class YouTubeActivity : Activity() {
             "if(h.indexOf('/watch')>-1||h.indexOf('/shorts/')>-1)n++}return n}catch(e){return -1}})()"
         private const val TT = "if (window.trustedTypes && window.trustedTypes.createPolicy && !window.trustedTypes.defaultPolicy) {" +
             "window.trustedTypes.createPolicy('default', {createHTML: (string) => string,createScriptURL: string => string, createScript: string => string, });}"
+        /** YT PRO ayar ekranı: Türkçe çeviri, Instagram→Telegram (@umitmod), imza "By ÜmitMod", disclaimer silinir. */
+        private const val TR_JS = """(function(){try{if(window.__umTr)return;window.__umTr=1;
+var D={'YT PRO Settings':'YT PRO Ayarları','Liked Videos':'Beğenilen Videolar','Check for Updates':'Güncellemeleri Denetle','Autoskip Sponsors':'Sponsorları Otomatik Atla','Gesture Controls':'Hareket Kontrolleri','Miniplayer Gesture':'Mini Oynatıcı Hareketi','Force Zoom':'Zorla Yakınlaştır','Background Play':'Arka Planda Oynat','Please follow Habitius on Instagram':'Telegram\'da bize katılın','For daily habit,lifestyle and health tips':'İletişim: @umitmod','Made with':'','by Prateek Chaubey':'By ÜmitMod','Prateek Chaubey':'By ÜmitMod','Enter Youtube URL':'YouTube bağlantısını girin','Picture in Picture':'Pencere İçinde Pencere','Picture-in-Picture':'Pencere İçinde Pencere','Block Ads':'Reklamları Engelle','Ad Block':'Reklam Engelleyici','Download':'İndir','Downloads':'İndirilenler','Close':'Kapat','Cancel':'İptal','Save':'Kaydet','Update':'Güncelle','Dark Mode':'Karanlık Mod','Theme':'Tema','Language':'Dil','Quality':'Kalite','Speed':'Hız','Autoplay':'Otomatik Oynat','Loop':'Döngü','Volume':'Ses','Brightness':'Parlaklık'};
+var DISC=/disclaimer|not affiliated|unofficial|trademark|educational purposes|responsib/i;
+function tg(el){var pill=el;while(pill.parentElement&&pill.parentElement.textContent.trim()===pill.textContent.trim())pill=pill.parentElement;
+if(pill.dataset.umtg)return;pill.dataset.umtg='1';pill.style.background='linear-gradient(90deg,#1b6fa8,#229ED9)';pill.style.borderColor='#229ED9';
+var im=pill.querySelectorAll('img,svg');for(var i=0;i<im.length;i++){var sp=document.createElement('span');sp.textContent='\u2708';sp.style.cssText='font-size:30px;margin:0 10px;color:#fff';im[i].replaceWith(sp)}}
+function pass(){try{
+var w=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT),n,list=[];while(n=w.nextNode())list.push(n);
+for(var i=0;i<list.length;i++){n=list[i];var t=n.nodeValue.trim();if(!t)continue;
+if(D.hasOwnProperty(t)){var pe=n.parentElement;n.nodeValue=D[t];
+if(t==='For daily habit,lifestyle and health tips'&&pe)tg(pe);
+if(/Prateek/.test(t)&&pe){var a=pe.closest('a');if(a)a.removeAttribute('href')}}
+else if(DISC.test(t)&&t.length<900){var e=n.parentElement;if(!e||e.closest('[data-umtg]'))continue;
+if(e.querySelector('input,button,[role=switch]')||/Background Play|Arka Planda/.test(e.textContent))continue;
+var nx=e.nextElementSibling,pv=e.previousElementSibling;e.remove();
+if(nx&&DISC.test(nx.textContent)&&!nx.querySelector('input,button'))nx.remove();
+if(pv&&/^\s*(disclaimer|uyarı)\s*[:]?\s*$/i.test(pv.textContent))pv.remove()}}
+var ins=document.querySelectorAll('input[placeholder]');for(var j=0;j<ins.length;j++){var ph=ins[j].getAttribute('placeholder');if(D[ph])ins[j].setAttribute('placeholder',D[ph])}
+}catch(e){}}
+document.addEventListener('click',function(ev){var p=ev.target&&ev.target.closest&&ev.target.closest('[data-umtg]');if(!p)return;
+ev.preventDefault();ev.stopPropagation();ev.stopImmediatePropagation();
+try{Android.oplink('https://t.me/umitmod')}catch(x){window.open('https://t.me/umitmod','_blank')}},true);
+setInterval(pass,400);pass();}catch(e){}})();"""
         private fun inj(src: String, module: Boolean = false) =
             "(function () { var script = document.createElement('script');" + (if (module) "script.type='module';" else "") +
                 "script.src='https://youtube.com/ytpro_cdn/npm/$src'; document.body.appendChild(script);  })();"
