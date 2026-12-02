@@ -1931,12 +1931,23 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
         if (current?.get() === this) current = null
         destroyRecognizer(immediate = true)
         if (!pipLayoutActive && !(Build.VERSION.SDK_INT >= Build.VERSION_CODES.N && isInPictureInPictureMode)) {
-            // WebView tarafındaki HTML5 video/ses oturumlarını da kapat; yalnızca
-            // ExoPlayer'ı durdurmak, sayfa içindeki ek medya akışlarını durdurmayabilir.
-            runCatching {
-                web.evaluateJavascript("(function(){try{window.dispatchEvent(new Event('umit-app-background'));}catch(e){}try{document.querySelectorAll('video,audio').forEach(function(m){m.pause();});}catch(e){}try{if(window.voiceRecognition){try{window.voiceRecognition.abort();}catch(e){}}}catch(e){}})()", null)
+            // YouTube ayrı Activity olarak açıldığında ÜmitTV canlı yayını yalnızca
+            // pause edilmez: tamamen durdurulur. Böylece bazı ExoPlayer/HTML medya
+            // oturumlarının arka planda ses vermesi ve geri dönüşte yeniden başlaması önlenir.
+            val enteringYouTube = ytOpened || YouTubeActivity.alive
+            if (enteringYouTube) {
+                runCatching { nv.pause(); nv.stop() }
+                runCatching { gv.stopAll() }
             }
-            nv.onHostStop(); gv.onHostStop()
+            // WebView tarafındaki HTML5 video/ses oturumlarını da kapat.
+            runCatching {
+                val js = if (enteringYouTube)
+                    "(function(){try{window.dispatchEvent(new Event('umit-app-background'));}catch(e){}try{document.querySelectorAll('video,audio').forEach(function(m){m.pause();m.muted=true;m.volume=0;});}catch(e){}try{if(window.voiceRecognition){try{window.voiceRecognition.abort();}catch(e){}}}catch(e){}})()"
+                else
+                    "(function(){try{window.dispatchEvent(new Event('umit-app-background'));}catch(e){}try{document.querySelectorAll('video,audio').forEach(function(m){m.pause();});}catch(e){}try{if(window.voiceRecognition){try{window.voiceRecognition.abort();}catch(e){}}}catch(e){}})()"
+                web.evaluateJavascript(js, null)
+            }
+            if (!enteringYouTube) { nv.onHostStop(); gv.onHostStop() }
         }
         web.onPause(); super.onPause()
     }

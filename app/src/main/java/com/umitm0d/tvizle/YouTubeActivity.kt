@@ -276,7 +276,7 @@ class YouTubeActivity : Activity() {
 
         web.loadUrl(if (tvMode) "https://www.youtube.com/tv" else "https://m.youtube.com/")
         backBtn.bringToFront()
-        Toast.makeText(this, if (safeMode) "YouTube (düz mod) 16.9" else "YouTube Pro (gömülü) 16.9", Toast.LENGTH_SHORT).show()
+        Toast.makeText(this, "ÜMİT TV DEN YOUTUBE SAYFASINA GEÇİLİYOR", Toast.LENGTH_SHORT).show()
         web.requestFocus()
     }
 
