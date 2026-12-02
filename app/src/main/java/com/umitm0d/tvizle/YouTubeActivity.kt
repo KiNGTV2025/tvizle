@@ -111,6 +111,7 @@ class YouTubeActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        alive = true
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         tvMode = intent.getBooleanExtra(EXTRA_TV, false)
         // Son 6 saat içinde eklentili mod takılıp düz moda düşüldüyse doğrudan düz modla aç
@@ -269,7 +270,7 @@ class YouTubeActivity : Activity() {
 
         web.loadUrl(if (tvMode) "https://www.youtube.com/tv" else "https://m.youtube.com/")
         backBtn.bringToFront()
-        Toast.makeText(this, if (safeMode) "YouTube (düz mod) 16.4" else "YouTube Pro (gömülü) 16.4", Toast.LENGTH_SHORT).show()
+        Toast.makeText(this, if (safeMode) "YouTube (düz mod) 16.5" else "YouTube Pro (gömülü) 16.5", Toast.LENGTH_SHORT).show()
         web.requestFocus()
     }
 
@@ -504,6 +505,12 @@ class YouTubeActivity : Activity() {
         web.evaluateJavascript(if (isInPictureInPictureMode) "PIPlayer();" else "removePIP();", null)
     }
 
+    override fun onResume() {
+        super.onResume()
+        // 16.5: MainActivity daha önce pauseTimers() çağırmış olabilir (süreç geneli) → YouTube sayfası donmasın
+        try { web.onResume(); web.resumeTimers() } catch (_: Throwable) {}
+    }
+
     override fun onPause() {
         super.onPause()
         CookieManager.getInstance().flush()
@@ -585,6 +592,7 @@ class YouTubeActivity : Activity() {
     }
 
     override fun onDestroy() {
+        alive = false
         uiHandler.removeCallbacksAndMessages(null)
         try { logEx.shutdown() } catch (_: Throwable) {}
         stopBg()
@@ -595,6 +603,8 @@ class YouTubeActivity : Activity() {
 
     companion object {
         const val EXTRA_TV = "tv"
+        /** YouTube ekranı açık mı? MainActivity.onStop bunu görürse WebView zamanlayıcılarını durdurmaz (süreç geneli etki). */
+        @Volatile @JvmStatic var alive = false
         private const val TV_UA = "Mozilla/5.0 (SMART-TV; LINUX; Tizen 6.0) AppleWebKit/537.36 (KHTML, like Gecko) 76.0.3809.146/6.0 TV Safari/537.36"
         private val SIGNIN = listOf("accounts.google.com", "myaccount.google.com", "accounts.youtube.com",
             "google.com/signin", "google.com/oauth", "googleapis.com/oauth", "/signin", "SetSID")

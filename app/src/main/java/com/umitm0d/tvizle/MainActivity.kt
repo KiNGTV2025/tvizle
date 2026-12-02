@@ -1901,7 +1901,9 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
         // setInterval/setTimeout döngülerinin arka planda CPU tüketmesini engelle.
         // onPause zaten video ve mikrofonu durdurur; burada JS zamanlayıcılarını
         // tamamen askıya alıyoruz. Geri dönünce onStart bunları yeniden açar.
-        runCatching { web.pauseTimers() }
+        // 16.5: pauseTimers() TÜM WebView'ler için (süreç genelinde) geçerlidir. YouTube ekranı açıkken
+        // buraya gelinirse YouTube sayfasının ayrıştırma/JS'i de durup yükleme %70'te donuyordu.
+        if (!YouTubeActivity.alive) runCatching { web.pauseTimers() }
         super.onStop()
     }
 

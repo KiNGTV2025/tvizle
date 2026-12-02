@@ -55,3 +55,7 @@ Selamünaleyküm
 ## 16.4
 - Güvenlik ağı artık sayfa yüklenmesi bitmese de çalışır (önceden yalnızca onPageFinished sonrası kuruluyordu; sayfa hiç bitmeyince hiç tetiklenmiyordu). 10 sn.
 - Günlüğe ilk 70 istek, ana sayfa indirme süresi/boyutu ve yükleme ilerlemesi eklendi (hangi isteğin takıldığını görmek için).
+
+## 16.5
+- YouTube ekranı %70'te takılıp gri iskelet kutularında kalıyordu (eklentili ve düz modda da). Sebep: ÜmitTV ana ekranı arka plana geçerken `WebView.pauseTimers()` çağırıyor; bu çağrı süreçteki TÜM WebView'leri durdurur, YouTube sayfasının ayrıştırma ve JS'i de donuyordu (günlükte JS hatası olmaması bundandı).
+- MainActivity.onStop artık YouTube ekranı açıkken zamanlayıcıları durdurmuyor; YouTubeActivity de açılırken/öne gelirken `resumeTimers()` çağırıyor.
