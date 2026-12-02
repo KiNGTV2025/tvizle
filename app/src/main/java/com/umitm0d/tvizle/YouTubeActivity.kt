@@ -61,10 +61,18 @@ class YouTubeActivity : Activity() {
     private var bgTitle = ""; private var bgSub = ""; private var bgIcon = ""; private var bgDur = 0L
     private var receiver: BroadcastReceiver? = null
 
+    // 16.2: YouTube iskelet (gri kutular) ekranında takılırsa eklentisiz "düz mod"a düşme güvenlik ağı
+    @Volatile private var safeMode = false
+    private var safeNotified = false
+    private val uiHandler = android.os.Handler(android.os.Looper.getMainLooper())
+    private val feedCheck = Runnable { checkFeed() }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         tvMode = intent.getBooleanExtra(EXTRA_TV, false)
+        // Son 6 saat içinde eklentili mod takılıp düz moda düşüldüyse doğrudan düz modla aç
+        safeMode = !tvMode && System.currentTimeMillis() < getSharedPreferences("YTPRO", 0).getLong("safe_until", 0L)
         root = FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
         web = WebView(this).apply {
             setBackgroundColor(Color.BLACK)
@@ -152,7 +160,7 @@ class YouTubeActivity : Activity() {
                 return !isAllowedHost(h)   // YouTube/Google dışına gitme
             }
             override fun shouldInterceptRequest(v: WebView, req: WebResourceRequest): WebResourceResponse? {
-                if (tvMode) return null
+                if (tvMode || safeMode) return null
                 val url = req.url.toString()
                 val h = req.url.host ?: return null
                 // giriş / hesap sayfalarına dokunma
@@ -171,7 +179,14 @@ class YouTubeActivity : Activity() {
                 if (tvMode) return
                 val u = url ?: return
                 val h = Uri.parse(u).host ?: return
-                if (h.endsWith("youtube.com") && !SIGNIN.any { u.contains(it) }) v.evaluateJavascript(PRO_JS, null)
+                val yt = h.endsWith("youtube.com") && !SIGNIN.any { u.contains(it) }
+                if (yt && !safeMode) {
+                    // 16.2: reklam engelleyici + sayfa içi düğme artık HTML'e gömülmüyor (sayfa orijinaliyle aynı kalsın), burada enjekte edilir
+                    v.evaluateJavascript(PRO_JS, null)
+                    v.evaluateJavascript(ADBLOCK_JS, null)
+                    v.evaluateJavascript(BACKBTN_JS, null)
+                }
+                if (yt) scheduleFeedCheck()
                 // izleme sayfasından çıkıldıysa arka plan servisini durdur
                 if (!u.contains("youtube.com/watch") && !u.contains("youtube.com/shorts") && bgActive) stopBg()
             }
@@ -196,8 +211,38 @@ class YouTubeActivity : Activity() {
 
         web.loadUrl(if (tvMode) "https://www.youtube.com/tv" else "https://m.youtube.com/")
         backBtn.bringToFront()
-        Toast.makeText(this, "YouTube Pro (gömülü) 16.1", Toast.LENGTH_SHORT).show()
+        Toast.makeText(this, if (safeMode) "YouTube (düz mod) 16.2" else "YouTube Pro (gömülü) 16.2", Toast.LENGTH_SHORT).show()
         web.requestFocus()
+    }
+
+    // ---------------------------------------------------------------- iskelet ekranı güvenlik ağı (16.2)
+
+    /** Ana sayfa yüklendikten 12 sn sonra hâlâ hiç video bağlantısı yoksa (gri iskelet kutuları) kontrol eder. */
+    private fun scheduleFeedCheck() {
+        uiHandler.removeCallbacks(feedCheck)
+        uiHandler.postDelayed(feedCheck, 12000)
+    }
+
+    private fun checkFeed() {
+        if (tvMode || isFinishing || isDestroyed || customView != null) return
+        val u = web.url ?: return
+        val p = Uri.parse(u).path ?: "/"
+        if (p != "/" && p.isNotEmpty()) return          // yalnızca ana sayfa akışı
+        web.evaluateJavascript(CHECK_JS) { r ->
+            if (r?.trim() != "0") return@evaluateJavascript   // içerik var (ya da ölçülemedi) → dokunma
+            if (!safeMode) {
+                // eklentili mod takıldı → düz m.youtube.com (ytpro/reklam engelleyici/araya girme yok)
+                safeMode = true
+                getSharedPreferences("YTPRO", 0).edit().putLong("safe_until", System.currentTimeMillis() + 6 * 3600_000L).apply()
+                Toast.makeText(this, "YouTube Pro yüklenemedi, düz modda yeniden açılıyor", Toast.LENGTH_LONG).show()
+                try { web.stopLoading(); web.clearCache(true) } catch (_: Throwable) {}
+                web.loadUrl("https://m.youtube.com/")
+            } else if (!safeNotified) {
+                // düz modda da boş → sorun uygulamada değil bağlantıda (DNS/VPN/DPI/ağ)
+                safeNotified = true
+                Toast.makeText(this, "YouTube'a bağlanılamıyor. İnterneti / VPN-DPI ayarını kontrol edin", Toast.LENGTH_LONG).show()
+            }
+        }
     }
 
     // ---------------------------------------------------------------- ağ yardımcıları
@@ -215,9 +260,12 @@ class YouTubeActivity : Activity() {
         CookieManager.getInstance().getCookie(url)?.let { c.setRequestProperty("Cookie", it) }
         c.connect()
         val hdr = HashMap<String, String>()
+        val cm = CookieManager.getInstance()
         for ((k, v) in c.headerFields) {
             if (k == null) continue
             val lk = k.lowercase()
+            // 16.2: araya girilen yanıtlarda WebView çerezleri kendi kaydetmez (YSC, VISITOR_INFO1_LIVE...) → elle kaydet
+            if (lk == "set-cookie") { for (ck in v) try { cm.setCookie(url, ck) } catch (_: Throwable) {}; continue }
             if (lk == "content-security-policy" || lk == "content-security-policy-report-only") continue
             // gövdeyi değiştirdiğimiz için uzunluk/sıkıştırma başlıkları artık yanlış → sayfa yarım kalıyordu
             if (lk == "content-length" || lk == "content-encoding" || lk == "transfer-encoding" || lk == "content-type" || lk == "etag") continue
@@ -226,11 +274,6 @@ class YouTubeActivity : Activity() {
         val rx = Regex("<meta[^>]*http-equiv=[\"']?Content-Security-Policy[\"']?[^>]*>", RegexOption.IGNORE_CASE)
         var html = c.inputStream.bufferedReader().readText()
         html = rx.replace(html, "")
-        val hi = html.indexOf("<head", ignoreCase = true)
-        if (hi >= 0) {
-            val he = html.indexOf('>', hi)
-            if (he >= 0) html = html.substring(0, he + 1) + "<script>" + ADBLOCK_JS + BACKBTN_JS + "</script>" + html.substring(he + 1)
-        }
         WebResourceResponse("text/html", "utf-8", c.responseCode, "OK", hdr, ByteArrayInputStream(html.toByteArray()))
     } catch (_: Throwable) { null }
 
@@ -256,6 +299,11 @@ class YouTubeActivity : Activity() {
         try {
             val c = URL(real).openConnection() as HttpURLConnection
             c.instanceFollowRedirects = true
+            c.useCaches = false
+            c.setRequestProperty("User-Agent", "YTPRO")
+            c.setRequestProperty("Accept", "*/*")
+            c.setRequestProperty("Cache-Control", "no-cache, no-store, must-revalidate")
+            c.setRequestProperty("Pragma", "no-cache")
             c.connectTimeout = 10000; c.readTimeout = 20000
             if (c.responseCode in 200..299) {
                 val bytes = c.inputStream.readBytes()
@@ -304,7 +352,7 @@ class YouTubeActivity : Activity() {
             }
         }
         @JavascriptInterface fun showToast(t: String) { runOnUiThread { Toast.makeText(applicationContext, t, Toast.LENGTH_SHORT).show() } }
-        @JavascriptInterface fun getInfo(): String = try { packageManager.getPackageInfo(packageName, 0).versionName ?: "1.0" } catch (_: Throwable) { "1.0" }
+        @JavascriptInterface fun getInfo(): String = "4.0"   // YouTube Pro betikleri kendi sürüm numarasını bekler (ÜmitTV'nin 16.x'i değil)
         @JavascriptInterface fun getAllCookies(u: String): String? = CookieManager.getInstance().getCookie(u)
         @JavascriptInterface fun isWebViewSupported(): Boolean = false   // ikili port (indirme birleştirme) bu sürümde yok
         @JavascriptInterface fun hasStoragePermission(): Boolean = true
@@ -321,11 +369,11 @@ class YouTubeActivity : Activity() {
         }
         @JavascriptInterface fun getVolume(): Float {
             val a = getSystemService(AUDIO_SERVICE) as AudioManager
-            return a.getStreamVolume(AudioManager.STREAM_MUSIC).toFloat() / a.getStreamMaxVolume(AudioManager.STREAM_MUSIC) * 100f
+            return a.getStreamVolume(AudioManager.STREAM_MUSIC).toFloat() / a.getStreamMaxVolume(AudioManager.STREAM_MUSIC)   // 0..1 (orijinal YouTube Pro gibi)
         }
         @JavascriptInterface fun setVolume(v: Float) {
             val a = getSystemService(AUDIO_SERVICE) as AudioManager
-            a.setStreamVolume(AudioManager.STREAM_MUSIC, (v / 100f * a.getStreamMaxVolume(AudioManager.STREAM_MUSIC)).toInt(), 0)
+            a.setStreamVolume(AudioManager.STREAM_MUSIC, (v.coerceIn(0f, 1f) * a.getStreamMaxVolume(AudioManager.STREAM_MUSIC)).toInt(), 0)
         }
         /** Dosya adı, adres, mime → İndirilenler/YTPRO */
         @JavascriptInterface fun downvid(name: String, url: String, mime: String) {
@@ -459,6 +507,7 @@ class YouTubeActivity : Activity() {
     }
 
     override fun onDestroy() {
+        uiHandler.removeCallbacksAndMessages(null)
         stopBg()
         try { receiver?.let { unregisterReceiver(it) } } catch (_: Throwable) {}
         try { (web.parent as? ViewGroup)?.removeView(web); web.destroy() } catch (_: Throwable) {}
@@ -474,7 +523,7 @@ class YouTubeActivity : Activity() {
             "Access-Control-Allow-Origin" to "*", "Access-Control-Allow-Methods" to "GET, POST, OPTIONS",
             "Access-Control-Allow-Headers" to "*", "Cross-Origin-Resource-Policy" to "cross-origin")
         /** Reklam engelleyici: oynatıcı yanıtlarından reklam alanlarını siler, kalan reklamı atlar/gizler. */
-        private const val ADBLOCK_JS = "(function(){try{" +
+        private const val ADBLOCK_JS = "(function(){try{if(window.__umAd)return;window.__umAd=1;" +
             "var st=document.createElement('style');st.textContent='ytm-promoted-sparkles-web-renderer,ytm-promoted-video-renderer,ytm-companion-ad-renderer,ytm-ad-slot-renderer,ytm-in-feed-ad-layout-renderer,ytm-rich-item-renderer:has(ytm-ad-slot-renderer),ytm-rich-item-renderer:has(ytm-promoted-sparkles-web-renderer),ytm-statement-banner-renderer,ytm-companion-slot,.ad-container,.video-ads,.ytp-ad-module,.ytp-ad-overlay-container,#player-ads{display:none!important}';" +
             "(document.head||document.documentElement).appendChild(st);var mu=false;" +
             "setInterval(function(){try{var d=document,p=d.querySelector('.html5-video-player'),vd=d.querySelector('video');" +
@@ -483,7 +532,7 @@ class YouTubeActivity : Activity() {
             "if(isFinite(vd.duration)&&vd.duration>0)vd.currentTime=vd.duration;}" +
             "else if(mu&&vd){mu=false;if(vd.dataset.umm==='0')vd.muted=false}}catch(e){}},300);}catch(e){}})();"
         /** Sayfa içi "ÜmitTV" düğmesi (yerel düğme görünmezse yedek): Android.gohome() → ÜmitTV'ye döner. */
-        private const val BACKBTN_JS = "(function(){try{function mk(){try{if(!window.Android||!document.body)return;" +
+        private const val BACKBTN_JS = "(function(){try{if(window.__umBk)return;window.__umBk=1;function mk(){try{if(!window.Android||!document.body)return;" +
             "var b=document.getElementById('umit-back');var fs=!!(document.fullscreenElement||document.webkitFullscreenElement);" +
             "if(b){b.style.display=fs?'none':'flex';return}" +
             "b=document.createElement('div');b.id='umit-back';b.setAttribute('role','button');b.tabIndex=0;" +
@@ -491,6 +540,9 @@ class YouTubeActivity : Activity() {
             "b.innerHTML='<svg width=\\'20\\' height=\\'20\\' viewBox=\\'0 0 24 24\\' fill=\\'#fff\\'><path d=\\'M20,3H10L7.5,5.5V8H9.5V5H20V16H11V18H20A2,2 0 0,0 22,16V5A2,2 0 0,0 20,3ZM2,13.5L7,9V12H14V15H7V18Z\\'/></svg><span>ÜmitTV</span>';" +
             "b.onclick=function(e){e.preventDefault();e.stopPropagation();try{Android.gohome('')}catch(x){}};" +
             "document.body.appendChild(b)}catch(e){}}setInterval(mk,700);}catch(e){}})();"
+        /** Ana sayfada gerçek video/shorts bağlantısı sayısı; 0 = hâlâ iskelet (gri kutular). */
+        private const val CHECK_JS = "(function(){try{var n=0,l=document.links;for(var i=0;i<l.length;i++){var h=l[i].getAttribute('href')||'';" +
+            "if(h.indexOf('/watch')>-1||h.indexOf('/shorts/')>-1)n++}return n}catch(e){return -1}})()"
         private const val TT = "if (window.trustedTypes && window.trustedTypes.createPolicy && !window.trustedTypes.defaultPolicy) {" +
             "window.trustedTypes.createPolicy('default', {createHTML: (string) => string,createScriptURL: string => string, createScript: string => string, });}"
         private fun inj(src: String, module: Boolean = false) =

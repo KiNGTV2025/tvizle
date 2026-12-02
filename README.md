@@ -41,3 +41,9 @@ Selamünaleyküm
   (alpha=0 iken Android WebView'i hiç çizmiyor; sayfa animasyon/kare üretemiyor, yükleme ekranı 0%'da takılı görünüyor ve hazır olunca birikmiş iş kasma yapıyordu.)
   Yükleme ekranı yayının üstüne hiç çıkmıyor; hazır olunca arayüz açılıyor ve odak WebView'e veriliyor (kumanda tuşları için).
 - Köprüye UmitVideo.isEarly() eklendi (HTML <head> içinden sorulur).
+
+## 16.2
+- Gömülü YouTube Pro: ana sayfada gri iskelet kutularında takılma düzeltmesi. Reklam engelleyici/ÜmitTV düğmesi betikleri artık sayfa HTML'ine gömülmüyor (sayfa orijinal YouTube Pro ile aynı geliyor), sayfa yüklenince enjekte ediliyor.
+- Araya girilen yanıtlardaki Set-Cookie başlıkları artık CookieManager'a kaydediliyor (YSC/VISITOR_INFO1_LIVE vb. eksikti).
+- ytpro betikleri orijinal gibi UA "YTPRO" + önbelleksiz çekiliyor; köprüde getInfo/getVolume/setVolume orijinal YouTube Pro ile aynı değerleri/birimi veriyor.
+- Güvenlik ağı: ana sayfa 12 sn sonra hâlâ video bağlantısı göstermiyorsa eklentisiz düz m.youtube.com ile yeniden açılır (6 saat boyunca düz mod hatırlanır). Düz modda da boşsa bağlantı uyarısı çıkar.
