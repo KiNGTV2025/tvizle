@@ -47,3 +47,7 @@ Selamünaleyküm
 - Araya girilen yanıtlardaki Set-Cookie başlıkları artık CookieManager'a kaydediliyor (YSC/VISITOR_INFO1_LIVE vb. eksikti).
 - ytpro betikleri orijinal gibi UA "YTPRO" + önbelleksiz çekiliyor; köprüde getInfo/getVolume/setVolume orijinal YouTube Pro ile aynı değerleri/birimi veriyor.
 - Güvenlik ağı: ana sayfa 12 sn sonra hâlâ video bağlantısı göstermiyorsa eklentisiz düz m.youtube.com ile yeniden açılır (6 saat boyunca düz mod hatırlanır). Düz modda da boşsa bağlantı uyarısı çıkar.
+
+## 16.3
+- YouTube Pro iskelet ekranı: tanı günlüğü eklendi (İndirilenler/ytpro_log.txt — JS hataları, ağ/HTTP hataları, ytpro indirme sonuçları). Takılırsa bu dosya gönderilsin.
+- Güvenlik ağı 8 sn'ye indi ve 3 aşamalı: eklentili → düz m.youtube.com → YouTube çerez/site verisi temizlenip yeniden dene → bağlantı uyarısı (son hata satırıyla).

@@ -66,6 +66,47 @@ class YouTubeActivity : Activity() {
     private var safeNotified = false
     private val uiHandler = android.os.Handler(android.os.Looper.getMainLooper())
     private val feedCheck = Runnable { checkFeed() }
+    private var stage = 0   // 0: eklentili, 1: düz mod, 2: düz mod + temizlenmiş veri
+    private val dbg = ArrayList<String>()
+
+    /** Tanı günlüğü: İndirilenler/ytpro_log.txt */
+    private val logEx = java.util.concurrent.Executors.newSingleThreadExecutor()
+    private var logUri: Uri? = null
+
+    private fun dlog(m: String) {
+        val line = java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.US).format(java.util.Date()) + " " + m
+        synchronized(dbg) { dbg.add(line); if (dbg.size > 150) dbg.removeAt(0) }
+        try { logEx.execute { writeLog() } } catch (_: Throwable) {}
+    }
+
+    /** Günlüğün tamamını İndirilenler klasörüne yazar (Android 10+ MediaStore, eski sürümlerde doğrudan dosya). */
+    private fun writeLog() {
+        val text = synchronized(dbg) { dbg.joinToString("\n") }
+        try {
+            if (Build.VERSION.SDK_INT >= 29) {
+                val cr = contentResolver
+                val col = android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI
+                if (logUri == null) {
+                    cr.query(col, arrayOf(android.provider.MediaStore.MediaColumns._ID),
+                        android.provider.MediaStore.MediaColumns.DISPLAY_NAME + "=? AND " + android.provider.MediaStore.MediaColumns.RELATIVE_PATH + " LIKE ?",
+                        arrayOf("ytpro_log.txt", "Download/%"), null)?.use {
+                        if (it.moveToFirst()) logUri = android.content.ContentUris.withAppendedId(col, it.getLong(0))
+                    }
+                    if (logUri == null) {
+                        val v = android.content.ContentValues().apply {
+                            put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME, "ytpro_log.txt")
+                            put(android.provider.MediaStore.MediaColumns.MIME_TYPE, "text/plain")
+                            put(android.provider.MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
+                        }
+                        logUri = cr.insert(col, v)
+                    }
+                }
+                logUri?.let { u -> cr.openOutputStream(u, "wt")?.use { it.write(text.toByteArray()) } }
+            } else {
+                File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "ytpro_log.txt").writeText(text)
+            }
+        } catch (_: Throwable) {}
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -141,6 +182,11 @@ class YouTubeActivity : Activity() {
                 hideSystemUi(true)
             }
             override fun onHideCustomView() { leaveCustomView() }
+            override fun onConsoleMessage(m: android.webkit.ConsoleMessage): Boolean {
+                if (m.messageLevel() == android.webkit.ConsoleMessage.MessageLevel.ERROR)
+                    dlog("JS: " + m.message().take(150) + " @" + (m.sourceId() ?: "").takeLast(40) + ":" + m.lineNumber())
+                return false
+            }
             override fun onPermissionRequest(req: PermissionRequest) {
                 // YouTube Pro: sesli arama için mikrofon izni (yalnızca youtube.com)
                 runOnUiThread {
@@ -186,11 +232,18 @@ class YouTubeActivity : Activity() {
                     v.evaluateJavascript(ADBLOCK_JS, null)
                     v.evaluateJavascript(BACKBTN_JS, null)
                 }
+                dlog("bitti " + u.take(80) + (if (safeMode) " [düz]" else " [pro]"))
                 if (yt) scheduleFeedCheck()
                 // izleme sayfasından çıkıldıysa arka plan servisini durdur
                 if (!u.contains("youtube.com/watch") && !u.contains("youtube.com/shorts") && bgActive) stopBg()
             }
-            override fun onPageStarted(v: WebView?, url: String?, favicon: Bitmap?) {}
+            override fun onPageStarted(v: WebView?, url: String?, favicon: Bitmap?) { dlog("başladı " + (url ?: "").take(80)) }
+            override fun onReceivedError(v: WebView, req: WebResourceRequest, err: android.webkit.WebResourceError) {
+                dlog("AĞ HATA " + err.errorCode + " " + err.description + " " + req.url.toString().take(90))
+            }
+            override fun onReceivedHttpError(v: WebView, req: WebResourceRequest, resp: WebResourceResponse) {
+                if (resp.statusCode >= 400) dlog("HTTP " + resp.statusCode + " " + req.url.toString().take(90))
+            }
         }
         val rcv = object : BroadcastReceiver() {
             override fun onReceive(c: Context?, i: Intent?) {
@@ -211,7 +264,7 @@ class YouTubeActivity : Activity() {
 
         web.loadUrl(if (tvMode) "https://www.youtube.com/tv" else "https://m.youtube.com/")
         backBtn.bringToFront()
-        Toast.makeText(this, if (safeMode) "YouTube (düz mod) 16.2" else "YouTube Pro (gömülü) 16.2", Toast.LENGTH_SHORT).show()
+        Toast.makeText(this, if (safeMode) "YouTube (düz mod) 16.3" else "YouTube Pro (gömülü) 16.3", Toast.LENGTH_SHORT).show()
         web.requestFocus()
     }
 
@@ -220,7 +273,7 @@ class YouTubeActivity : Activity() {
     /** Ana sayfa yüklendikten 12 sn sonra hâlâ hiç video bağlantısı yoksa (gri iskelet kutuları) kontrol eder. */
     private fun scheduleFeedCheck() {
         uiHandler.removeCallbacks(feedCheck)
-        uiHandler.postDelayed(feedCheck, 12000)
+        uiHandler.postDelayed(feedCheck, 8000)
     }
 
     private fun checkFeed() {
@@ -229,18 +282,34 @@ class YouTubeActivity : Activity() {
         val p = Uri.parse(u).path ?: "/"
         if (p != "/" && p.isNotEmpty()) return          // yalnızca ana sayfa akışı
         web.evaluateJavascript(CHECK_JS) { r ->
+            dlog("kontrol: video bağlantısı=" + r + " aşama=" + stage)
             if (r?.trim() != "0") return@evaluateJavascript   // içerik var (ya da ölçülemedi) → dokunma
-            if (!safeMode) {
-                // eklentili mod takıldı → düz m.youtube.com (ytpro/reklam engelleyici/araya girme yok)
-                safeMode = true
-                getSharedPreferences("YTPRO", 0).edit().putLong("safe_until", System.currentTimeMillis() + 6 * 3600_000L).apply()
-                Toast.makeText(this, "YouTube Pro yüklenemedi, düz modda yeniden açılıyor", Toast.LENGTH_LONG).show()
-                try { web.stopLoading(); web.clearCache(true) } catch (_: Throwable) {}
-                web.loadUrl("https://m.youtube.com/")
-            } else if (!safeNotified) {
-                // düz modda da boş → sorun uygulamada değil bağlantıda (DNS/VPN/DPI/ağ)
-                safeNotified = true
-                Toast.makeText(this, "YouTube'a bağlanılamıyor. İnterneti / VPN-DPI ayarını kontrol edin", Toast.LENGTH_LONG).show()
+            stage++
+            val last = synchronized(dbg) { dbg.filter { it.contains("HATA") || it.contains("HTTP") || it.contains("JS:") }.lastOrNull() ?: "hata kaydı yok" }
+            when (stage) {
+                1 -> {
+                    // eklentili mod takıldı → düz m.youtube.com (ytpro/reklam engelleyici/araya girme yok)
+                    safeMode = true
+                    getSharedPreferences("YTPRO", 0).edit().putLong("safe_until", System.currentTimeMillis() + 6 * 3600_000L).apply()
+                    Toast.makeText(this, "YouTube Pro yüklenemedi → düz mod\n" + last.takeLast(110), Toast.LENGTH_LONG).show()
+                    try { web.stopLoading(); web.clearCache(true) } catch (_: Throwable) {}
+                    web.loadUrl("https://m.youtube.com/")
+                }
+                2 -> {
+                    // düz modda da boş → eski/bozuk çerez ve site verisini temizleyip bir kez daha dene
+                    Toast.makeText(this, "Düz modda da boş → YouTube verisi temizleniyor", Toast.LENGTH_LONG).show()
+                    try {
+                        web.stopLoading()
+                        CookieManager.getInstance().removeAllCookies(null)
+                        android.webkit.WebStorage.getInstance().deleteAllData()
+                        web.clearCache(true); web.clearHistory()
+                    } catch (_: Throwable) {}
+                    web.loadUrl("https://m.youtube.com/")
+                }
+                else -> if (!safeNotified) {
+                    safeNotified = true
+                    Toast.makeText(this, "YouTube'a bağlanılamıyor (ağ/VPN/DPI?)\n" + last.takeLast(110), Toast.LENGTH_LONG).show()
+                }
             }
         }
     }
@@ -275,7 +344,7 @@ class YouTubeActivity : Activity() {
         var html = c.inputStream.bufferedReader().readText()
         html = rx.replace(html, "")
         WebResourceResponse("text/html", "utf-8", c.responseCode, "OK", hdr, ByteArrayInputStream(html.toByteArray()))
-    } catch (_: Throwable) { null }
+    } catch (e: Throwable) { dlog("fetchPage HATA " + e); null }
 
     private fun proxyGoogle(req: WebResourceRequest, url: String): WebResourceResponse? = try {
         val c = URL(url).openConnection() as HttpURLConnection
@@ -308,9 +377,11 @@ class YouTubeActivity : Activity() {
             if (c.responseCode in 200..299) {
                 val bytes = c.inputStream.readBytes()
                 try { f.writeBytes(bytes) } catch (_: Throwable) {}
+                dlog("ytpro ok " + real.takeLast(45))
                 return WebResourceResponse(mime, "utf-8", 200, "OK", CORS, ByteArrayInputStream(bytes))
             }
-        } catch (_: Throwable) {}
+            dlog("ytpro HTTP " + c.responseCode + " " + real.takeLast(45))
+        } catch (e: Throwable) { dlog("ytpro HATA " + e + " " + real.takeLast(45)) }
         return if (f.exists()) WebResourceResponse(mime, "utf-8", 200, "OK", CORS, f.inputStream()) else null
     }
 
@@ -508,6 +579,7 @@ class YouTubeActivity : Activity() {
 
     override fun onDestroy() {
         uiHandler.removeCallbacksAndMessages(null)
+        try { logEx.shutdown() } catch (_: Throwable) {}
         stopBg()
         try { receiver?.let { unregisterReceiver(it) } } catch (_: Throwable) {}
         try { (web.parent as? ViewGroup)?.removeView(web); web.destroy() } catch (_: Throwable) {}
