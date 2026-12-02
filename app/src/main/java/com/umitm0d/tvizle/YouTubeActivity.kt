@@ -114,6 +114,7 @@ class YouTubeActivity : Activity() {
         alive = true
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         tvMode = intent.getBooleanExtra(EXTRA_TV, false)
+        applyYtOrientation()
         // 16.6: YouTube Pro (gömülü) her zaman öncelikli. Eski sürümlerin kaydettiği "6 saat düz mod" kalıntısı silinir.
         safeMode = false
         getSharedPreferences("YTPRO", 0).edit().remove("safe_until").apply()
@@ -183,6 +184,7 @@ class YouTubeActivity : Activity() {
                 web.visibility = View.GONE
                 backBtn.visibility = View.GONE
                 hideSystemUi(true)
+                applyYtOrientation()
             }
             override fun onHideCustomView() { leaveCustomView() }
             override fun onProgressChanged(v: WebView?, p: Int) { if (p % 25 == 0 || p == 100) dlog("ilerleme %" + p) }
@@ -272,7 +274,7 @@ class YouTubeActivity : Activity() {
 
         web.loadUrl(if (tvMode) "https://www.youtube.com/tv" else "https://m.youtube.com/")
         backBtn.bringToFront()
-        Toast.makeText(this, if (safeMode) "YouTube (düz mod) 16.8" else "YouTube Pro (gömülü) 16.8", Toast.LENGTH_SHORT).show()
+        Toast.makeText(this, if (safeMode) "YouTube (düz mod) 16.9" else "YouTube Pro (gömülü) 16.9", Toast.LENGTH_SHORT).show()
         web.requestFocus()
     }
 
@@ -426,7 +428,10 @@ class YouTubeActivity : Activity() {
         }
         @JavascriptInterface fun fullScreen(on: Boolean) {
             runOnUiThread {
-                requestedOrientation = if (on) ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE else ActivityInfo.SCREEN_ORIENTATION_FULL_SENSOR
+                // 16.9: aynı durum tekrar gelirse dokunma (yatay-dikey döngüsünü kıran asıl düzeltme)
+                if (on == ytFullscreen) return@runOnUiThread
+                ytFullscreen = on
+                applyYtOrientation()
                 hideSystemUi(on)
             }
         }
@@ -476,6 +481,17 @@ class YouTubeActivity : Activity() {
     }
 
     // ---------------------------------------------------------------- PiP
+
+    // 16.9: YouTube ekranı kendi kendine dönmesin.
+    // Normal sayfa = dikey kilit, tam ekran video = yatay (sensörle sağ/sol), TV = hep yatay.
+    private var ytFullscreen = false
+    private fun applyYtOrientation() {
+        requestedOrientation = when {
+            tvMode -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+            ytFullscreen || customView != null -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+            else -> ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+        }
+    }
 
     private fun onWatchPage(): Boolean {
         val u = web.url ?: return false
@@ -545,6 +561,7 @@ class YouTubeActivity : Activity() {
         backBtn.visibility = View.VISIBLE
         web.requestFocus()
         hideSystemUi(false)
+        applyYtOrientation()
     }
 
     @Suppress("DEPRECATION")

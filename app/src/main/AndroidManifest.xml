@@ -106,7 +106,7 @@
             android:name=".YouTubeActivity"
             android:exported="false"
             android:hardwareAccelerated="true"
-            android:screenOrientation="fullSensor"
+            android:screenOrientation="unspecified"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode|density"
             android:supportsPictureInPicture="true"
             android:launchMode="singleTop"/>
