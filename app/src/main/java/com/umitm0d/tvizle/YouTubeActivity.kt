@@ -238,6 +238,7 @@ class YouTubeActivity : Activity() {
                     v.evaluateJavascript(PRO_JS, null)
                     v.evaluateJavascript(TR_JS, null)
                     v.evaluateJavascript(ADBLOCK_JS, null)
+                    v.evaluateJavascript("(function(){try{var o=screen.orientation;if(o){o.lock=function(){return Promise.resolve()};o.unlock=function(){}}}catch(e){}})();", null)
                     // 16.9: sayfa içi yedek ÜmitTV düğmesi kaldırıldı (yerel düğmeyle çift görünüyordu)
                     v.evaluateJavascript("var __b=document.getElementById('umit-back');if(__b)__b.remove();", null)
                 }
@@ -429,13 +430,14 @@ class YouTubeActivity : Activity() {
         }
         @JavascriptInterface fun fullScreen(on: Boolean) {
             runOnUiThread {
-                // 16.9: aynı durum tekrar gelirse dokunma (yatay-dikey döngüsünü kıran asıl düzeltme)
-                if (on == ytFullscreen) return@runOnUiThread
+                dlog("fullScreen(" + on + ") " + (web.url ?: "").takeLast(40))
                 // Shorts dikey bir oynatıcıdır; "tam ekran" isteği yatay-dikey döngüsüne yol açıyordu
                 if (on && (web.url ?: "").contains("/shorts")) return@runOnUiThread
-                ytFullscreen = on
-                applyYtOrientation()
-                hideSystemUi(on)
+                desiredFs = on
+                // Hızlı art arda gelen istekleri birleştir: en fazla 1,5 sn'de bir yön değişir (döngüyü keser)
+                uiHandler.removeCallbacks(fsApply)
+                val wait = (1500L - (android.os.SystemClock.elapsedRealtime() - lastFsAt)).coerceAtLeast(0L)
+                uiHandler.postDelayed(fsApply, wait)
             }
         }
         @JavascriptInterface fun showToast(t: String) { runOnUiThread { Toast.makeText(applicationContext, t, Toast.LENGTH_SHORT).show() } }
@@ -488,6 +490,16 @@ class YouTubeActivity : Activity() {
     // 16.9: YouTube ekranı kendi kendine dönmesin.
     // Normal sayfa = dikey kilit, tam ekran video = yatay (sensörle sağ/sol), TV = hep yatay.
     private var ytFullscreen = false
+    private var desiredFs = false
+    private var lastFsAt = 0L
+    private val fsApply = Runnable {
+        if (desiredFs != ytFullscreen) {
+            ytFullscreen = desiredFs
+            lastFsAt = android.os.SystemClock.elapsedRealtime()
+            applyYtOrientation()
+            hideSystemUi(ytFullscreen)
+        }
+    }
     private fun applyYtOrientation() {
         requestedOrientation = when {
             tvMode -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
@@ -498,6 +510,7 @@ class YouTubeActivity : Activity() {
 
     override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
         super.onConfigurationChanged(newConfig)
+        applyYtOrientation()
         if (!::web.isInitialized) return
         val fix = Runnable {
             web.requestLayout()

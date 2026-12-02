@@ -640,7 +640,7 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
     private fun openYoutubeScreen(): Boolean {
         suppressPip(3600000L)
         runOnUiThread {
-            try { nv.pause() } catch (_: Throwable) {}
+            try { nv.pause(); nv.stop() } catch (_: Throwable) {}
             try { web.evaluateJavascript("(function(){try{document.querySelectorAll('video,audio').forEach(function(m){m.pause();});}catch(e){}})()", null) } catch (_: Throwable) {}
             try { gv.stopAll() } catch (_: Throwable) {}
             ytOpened = true
