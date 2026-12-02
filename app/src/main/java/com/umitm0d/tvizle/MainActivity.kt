@@ -1114,14 +1114,9 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
             if (!trustedForBridge()) return false
             suppressPip()
             runOnUiThread {
-                // nv.pause() burada çağrılmamalı: onPause -> nv.onHostStop()
-                // oynatmanın önceki durumunu kaydedip YouTube kapanınca geri yükler.
-                // Önceden yapılan erken pause, resumeOnStart bayrağının false kalmasına
-                // ve canlı yayının geri dönünce başlamamasına neden oluyordu.
-                try {
-                    startActivity(Intent(this@MainActivity, YouTubeActivity::class.java)
-                        .putExtra(YouTubeActivity.EXTRA_TV, onTvDevice))
-                } catch (_: Throwable) {}
+                try { nv.pause() } catch (_: Throwable) {}
+                try { web.evaluateJavascript("(function(){try{document.querySelectorAll('video,audio').forEach(function(m){m.pause();});}catch(e){}})()", null) } catch (_: Throwable) {}
+                try { startActivity(Intent(this@MainActivity, YouTubeActivity::class.java).putExtra(YouTubeActivity.EXTRA_TV, onTvDevice)) } catch (_: Throwable) {}
             }
             return true
         }
@@ -1802,6 +1797,7 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
     /** Sayfa tarafı toast'u eski sayfada mesajı ezebildiği için hatayı yerel Toast ile de göster. */
     private fun enterNativePip(): Boolean {
         if (onTvDevice) { lastPipFailure = "Televizyonda PiP kullanılamaz"; return false }
+        if (System.currentTimeMillis() <= noPipUntil) { lastPipFailure = "PiP geçici olarak kapalı"; return false }
         val ok = enterNativePipInner()
         return ok
     }

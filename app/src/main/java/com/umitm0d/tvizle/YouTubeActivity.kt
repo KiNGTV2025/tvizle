@@ -1,14 +1,28 @@
 package com.umitm0d.tvizle
 
 import android.app.Activity
+import android.app.DownloadManager
+import android.app.PictureInPictureParams
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.content.pm.ActivityInfo
 import android.graphics.Bitmap
 import android.graphics.Color
+import android.media.AudioManager
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
+import android.os.Environment
+import android.provider.Settings
+import android.util.Rational
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
 import android.webkit.CookieManager
+import android.webkit.JavascriptInterface
+import android.webkit.PermissionRequest
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
@@ -16,14 +30,22 @@ import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.FrameLayout
+import android.widget.Toast
+import java.io.ByteArrayInputStream
+import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
 
 /**
- * Uygulamanın içine gömülü YouTube ekranı (ayrı YouTube Pro APK'sı gerekmez).
- *  - TV / kumandalı cihaz: youtube.com/tv (leanback arayüzü, D-pad ile tam uyumlu)
- *  - Telefon / tablet: m.youtube.com + YouTube Pro (ytpro) betikleri (arka planda oynatma vb.)
- * Geri tuşu: tam ekran videoyu kapatır → sayfada geri gider → uygulamaya döner.
+ * ÜmitTV'ye GÖMÜLÜ "YouTube Pro 4.0" (ayrı APK gerekmez).
+ * YouTube_Pro_4.0.apk'nın çalışma mantığı buraya taşındı:
+ *  - m.youtube.com ana sayfası araya girilerek alınır, CSP başlığı/meta'sı silinir
+ *  - sayfa yüklenince trustedTypes politikası + ytpro / bgplay / innertube betikleri enjekte edilir
+ *    (betikler jsdelivr'den çekilir, ilk indirmeden sonra cihazda önbelleğe alınır → çevrimdışı da açılır)
+ *  - "Android" JS köprüsü (bgStart/bgPlay/bgPause/bgStop, pipvid, downvid, parlaklık/ses, vb.)
+ *  - arka planda oynatma: YtProService (MediaSession + bildirim: önceki/oynat-duraklat/sonraki)
+ *  - izleme sayfasında ana ekrana çıkınca otomatik PiP (arka plan oynatma açıksa)
+ * TV / kumandalı cihazda: youtube.com/tv (leanback, D-pad uyumlu).
  */
 class YouTubeActivity : Activity() {
     private lateinit var root: FrameLayout
@@ -31,6 +53,12 @@ class YouTubeActivity : Activity() {
     private var customView: View? = null
     private var customCb: WebChromeClient.CustomViewCallback? = null
     private var tvMode = false
+
+    @Volatile private var bgActive = false      // YouTube Pro: MainActivity.b
+    @Volatile private var bgStarted = false     // YouTube Pro: MainActivity.c
+    @Volatile private var inPip = false
+    private var bgTitle = ""; private var bgSub = ""; private var bgIcon = ""; private var bgDur = 0L
+    private var receiver: BroadcastReceiver? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -53,6 +81,7 @@ class YouTubeActivity : Activity() {
         s.cacheMode = WebSettings.LOAD_DEFAULT
         s.javaScriptCanOpenWindowsAutomatically = false
         s.setSupportMultipleWindows(false)
+        s.mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
         if (tvMode) {
             s.userAgentString = TV_UA
             s.useWideViewPort = true
@@ -62,6 +91,7 @@ class YouTubeActivity : Activity() {
             setAcceptCookie(true)
             setAcceptThirdPartyCookies(web, true)
         }
+        if (!tvMode) web.addJavascriptInterface(Bridge(), "Android")
 
         web.webChromeClient = object : WebChromeClient() {
             override fun onShowCustomView(view: View, cb: CustomViewCallback) {
@@ -72,6 +102,18 @@ class YouTubeActivity : Activity() {
                 hideSystemUi(true)
             }
             override fun onHideCustomView() { leaveCustomView() }
+            override fun onPermissionRequest(req: PermissionRequest) {
+                // YouTube Pro: sesli arama için mikrofon izni (yalnızca youtube.com)
+                runOnUiThread {
+                    if (req.origin.host?.endsWith("youtube.com") == true) {
+                        if (Build.VERSION.SDK_INT >= 23 &&
+                            checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                            requestPermissions(arrayOf(android.Manifest.permission.RECORD_AUDIO), 7)
+                        }
+                        req.grant(req.resources)
+                    } else req.deny()
+                }
+            }
         }
         web.webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(v: WebView, req: WebResourceRequest): Boolean {
@@ -79,46 +121,231 @@ class YouTubeActivity : Activity() {
                 return !isAllowedHost(h)   // YouTube/Google dışına gitme
             }
             override fun shouldInterceptRequest(v: WebView, req: WebResourceRequest): WebResourceResponse? {
-                val u = req.url
-                val h = u.host ?: return null
-                val p = u.path ?: return null
-                // youtube.com/ytpro_cdn/<yol>  →  cdn.jsdelivr.net/<yol>  (YouTube Pro betikleri)
-                if (!tvMode && h.endsWith("youtube.com") && p.startsWith("/ytpro_cdn/")) {
-                    return fetchJsdelivr(u)
+                if (tvMode) return null
+                val url = req.url.toString()
+                val h = req.url.host ?: return null
+                // giriş / hesap sayfalarına dokunma
+                if (SIGNIN.any { url.contains(it) }) return null
+                // ana sayfa HTML'i: CSP'yi sil (ytpro betikleri çalışabilsin)
+                if (req.isForMainFrame && (h == "m.youtube.com" || h == "www.youtube.com") && req.method == "GET") {
+                    return fetchPage(req, url)
                 }
+                if (url.startsWith("https://www.google.com/js/") || url.startsWith("https://www.google.com/recaptcha/")) {
+                    return proxyGoogle(req, url)
+                }
+                if (url.contains("youtube.com/ytpro_cdn/")) return fetchPro(url)
                 return null
             }
             override fun onPageFinished(v: WebView, url: String?) {
                 if (tvMode) return
-                val h = Uri.parse(url ?: "").host ?: return
-                if (h.endsWith("youtube.com") && !(url ?: "").contains("accounts.")) v.evaluateJavascript(PRO_JS, null)
+                val u = url ?: return
+                val h = Uri.parse(u).host ?: return
+                if (h.endsWith("youtube.com") && !SIGNIN.any { u.contains(it) }) v.evaluateJavascript(PRO_JS, null)
+                // izleme sayfasından çıkıldıysa arka plan servisini durdur
+                if (!u.contains("youtube.com/watch") && !u.contains("youtube.com/shorts") && bgActive) stopBg()
             }
             override fun onPageStarted(v: WebView?, url: String?, favicon: Bitmap?) {}
         }
+        val rcv = object : BroadcastReceiver() {
+            override fun onReceive(c: Context?, i: Intent?) {
+                val js = when (i?.getStringExtra("actionname")) {
+                    "PAUSE_ACTION" -> "pauseVideo();"
+                    "PLAY_ACTION" -> "playVideo();"
+                    "NEXT_ACTION" -> "playNext();"
+                    "PREV_ACTION" -> "playPrev();"
+                    "SEEKTO" -> "seekTo(${(i.getLongExtra("pos", 0L)) / 1000});"
+                    else -> return
+                }
+                web.evaluateJavascript(js, null)
+            }
+        }
+        receiver = rcv
+        val f = IntentFilter(YtProService.ACTION)
+        if (Build.VERSION.SDK_INT >= 33) registerReceiver(rcv, f, Context.RECEIVER_NOT_EXPORTED) else registerReceiver(rcv, f)
+
         web.loadUrl(if (tvMode) "https://www.youtube.com/tv" else "https://m.youtube.com/")
         web.requestFocus()
     }
 
+    // ---------------------------------------------------------------- ağ yardımcıları
+
     private fun isAllowedHost(h: String): Boolean =
         h.endsWith("youtube.com") || h.endsWith("google.com") || h.endsWith("googleusercontent.com") ||
             h.endsWith("gstatic.com") || h.endsWith("youtu.be") || h.endsWith("ytimg.com") ||
-            h.endsWith("googlevideo.com") || h.endsWith("accounts.google.com")
+            h.endsWith("googlevideo.com") || h.endsWith("googleapis.com")
 
-    private fun fetchJsdelivr(u: Uri): WebResourceResponse? {
-        return try {
-            val rest = u.encodedPath!!.removePrefix("/ytpro_cdn")
-            val c = URL("https://cdn.jsdelivr.net$rest" + (u.encodedQuery?.let { "?$it" } ?: "")).openConnection() as HttpURLConnection
-            c.connectTimeout = 10000; c.readTimeout = 15000
-            val code = c.responseCode
-            if (code !in 200..299) return null
-            val mime = when {
-                rest.endsWith(".css") -> "text/css"
-                rest.endsWith(".json") -> "application/json"
-                else -> "application/javascript"
+    private fun fetchPage(req: WebResourceRequest, url: String): WebResourceResponse? = try {
+        val c = URL(url).openConnection() as HttpURLConnection
+        c.requestMethod = "GET"
+        c.connectTimeout = 10000; c.readTimeout = 15000
+        for ((k, v) in req.requestHeaders) if (!k.equals("Accept-Encoding", true)) c.setRequestProperty(k, v)
+        CookieManager.getInstance().getCookie(url)?.let { c.setRequestProperty("Cookie", it) }
+        c.connect()
+        val hdr = HashMap<String, String>()
+        for ((k, v) in c.headerFields) {
+            if (k == null) continue
+            val lk = k.lowercase()
+            if (lk == "content-security-policy" || lk == "content-security-policy-report-only") continue
+            hdr[k] = v.joinToString(", ")
+        }
+        val sb = StringBuilder()
+        val rx = Regex("<meta.*?http-equiv=[\"']?Content-Security-Policy[\"']?.*?>", RegexOption.IGNORE_CASE)
+        c.inputStream.bufferedReader().useLines { ls ->
+            for (l in ls) { sb.append(if (l.lowercase().contains("content-security-policy")) rx.replace(l, "") else l).append('\n') }
+        }
+        WebResourceResponse("text/html", "utf-8", c.responseCode, "OK", hdr, ByteArrayInputStream(sb.toString().toByteArray()))
+    } catch (_: Throwable) { null }
+
+    private fun proxyGoogle(req: WebResourceRequest, url: String): WebResourceResponse? = try {
+        val c = URL(url).openConnection() as HttpURLConnection
+        req.requestHeaders["User-Agent"]?.let { c.setRequestProperty("User-Agent", it) }
+        c.setRequestProperty("Referer", "https://www.youtube.com/")
+        c.instanceFollowRedirects = true
+        c.connectTimeout = 10000; c.readTimeout = 10000
+        c.connect()
+        val ct = c.contentType?.substringBefore(';')?.trim() ?: "application/javascript"
+        WebResourceResponse(ct, c.contentEncoding ?: "utf-8", c.responseCode, "OK", CORS, c.inputStream)
+    } catch (_: Throwable) { null }
+
+    /** youtube.com/ytpro_cdn/npm/…  → cdn.jsdelivr.net/npm/…  (esm → esm.sh). Cihazda önbelleğe alınır. */
+    private fun fetchPro(url: String): WebResourceResponse? {
+        var real = url
+        if (real.contains("youtube.com/ytpro_cdn/esm")) real = real.replace("youtube.com/ytpro_cdn/esm", "esm.sh")
+        if (real.contains("youtube.com/ytpro_cdn/npm")) real = real.replace("youtube.com/ytpro_cdn", "cdn.jsdelivr.net")
+        val mime = if (real.contains(".css")) "text/css" else "application/javascript"
+        val cache = File(cacheDir, "ytpro").apply { mkdirs() }
+        val f = File(cache, real.hashCode().toString() + ".js")
+        try {
+            val c = URL(real).openConnection() as HttpURLConnection
+            c.instanceFollowRedirects = true
+            c.connectTimeout = 10000; c.readTimeout = 20000
+            if (c.responseCode in 200..299) {
+                val bytes = c.inputStream.readBytes()
+                try { f.writeBytes(bytes) } catch (_: Throwable) {}
+                return WebResourceResponse(mime, "utf-8", 200, "OK", CORS, ByteArrayInputStream(bytes))
             }
-            WebResourceResponse(mime, "utf-8", code, "OK", mapOf("Access-Control-Allow-Origin" to "*"), c.inputStream)
-        } catch (_: Throwable) { null }
+        } catch (_: Throwable) {}
+        return if (f.exists()) WebResourceResponse(mime, "utf-8", 200, "OK", CORS, f.inputStream()) else null
     }
+
+    // ---------------------------------------------------------------- arka plan oynatma
+
+    private fun startBgService(action: String, pos: Long) {
+        val i = Intent(applicationContext, YtProService::class.java)
+            .putExtra("icon", bgIcon).putExtra("title", bgTitle).putExtra("subtitle", bgSub)
+            .putExtra("duration", bgDur).putExtra("currentPosition", pos).putExtra("action", action)
+        try { if (Build.VERSION.SDK_INT >= 26) startForegroundService(i) else startService(i) } catch (_: Throwable) {}
+    }
+    private fun stopBg() {
+        bgActive = false; bgStarted = false
+        try { stopService(Intent(applicationContext, YtProService::class.java)) } catch (_: Throwable) {}
+    }
+
+    inner class Bridge {
+        @JavascriptInterface fun bgStart(icon: String, title: String, sub: String, dur: Long) {
+            bgIcon = icon; bgTitle = title; bgSub = sub; bgDur = dur
+            bgActive = true; bgStarted = true
+            startBgService("play", 0L)
+        }
+        @JavascriptInterface fun bgUpdate(icon: String, title: String, sub: String, dur: Long) {
+            bgIcon = icon; bgTitle = title; bgSub = sub; bgDur = dur
+            bgActive = true
+            startBgService("pause", 0L)
+        }
+        @JavascriptInterface fun bgPlay(pos: Long) { bgActive = true; startBgService("play", pos) }
+        @JavascriptInterface fun bgPause(pos: Long) { bgActive = false; startBgService("pause", pos) }
+        @JavascriptInterface fun bgBuffer(pos: Long) { bgActive = true; startBgService("buffer", pos) }
+        @JavascriptInterface fun bgStop() { stopBg() }
+        @JavascriptInterface fun setBgPlay(on: Boolean) {
+            getSharedPreferences("YTPRO", 0).edit().putBoolean("bgplay", on).apply()
+        }
+        @JavascriptInterface fun fullScreen(on: Boolean) {
+            runOnUiThread {
+                requestedOrientation = if (on) ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE else ActivityInfo.SCREEN_ORIENTATION_FULL_SENSOR
+                hideSystemUi(on)
+            }
+        }
+        @JavascriptInterface fun showToast(t: String) { runOnUiThread { Toast.makeText(applicationContext, t, Toast.LENGTH_SHORT).show() } }
+        @JavascriptInterface fun getInfo(): String = try { packageManager.getPackageInfo(packageName, 0).versionName ?: "1.0" } catch (_: Throwable) { "1.0" }
+        @JavascriptInterface fun getAllCookies(u: String): String? = CookieManager.getInstance().getCookie(u)
+        @JavascriptInterface fun isWebViewSupported(): Boolean = false   // ikili port (indirme birleştirme) bu sürümde yok
+        @JavascriptInterface fun hasStoragePermission(): Boolean = true
+        @JavascriptInterface fun gohome(u: String?) { runOnUiThread { finish() } }   // ÜmitTV'ye dön
+        @JavascriptInterface fun oplink(u: String) {
+            runOnUiThread { try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(u)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (_: Throwable) {} }
+        }
+        @JavascriptInterface fun pipvid(orientation: String) { runOnUiThread { enterYtPip(orientation == "portrait") } }
+        @JavascriptInterface fun getBrightness(): Float = try {
+            Settings.System.getInt(contentResolver, Settings.System.SCREEN_BRIGHTNESS) / 255f * 100f
+        } catch (_: Throwable) { 50f }
+        @JavascriptInterface fun setBrightness(v: Float) {
+            runOnUiThread { val lp = window.attributes; lp.screenBrightness = (v / 100f).coerceIn(0.01f, 1f); window.attributes = lp }
+        }
+        @JavascriptInterface fun getVolume(): Float {
+            val a = getSystemService(AUDIO_SERVICE) as AudioManager
+            return a.getStreamVolume(AudioManager.STREAM_MUSIC).toFloat() / a.getStreamMaxVolume(AudioManager.STREAM_MUSIC) * 100f
+        }
+        @JavascriptInterface fun setVolume(v: Float) {
+            val a = getSystemService(AUDIO_SERVICE) as AudioManager
+            a.setStreamVolume(AudioManager.STREAM_MUSIC, (v / 100f * a.getStreamMaxVolume(AudioManager.STREAM_MUSIC)).toInt(), 0)
+        }
+        /** Dosya adı, adres, mime → İndirilenler/YTPRO */
+        @JavascriptInterface fun downvid(name: String, url: String, mime: String) {
+            runOnUiThread {
+                try {
+                    val fn = java.net.URLEncoder.encode(name, "UTF-8").replace("+", "%20")
+                    val r = DownloadManager.Request(Uri.parse(url)).setTitle(name).setDescription(name).setMimeType(mime)
+                        .setAllowedOverMetered(true).setAllowedOverRoaming(true)
+                        .setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, fn)
+                        .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+                    (getSystemService(DOWNLOAD_SERVICE) as DownloadManager).enqueue(r)
+                    Toast.makeText(this@YouTubeActivity, "İndirme başladı", Toast.LENGTH_SHORT).show()
+                } catch (e: Throwable) { Toast.makeText(this@YouTubeActivity, e.toString(), Toast.LENGTH_LONG).show() }
+            }
+        }
+        @JavascriptInterface fun muxVideoAudio(a: String, b: String, c: String) {
+            showToast("Video+ses birleştirme bu sürümde yok")
+        }
+        @JavascriptInterface fun requestBinaryPort(k: String) {}
+        @JavascriptInterface fun getSNlM0e(k: String) {}
+    }
+
+    // ---------------------------------------------------------------- PiP
+
+    private fun onWatchPage(): Boolean {
+        val u = web.url ?: return false
+        return u.contains("watch") || u.contains("shorts")
+    }
+
+    private fun enterYtPip(portrait: Boolean) {
+        if (Build.VERSION.SDK_INT < 26) { Toast.makeText(this, "PiP bu Android sürümünde yok", Toast.LENGTH_SHORT).show(); return }
+        try {
+            val r = if (portrait) Rational(9, 16) else Rational(16, 9)
+            enterPictureInPictureMode(PictureInPictureParams.Builder().setAspectRatio(r).build())
+        } catch (_: Throwable) {}
+    }
+
+    override fun onUserLeaveHint() {
+        super.onUserLeaveHint()
+        if (tvMode || Build.VERSION.SDK_INT < 26 || isFinishing) return
+        // YouTube Pro: izleme/shorts sayfasındayken ve oynatma açıkken ana ekrana çıkınca PiP
+        if (customView == null && onWatchPage() && bgActive) {
+            enterYtPip(false)
+        }
+    }
+
+    override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: android.content.res.Configuration) {
+        super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
+        inPip = isInPictureInPictureMode
+        web.evaluateJavascript(if (isInPictureInPictureMode) "PIPlayer();" else "removePIP();", null)
+    }
+
+    override fun onPause() {
+        super.onPause()
+        CookieManager.getInstance().flush()
+    }
+
+    // ---------------------------------------------------------------- tam ekran / geri
 
     private fun leaveCustomView() {
         val v = customView ?: return
@@ -142,16 +369,33 @@ class YouTubeActivity : Activity() {
 
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
-        // Kullanıcı YouTube'dan geri çıktığında YouTube geçmişinde gezinmek yerine
-        // doğrudan ÜmitTV ekranına dön. Tam ekrandaki videoda ilk geri tam ekranı kapatır.
-        if (customView != null) {
-            leaveCustomView()
-            return
+        when {
+            customView != null -> leaveCustomView()
+            web.canGoBack() && !atYoutubeHome() -> web.goBack()
+            else -> finish()
         }
-        finish()
+    }
+
+    /** Ana sayfadaysa geri tuşu YouTube'dan çıkıp ÜmitTV'ye döner. */
+    private fun atYoutubeHome(): Boolean {
+        val u = web.url ?: return true
+        val p = Uri.parse(u).path ?: "/"
+        return p == "/" || p == "/tv" || p == "/tv/" || p.isEmpty()
+    }
+
+    override fun finish() {
+        super.finish()
+        if (!isChangingConfigurations) {
+            try {
+                startActivity(Intent(this, MainActivity::class.java)
+                    .addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or Intent.FLAG_ACTIVITY_SINGLE_TOP))
+            } catch (_: Throwable) {}
+        }
     }
 
     override fun onDestroy() {
+        stopBg()
+        try { receiver?.let { unregisterReceiver(it) } } catch (_: Throwable) {}
         try { (web.parent as? ViewGroup)?.removeView(web); web.destroy() } catch (_: Throwable) {}
         super.onDestroy()
     }
@@ -159,13 +403,16 @@ class YouTubeActivity : Activity() {
     companion object {
         const val EXTRA_TV = "tv"
         private const val TV_UA = "Mozilla/5.0 (SMART-TV; LINUX; Tizen 6.0) AppleWebKit/537.36 (KHTML, like Gecko) 76.0.3809.146/6.0 TV Safari/537.36"
+        private val SIGNIN = listOf("accounts.google.com", "myaccount.google.com", "accounts.youtube.com",
+            "google.com/signin", "google.com/oauth", "googleapis.com/oauth", "/signin", "SetSID")
+        private val CORS = mapOf(
+            "Access-Control-Allow-Origin" to "*", "Access-Control-Allow-Methods" to "GET, POST, OPTIONS",
+            "Access-Control-Allow-Headers" to "*", "Cross-Origin-Resource-Policy" to "cross-origin")
+        private const val TT = "if (window.trustedTypes && window.trustedTypes.createPolicy && !window.trustedTypes.defaultPolicy) {" +
+            "window.trustedTypes.createPolicy('default', {createHTML: (string) => string,createScriptURL: string => string, createScript: string => string, });}"
         private fun inj(src: String, module: Boolean = false) =
-            "var s=document.createElement('script');" + (if (module) "s.type='module';" else "") +
-                "s.src='https://youtube.com/ytpro_cdn/npm/$src';document.body.appendChild(s);"
-        private val PRO_JS = "(function(){if(window.__ytproInj)return;window.__ytproInj=1;try{" +
-            "(function(){" + inj("ytpro@latest") + "})();" +
-            "(function(){" + inj("ytpro@latest/bgplay.js") + "})();" +
-            "(function(){" + inj("ytpro@latest/innertube.js", true) + "})();" +
-            "}catch(e){}})();"
+            "(function () { var script = document.createElement('script');" + (if (module) "script.type='module';" else "") +
+                "script.src='https://youtube.com/ytpro_cdn/npm/$src'; document.body.appendChild(script);  })();"
+        private val PRO_JS = TT + inj("ytpro@latest") + inj("ytpro@latest/bgplay.js") + inj("ytpro@latest/innertube.js", true)
     }
 }
