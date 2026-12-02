@@ -51,3 +51,7 @@ Selamünaleyküm
 ## 16.3
 - YouTube Pro iskelet ekranı: tanı günlüğü eklendi (İndirilenler/ytpro_log.txt — JS hataları, ağ/HTTP hataları, ytpro indirme sonuçları). Takılırsa bu dosya gönderilsin.
 - Güvenlik ağı 8 sn'ye indi ve 3 aşamalı: eklentili → düz m.youtube.com → YouTube çerez/site verisi temizlenip yeniden dene → bağlantı uyarısı (son hata satırıyla).
+
+## 16.4
+- Güvenlik ağı artık sayfa yüklenmesi bitmese de çalışır (önceden yalnızca onPageFinished sonrası kuruluyordu; sayfa hiç bitmeyince hiç tetiklenmiyordu). 10 sn.
+- Günlüğe ilk 70 istek, ana sayfa indirme süresi/boyutu ve yükleme ilerlemesi eklendi (hangi isteğin takıldığını görmek için).

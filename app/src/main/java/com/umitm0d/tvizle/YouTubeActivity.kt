@@ -66,6 +66,7 @@ class YouTubeActivity : Activity() {
     private var safeNotified = false
     private val uiHandler = android.os.Handler(android.os.Looper.getMainLooper())
     private val feedCheck = Runnable { checkFeed() }
+    @Volatile private var reqLog = 0
     private var stage = 0   // 0: eklentili, 1: düz mod, 2: düz mod + temizlenmiş veri
     private val dbg = ArrayList<String>()
 
@@ -182,6 +183,7 @@ class YouTubeActivity : Activity() {
                 hideSystemUi(true)
             }
             override fun onHideCustomView() { leaveCustomView() }
+            override fun onProgressChanged(v: WebView?, p: Int) { if (p % 25 == 0 || p == 100) dlog("ilerleme %" + p) }
             override fun onConsoleMessage(m: android.webkit.ConsoleMessage): Boolean {
                 if (m.messageLevel() == android.webkit.ConsoleMessage.MessageLevel.ERROR)
                     dlog("JS: " + m.message().take(150) + " @" + (m.sourceId() ?: "").takeLast(40) + ":" + m.lineNumber())
@@ -206,8 +208,9 @@ class YouTubeActivity : Activity() {
                 return !isAllowedHost(h)   // YouTube/Google dışına gitme
             }
             override fun shouldInterceptRequest(v: WebView, req: WebResourceRequest): WebResourceResponse? {
-                if (tvMode || safeMode) return null
                 val url = req.url.toString()
+                if (reqLog < 70) { reqLog++; dlog("istek" + (if (req.isForMainFrame) "[ANA]" else "") + (if (tvMode || safeMode) "[düz]" else "") + " " + req.method + " " + url.take(110)) }
+                if (tvMode || safeMode) return null
                 val h = req.url.host ?: return null
                 // giriş / hesap sayfalarına dokunma
                 if (SIGNIN.any { url.contains(it) }) return null
@@ -233,11 +236,13 @@ class YouTubeActivity : Activity() {
                     v.evaluateJavascript(BACKBTN_JS, null)
                 }
                 dlog("bitti " + u.take(80) + (if (safeMode) " [düz]" else " [pro]"))
-                if (yt) scheduleFeedCheck()
                 // izleme sayfasından çıkıldıysa arka plan servisini durdur
                 if (!u.contains("youtube.com/watch") && !u.contains("youtube.com/shorts") && bgActive) stopBg()
             }
-            override fun onPageStarted(v: WebView?, url: String?, favicon: Bitmap?) { dlog("başladı " + (url ?: "").take(80)) }
+            override fun onPageStarted(v: WebView?, url: String?, favicon: Bitmap?) {
+                dlog("başladı " + (url ?: "").take(80))
+                if (!tvMode && (Uri.parse(url ?: "").host ?: "").endsWith("youtube.com")) scheduleFeedCheck()
+            }
             override fun onReceivedError(v: WebView, req: WebResourceRequest, err: android.webkit.WebResourceError) {
                 dlog("AĞ HATA " + err.errorCode + " " + err.description + " " + req.url.toString().take(90))
             }
@@ -264,7 +269,7 @@ class YouTubeActivity : Activity() {
 
         web.loadUrl(if (tvMode) "https://www.youtube.com/tv" else "https://m.youtube.com/")
         backBtn.bringToFront()
-        Toast.makeText(this, if (safeMode) "YouTube (düz mod) 16.3" else "YouTube Pro (gömülü) 16.3", Toast.LENGTH_SHORT).show()
+        Toast.makeText(this, if (safeMode) "YouTube (düz mod) 16.4" else "YouTube Pro (gömülü) 16.4", Toast.LENGTH_SHORT).show()
         web.requestFocus()
     }
 
@@ -273,7 +278,7 @@ class YouTubeActivity : Activity() {
     /** Ana sayfa yüklendikten 12 sn sonra hâlâ hiç video bağlantısı yoksa (gri iskelet kutuları) kontrol eder. */
     private fun scheduleFeedCheck() {
         uiHandler.removeCallbacks(feedCheck)
-        uiHandler.postDelayed(feedCheck, 8000)
+        uiHandler.postDelayed(feedCheck, 10000)
     }
 
     private fun checkFeed() {
@@ -282,7 +287,7 @@ class YouTubeActivity : Activity() {
         val p = Uri.parse(u).path ?: "/"
         if (p != "/" && p.isNotEmpty()) return          // yalnızca ana sayfa akışı
         web.evaluateJavascript(CHECK_JS) { r ->
-            dlog("kontrol: video bağlantısı=" + r + " aşama=" + stage)
+            dlog("kontrol: video bağlantısı=" + r + " aşama=" + stage + " ilerleme=%" + web.progress)
             if (r?.trim() != "0") return@evaluateJavascript   // içerik var (ya da ölçülemedi) → dokunma
             stage++
             val last = synchronized(dbg) { dbg.filter { it.contains("HATA") || it.contains("HTTP") || it.contains("JS:") }.lastOrNull() ?: "hata kaydı yok" }
@@ -322,6 +327,7 @@ class YouTubeActivity : Activity() {
             h.endsWith("googlevideo.com") || h.endsWith("googleapis.com")
 
     private fun fetchPage(req: WebResourceRequest, url: String): WebResourceResponse? = try {
+        val t0 = System.currentTimeMillis()
         val c = URL(url).openConnection() as HttpURLConnection
         c.requestMethod = "GET"
         c.connectTimeout = 10000; c.readTimeout = 15000
@@ -343,6 +349,7 @@ class YouTubeActivity : Activity() {
         val rx = Regex("<meta[^>]*http-equiv=[\"']?Content-Security-Policy[\"']?[^>]*>", RegexOption.IGNORE_CASE)
         var html = c.inputStream.bufferedReader().readText()
         html = rx.replace(html, "")
+        dlog("fetchPage " + c.responseCode + " " + html.length + " karakter, " + (System.currentTimeMillis() - t0) + " ms")
         WebResourceResponse("text/html", "utf-8", c.responseCode, "OK", hdr, ByteArrayInputStream(html.toByteArray()))
     } catch (e: Throwable) { dlog("fetchPage HATA " + e); null }
 
