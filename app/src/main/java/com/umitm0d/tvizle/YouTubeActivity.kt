@@ -196,7 +196,7 @@ class YouTubeActivity : Activity() {
 
         web.loadUrl(if (tvMode) "https://www.youtube.com/tv" else "https://m.youtube.com/")
         backBtn.bringToFront()
-        Toast.makeText(this, "YouTube Pro (gömülü) 15.9", Toast.LENGTH_SHORT).show()
+        Toast.makeText(this, "YouTube Pro (gömülü) 16.0", Toast.LENGTH_SHORT).show()
         web.requestFocus()
     }
 
@@ -219,6 +219,8 @@ class YouTubeActivity : Activity() {
             if (k == null) continue
             val lk = k.lowercase()
             if (lk == "content-security-policy" || lk == "content-security-policy-report-only") continue
+            // gövdeyi değiştirdiğimiz için uzunluk/sıkıştırma başlıkları artık yanlış → sayfa yarım kalıyordu
+            if (lk == "content-length" || lk == "content-encoding" || lk == "transfer-encoding" || lk == "content-type" || lk == "etag") continue
             hdr[k] = v.joinToString(", ")
         }
         val rx = Regex("<meta[^>]*http-equiv=[\"']?Content-Security-Policy[\"']?[^>]*>", RegexOption.IGNORE_CASE)
