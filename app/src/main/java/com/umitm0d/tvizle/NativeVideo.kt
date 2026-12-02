@@ -578,6 +578,37 @@ class NativeVideo(
         p.playWhenReady = true
     } }
     fun pause() { player?.playWhenReady = false }
+
+    // YouTube gibi uygulama içi harici ekrana geçerken canlı yayını kaybetmeden
+    // duraklat ve sessize al; geri dönüldüğünde önceki ses/oynatma durumunu geri yükle.
+    private var externalPauseActive = false
+    private var externalWasPlaying = false
+    private var externalSavedVolume = 1f
+    private var externalSavedMuted = false
+
+    fun pauseForExternalScreen() {
+        val p = player ?: return
+        if (!externalPauseActive) {
+            externalWasPlaying = loaded && p.playWhenReady
+            externalSavedVolume = volume
+            externalSavedMuted = muted
+            externalPauseActive = true
+        }
+        p.playWhenReady = false
+        p.volume = 0f
+    }
+
+    fun resumeAfterExternalScreen() {
+        if (!externalPauseActive) return
+        volume = externalSavedVolume.coerceIn(0f, 1f)
+        muted = false // ÜmitTV'ye dönüşte canlı yayın sesi otomatik açık olsun.
+        player?.let { p ->
+            applyVolume(p)
+            if (loaded && externalWasPlaying) p.playWhenReady = true
+        }
+        externalPauseActive = false
+        externalWasPlaying = false
+    }
     fun seek(ms: Long) { player?.seekTo(ms.coerceAtLeast(0L)) }
     // Çoklu ekran açılırken ana oynatıcının ses ve oynatma durumunu sakla;
     // kapanışta sayfanın eski mute olayları bu durumu ezmesin.

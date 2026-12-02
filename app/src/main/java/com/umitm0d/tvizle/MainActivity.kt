@@ -640,7 +640,7 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
     private fun openYoutubeScreen(): Boolean {
         suppressPip(3600000L)
         runOnUiThread {
-            try { nv.pause(); nv.stop() } catch (_: Throwable) {}
+            try { nv.pauseForExternalScreen() } catch (_: Throwable) {}
             try { web.evaluateJavascript("(function(){try{document.querySelectorAll('video,audio').forEach(function(m){m.pause();});}catch(e){}})()", null) } catch (_: Throwable) {}
             try { gv.stopAll() } catch (_: Throwable) {}
             ytOpened = true
@@ -1909,7 +1909,12 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
 
     override fun onResume() {
         super.onResume(); web.onResume(); immersive(); nv.onHostStart(); gv.onHostStart()
-        if (ytOpened) { ytOpened = false; noPipUntil = System.currentTimeMillis() + 3000L }
+        if (ytOpened) {
+            // YouTube'dan ÜmitTV'ye dönüldü: canlı yayını ve önceki ses seviyesini sürdür.
+            runCatching { nv.resumeAfterExternalScreen() }
+            ytOpened = false
+            noPipUntil = System.currentTimeMillis() + 3000L
+        }
         current = java.lang.ref.WeakReference(this)
         mediaSession?.isActive = true            // direksiyon medya tuşları bu uygulamaya gelsin
         if (!btnReceiverOn) {
@@ -1936,7 +1941,8 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
             // oturumlarının arka planda ses vermesi ve geri dönüşte yeniden başlaması önlenir.
             val enteringYouTube = ytOpened || YouTubeActivity.alive
             if (enteringYouTube) {
-                runCatching { nv.pause(); nv.stop() }
+                // Yayın kaynağını silme; YouTube kapanınca aynı canlı yayın devam etsin.
+                runCatching { nv.pauseForExternalScreen() }
                 runCatching { gv.stopAll() }
             }
             // WebView tarafındaki HTML5 video/ses oturumlarını da kapat.
