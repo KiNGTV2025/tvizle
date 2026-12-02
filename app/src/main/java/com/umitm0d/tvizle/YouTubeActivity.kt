@@ -142,11 +142,13 @@ class YouTubeActivity : Activity() {
 
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
-        when {
-            customView != null -> leaveCustomView()
-            web.canGoBack() -> web.goBack()
-            else -> finish()
+        // Kullanıcı YouTube'dan geri çıktığında YouTube geçmişinde gezinmek yerine
+        // doğrudan ÜmitTV ekranına dön. Tam ekrandaki videoda ilk geri tam ekranı kapatır.
+        if (customView != null) {
+            leaveCustomView()
+            return
         }
+        finish()
     }
 
     override fun onDestroy() {

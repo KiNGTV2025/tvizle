@@ -1114,8 +1114,14 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
             if (!trustedForBridge()) return false
             suppressPip()
             runOnUiThread {
-                try { nv.pause() } catch (_: Throwable) {}
-                try { startActivity(Intent(this@MainActivity, YouTubeActivity::class.java).putExtra(YouTubeActivity.EXTRA_TV, onTvDevice)) } catch (_: Throwable) {}
+                // nv.pause() burada çağrılmamalı: onPause -> nv.onHostStop()
+                // oynatmanın önceki durumunu kaydedip YouTube kapanınca geri yükler.
+                // Önceden yapılan erken pause, resumeOnStart bayrağının false kalmasına
+                // ve canlı yayının geri dönünce başlamamasına neden oluyordu.
+                try {
+                    startActivity(Intent(this@MainActivity, YouTubeActivity::class.java)
+                        .putExtra(YouTubeActivity.EXTRA_TV, onTvDevice))
+                } catch (_: Throwable) {}
             }
             return true
         }
