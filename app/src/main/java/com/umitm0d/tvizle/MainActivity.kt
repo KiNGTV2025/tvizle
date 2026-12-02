@@ -74,6 +74,7 @@ open class MainActivity : Activity() {
     @Volatile private var autoPipEnabled = true
     /** YouTube ekranı / güncelleme kurulumu açılırken otomatik PiP'e geçilmesin. */
     @Volatile private var noPipUntil = 0L
+    @Volatile private var ytOpened = false
     private fun suppressPip(ms: Long = 20000L) { noPipUntil = System.currentTimeMillis() + ms }
     private var pipLayoutActive = false
     @Volatile private var lastPipFailure: String = ""
@@ -1112,11 +1113,13 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
         @JavascriptInterface
         fun openYoutube(): Boolean {
             if (!trustedForBridge()) return false
-            suppressPip()
+            suppressPip(3600000L)
             runOnUiThread {
                 try { nv.pause() } catch (_: Throwable) {}
                 try { web.evaluateJavascript("(function(){try{document.querySelectorAll('video,audio').forEach(function(m){m.pause();});}catch(e){}})()", null) } catch (_: Throwable) {}
-                try { startActivity(Intent(this@MainActivity, YouTubeActivity::class.java).putExtra(YouTubeActivity.EXTRA_TV, onTvDevice)) } catch (_: Throwable) {}
+                try { gv.stopAll() } catch (_: Throwable) {}
+                ytOpened = true
+                try { startActivity(Intent(this@MainActivity, YouTubeActivity::class.java).putExtra(YouTubeActivity.EXTRA_TV, onTvDevice).addFlags(Intent.FLAG_ACTIVITY_NO_USER_ACTION)) } catch (_: Throwable) {}
             }
             return true
         }
@@ -1901,6 +1904,7 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
 
     override fun onResume() {
         super.onResume(); web.onResume(); immersive(); nv.onHostStart(); gv.onHostStart()
+        if (ytOpened) { ytOpened = false; noPipUntil = System.currentTimeMillis() + 3000L }
         current = java.lang.ref.WeakReference(this)
         mediaSession?.isActive = true            // direksiyon medya tuşları bu uygulamaya gelsin
         if (!btnReceiverOn) {

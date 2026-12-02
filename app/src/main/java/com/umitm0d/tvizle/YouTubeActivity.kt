@@ -188,12 +188,15 @@ class YouTubeActivity : Activity() {
             if (lk == "content-security-policy" || lk == "content-security-policy-report-only") continue
             hdr[k] = v.joinToString(", ")
         }
-        val sb = StringBuilder()
-        val rx = Regex("<meta.*?http-equiv=[\"']?Content-Security-Policy[\"']?.*?>", RegexOption.IGNORE_CASE)
-        c.inputStream.bufferedReader().useLines { ls ->
-            for (l in ls) { sb.append(if (l.lowercase().contains("content-security-policy")) rx.replace(l, "") else l).append('\n') }
+        val rx = Regex("<meta[^>]*http-equiv=[\"']?Content-Security-Policy[\"']?[^>]*>", RegexOption.IGNORE_CASE)
+        var html = c.inputStream.bufferedReader().readText()
+        html = rx.replace(html, "")
+        val hi = html.indexOf("<head", ignoreCase = true)
+        if (hi >= 0) {
+            val he = html.indexOf('>', hi)
+            if (he >= 0) html = html.substring(0, he + 1) + "<script>" + ADBLOCK_JS + "</script>" + html.substring(he + 1)
         }
-        WebResourceResponse("text/html", "utf-8", c.responseCode, "OK", hdr, ByteArrayInputStream(sb.toString().toByteArray()))
+        WebResourceResponse("text/html", "utf-8", c.responseCode, "OK", hdr, ByteArrayInputStream(html.toByteArray()))
     } catch (_: Throwable) { null }
 
     private fun proxyGoogle(req: WebResourceRequest, url: String): WebResourceResponse? = try {
@@ -408,6 +411,20 @@ class YouTubeActivity : Activity() {
         private val CORS = mapOf(
             "Access-Control-Allow-Origin" to "*", "Access-Control-Allow-Methods" to "GET, POST, OPTIONS",
             "Access-Control-Allow-Headers" to "*", "Cross-Origin-Resource-Policy" to "cross-origin")
+        /** Reklam engelleyici: oynatıcı yanıtlarından reklam alanlarını siler, kalan reklamı atlar/gizler. */
+        private const val ADBLOCK_JS = "(function(){try{var K=['adPlacements','playerAds','adSlots','adBreakHeartbeatParams'];" +
+            "function cl(o){try{if(o&&typeof o==='object'){for(var i=0;i<K.length;i++){if(K[i] in o)delete o[K[i]];}" +
+            "if(o.playerResponse)cl(o.playerResponse);}}catch(e){}return o}" +
+            "var jp=JSON.parse;JSON.parse=function(){return cl(jp.apply(this,arguments))};" +
+            "var rj=Response.prototype.json;Response.prototype.json=function(){return rj.apply(this,arguments).then(cl)};" +
+            "var v;try{Object.defineProperty(window,'ytInitialPlayerResponse',{configurable:true,get:function(){return v},set:function(x){v=cl(x)}});}catch(e){}" +
+            "var st=document.createElement('style');st.textContent='ytm-promoted-sparkles-web-renderer,ytm-promoted-video-renderer,ytm-companion-ad-renderer,ytm-ad-slot-renderer,ytm-in-feed-ad-layout-renderer,.ad-container,.video-ads,.ytp-ad-module,.ytp-ad-overlay-container,#player-ads,ytd-ad-slot-renderer,ytd-display-ad-renderer{display:none!important}';" +
+            "(document.head||document.documentElement).appendChild(st);var mu=false;" +
+            "setInterval(function(){try{var d=document,p=d.querySelector('.html5-video-player'),vd=d.querySelector('video');" +
+            "if(p&&p.classList.contains('ad-showing')&&vd){if(!mu){mu=true;vd.dataset.umm=vd.muted?'1':'0'}vd.muted=true;" +
+            "var b=d.querySelector('.ytp-skip-ad-button,.ytp-ad-skip-button,.ytp-ad-skip-button-modern,.ytp-skip-ad-button__text');if(b)b.click();" +
+            "if(isFinite(vd.duration)&&vd.duration>0)vd.currentTime=vd.duration;}" +
+            "else if(mu&&vd){mu=false;if(vd.dataset.umm==='0')vd.muted=false}}catch(e){}},300);}catch(e){}})();"
         private const val TT = "if (window.trustedTypes && window.trustedTypes.createPolicy && !window.trustedTypes.defaultPolicy) {" +
             "window.trustedTypes.createPolicy('default', {createHTML: (string) => string,createScriptURL: string => string, createScript: string => string, });}"
         private fun inj(src: String, module: Boolean = false) =
