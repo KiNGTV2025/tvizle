@@ -92,6 +92,14 @@
                 <action android:name="com.google.android.gms.actions.SEARCH_ACTION"/>
                 <category android:name="android.intent.category.DEFAULT"/>
             </intent-filter>
+            <!-- v17.8: Kumandanın Asistan/mikrofon tuşu sisteme gittiğinde (erişilebilirlik servisi tuşu kaçırırsa) yedek yol -->
+            <intent-filter>
+                <action android:name="android.intent.action.ASSIST"/>
+                <action android:name="android.intent.action.VOICE_ASSIST"/>
+                <action android:name="android.intent.action.VOICE_COMMAND"/>
+                <action android:name="android.intent.action.SEARCH_LONG_PRESS"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+            </intent-filter>
             <!-- Kısayol / rutin / Tasker: umittv://play?q=show tv -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW"/>
@@ -131,6 +139,7 @@
         <!-- v14.6: kumanda mikrofon tuşunu sistemden ÖNCE yakalar (Asistan/Katniss mikrofonu kapmasın) -->
         <service
             android:name=".MicAccessibility"
+            android:process=":mic"
             android:exported="true"
             android:label="ÜmitTV Mikrofon Tuşu"
             android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">

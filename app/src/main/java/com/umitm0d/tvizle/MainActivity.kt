@@ -91,6 +91,10 @@ open class MainActivity : Activity() {
         /** v14.6: MicAccessibility servisi için ön plandaki aktivite ve servisin açık olup olmadığı. */
         @Volatile var current: java.lang.ref.WeakReference<MainActivity>? = null
         @Volatile var micServiceOn = false
+        /** v17.8: ön plan bayrağını (mic_fg) sırayla ve ana iş parçacığını bekletmeden yazar. */
+        private val micIo: java.util.concurrent.ExecutorService by lazy {
+            java.util.concurrent.Executors.newSingleThreadExecutor { r -> Thread(r, "umit-micio").apply { isDaemon = true } }
+        }
         private const val REQ_FILE = 4101
         private const val REQ_AUDIO = 4102
         private const val REQ_VOICE_UI = 4110
@@ -595,6 +599,7 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
         web.loadUrl(REMOTE_URL)
         web.requestFocus()
         extractExternalQuery(intent)?.let { deliverExternalVoice(it) }
+        onAssistIntent(intent)
     }
 
     // ───────── Dış sesli komut (Gemini / Google Asistan / araç) ─────────
@@ -632,6 +637,7 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
         super.onNewIntent(i)
         setIntent(i)
         extractExternalQuery(i)?.let { deliverExternalVoice(it) }
+        onAssistIntent(i)
     }
 
     // ───────── Güven sınırı yardımcıları ─────────
@@ -1622,8 +1628,53 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
 
     /** v13.8: kumandadaki Google Asistan / arama tuşu → Asistan yerine uygulamanın kendi sesli komutunu aç. */
     private var micHintShown = false
-    /** MicAccessibility servisi: mikrofon tuşunu biz mi alalım? (TV'deyiz ve PiP'te değiliz) */
-    fun ownsMicKey(): Boolean = onTvDevice && !inPip()
+    /** v17.8: servis ayrı süreçte; "ÜmitTV ön planda ve mikrofon tuşunu biz alıyoruz" bilgisini bayrak dosyasıyla veririz. */
+    private fun publishMicFg(forceOff: Boolean = false) {
+        val on = !forceOff && onTvDevice && !inPip()
+        val ctx = applicationContext
+        micIo.execute { MicAccessibility.writeFlag(ctx, MicAccessibility.FG, on) }
+    }
+    private var micRecvOn = false
+    /** Servis sürecinden gelen "mikrofon tuşu bırakıldı" yayını. */
+    private val micUpReceiver = object : BroadcastReceiver() {
+        override fun onReceive(c: Context?, i: Intent?) {
+            if (i?.action != MicAccessibility.ACTION_MIC_UP) return
+            slog("mikrofon tuşu (servis süreci) kod=${i.getIntExtra("kc", -1)} tarama=${i.getIntExtra("sc", -1)}")
+            onMicKeyFromService()
+        }
+    }
+    private fun registerMicReceiver() {
+        if (micRecvOn) return
+        runCatching { registerReceiver(micUpReceiver, IntentFilter(MicAccessibility.ACTION_MIC_UP)); micRecvOn = true }
+    }
+    private fun unregisterMicReceiver() {
+        if (!micRecvOn) return
+        runCatching { unregisterReceiver(micUpReceiver) }; micRecvOn = false
+    }
+    /** Erişilebilirlik servisi Ayarlar'da açık mı? (servis ayrı süreçte olduğu için statik bayrak yerine sistem ayarına bakılır) */
+    private fun micServiceEnabled(): Boolean = runCatching {
+        val v = android.provider.Settings.Secure.getString(contentResolver, android.provider.Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES) ?: ""
+        v.contains("$packageName/") && v.contains("MicAccessibility")
+    }.getOrDefault(false) || MicAccessibility.readFlag(this, MicAccessibility.SVC)
+
+    private fun isAssistIntent(i: Intent?): Boolean = when (i?.action) {
+        Intent.ACTION_ASSIST, Intent.ACTION_VOICE_COMMAND, Intent.ACTION_SEARCH_LONG_PRESS, "android.intent.action.VOICE_ASSIST" -> true
+        else -> false
+    }
+    /** v17.8 yedek yol: sistem Asistan tuşunu bize niyet (ASSIST/VOICE_ASSIST…) olarak yönlendirirse uygulamanın sesli komutunu aç. */
+    private fun onAssistIntent(i: Intent?) {
+        if (!isAssistIntent(i) || !onTvDevice) return
+        keyAt = SystemClock.uptimeMillis(); slog("asistan niyeti yakalandı: ${i?.action}")
+        var tries = 0
+        fun attempt() {
+            if (isFinishing || isDestroyed || !::web.isInitialized) return
+            if (!isTrustedUrl(web.url)) { if (++tries < 40) uiHandler.postDelayed({ attempt() }, 750); return }
+            web.evaluateJavascript(
+                "(function(){try{if(typeof toggleVoiceCommand==='function'){if(typeof voiceListening!=='undefined'&&voiceListening)return 2;toggleVoiceCommand();return 1}}catch(e){}return 0})()"
+            ) { r -> if (r == "0" && ++tries < 40) uiHandler.postDelayed({ attempt() }, 750) }
+        }
+        attempt()
+    }
 
     /** MicAccessibility servisi mikrofon tuşunu bıraktığında çağırır. */
     fun onMicKeyFromService() {
@@ -1632,7 +1683,7 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
     }
     /** Servis kapalıysa tuş sisteme de gidiyor ve Asistan mikrofonu kapabiliyor: bir kez hatırlat. */
     private fun hintMicService() {
-        if (micHintShown || micServiceOn) return
+        if (micHintShown || micServiceEnabled()) return
         micHintShown = true
         toast("Mikrofon tuşu için: Ayarlar → Erişilebilirlik → ÜmitTV Mikrofon Tuşu'nu aç")
     }
@@ -1882,6 +1933,7 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
     ) {
         super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
         pipLayoutActive = isInPictureInPictureMode
+        publishMicFg()
         if (isInPictureInPictureMode) {
             // INVISIBLE WebView'in SurfaceControl katmanı bazı cihazlarda PiP'de
             // native SurfaceView'in üstünde siyah kalabiliyor. GONE katmanı kaldırır.
@@ -1922,10 +1974,16 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
         if (ytOpened) {
             // YouTube'dan ÜmitTV'ye dönüldü: canlı yayını ve önceki ses seviyesini sürdür.
             runCatching { nv.resumeAfterExternalScreen() }
+            // v17.8: YouTube'a geçerken sayfadaki video öğeleri muted=true / volume=0 yapılıyordu; bu değer sayfada kalıp
+            // sonraki yayınları SESSİZ başlatıyordu. Dönüşte sayfadaki ses durumunu da aç.
+            runCatching {
+                web.evaluateJavascript("(function(){try{var v=document.getElementById('vid');if(v){v.muted=false;if(!(v.volume>0.01)){var sl=document.getElementById('volsl');var sv=sl?parseFloat(sl.value):1;v.volume=sv>0.01?sv:1;}if(typeof updVolIcon==='function')updVolIcon(v.volume);window.__umitUserMuted=false;}}catch(e){}})()", null)
+            }
             ytOpened = false
             noPipUntil = System.currentTimeMillis() + 3000L
         }
         current = java.lang.ref.WeakReference(this)
+        publishMicFg(); registerMicReceiver()
         mediaSession?.isActive = true            // direksiyon medya tuşları bu uygulamaya gelsin
         if (!btnReceiverOn) {
             val f = IntentFilter(Intent.ACTION_MEDIA_BUTTON).apply { priority = 1000 }
@@ -1944,6 +2002,7 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
         // Başka uygulamaya geçişte Android ses tanıma servisini ve mikrofonu hemen bırak.
         destroyParked("onPause")
         if (current?.get() === this) current = null
+        publishMicFg(true); unregisterMicReceiver()
         destroyRecognizer(immediate = true)
         if (!pipLayoutActive && !(Build.VERSION.SDK_INT >= Build.VERSION_CODES.N && isInPictureInPictureMode)) {
             // YouTube ayrı Activity olarak açıldığında ÜmitTV canlı yayını yalnızca
@@ -1969,6 +2028,7 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
     }
 
     override fun onDestroy() {
+        publishMicFg(true); unregisterMicReceiver()
         destroyRecognizer(immediate = true)
         destroyParked("onDestroy")
         mediaSession?.release(); mediaSession = null
