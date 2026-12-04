@@ -1076,6 +1076,8 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
         @JavascriptInterface
         fun rect(x: Double, y: Double, w: Double, h: Double, iw: Double, ih: Double, show: Boolean, fit: String) =
             ui { nv.rect(x, y, w, h, iw, ih, show, fit) }
+        @JavascriptInterface
+        fun fx(c: Float, s: Float) = ui { nv.fx(c, s) }
         /** Sayfa arka plan rengi ("rgb(r, g, b)"): video saydam deliğinin dışında kalan alan bu renkte görünsün. */
         @JavascriptInterface
         fun bg(css: String) = ui {

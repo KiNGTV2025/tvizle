@@ -3,6 +3,9 @@ package com.umitm0d.tvizle
 import android.app.Activity
 import android.graphics.Bitmap
 import android.graphics.Color
+import android.graphics.ColorMatrix
+import android.graphics.ColorMatrixColorFilter
+import android.graphics.Paint
 import android.os.Build
 import android.view.PixelCopy
 import android.widget.ImageView
@@ -106,6 +109,29 @@ class NativeVideo(
             p.setVideoSurfaceView(surface)
         }
         applyFit()
+        applyFx()
+    }
+
+    // Kontrast/doygunluk (Görüntü Ayarları): SurfaceView'e renk filtresi uygulanamaz → ayar açıkken TextureView + ColorMatrix.
+    // Parlaklık sayfadaki karartma katmanıyla yapılır.
+    private var fxC = 1f
+    private var fxS = 1f
+    private var fxOn = false
+    fun fx(c: Float, s: Float) {
+        fxC = c.coerceIn(0.4f, 1.6f); fxS = s.coerceIn(0f, 2f)
+        fxOn = Math.abs(fxC - 1f) > 0.01f || Math.abs(fxS - 1f) > 0.01f
+        val p = player ?: return
+        if (fxOn) setTexture(true)
+        else if (!forceTex && p.videoSize.height < 2000) setTexture(false)
+        applyFx()
+    }
+    private fun applyFx() {
+        val t = tex ?: return
+        if (!useTex || !fxOn) { t.setLayerType(View.LAYER_TYPE_NONE, null); return }
+        val cm = ColorMatrix().apply { setSaturation(fxS) }
+        val k = 128f * (1f - fxC)
+        cm.postConcat(ColorMatrix(floatArrayOf(fxC, 0f, 0f, 0f, k, 0f, fxC, 0f, 0f, k, 0f, 0f, fxC, 0f, k, 0f, 0f, 0f, 1f, 0f)))
+        t.setLayerType(View.LAYER_TYPE_HARDWARE, Paint().apply { colorFilter = ColorMatrixColorFilter(cm) })
     }
 
     private var forceTex = false          // SurfaceView görüntü vermedi: bu oturumda TextureView'da kal
@@ -333,7 +359,7 @@ class NativeVideo(
             override fun onVideoSizeChanged(videoSize: VideoSize) {
                 applyCarFrameRateHint()
                 if (videoSize.height > 0) applyDisplayMode(videoSize.height)
-                if (videoSize.height >= 2000) setTexture(true) else if (videoSize.height in 1..1500) setTexture(forceTex)
+                if (videoSize.height >= 2000) setTexture(true) else if (videoSize.height in 1..1500) setTexture(forceTex || fxOn)
                 if (videoSize.height > 0) {
                     videoRatio = videoSize.width * videoSize.pixelWidthHeightRatio / videoSize.height
                     applyFit()
