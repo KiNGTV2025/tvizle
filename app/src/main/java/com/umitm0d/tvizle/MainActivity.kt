@@ -1700,10 +1700,27 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
         attempt()
     }
 
+    // Aynı fiziksel tuş bazı Mi Box yazılımlarında hem Activity dispatchKeyEvent
+    // hem de MicAccessibility üzerinden gelir. İki ayrı toggle çağrısı sesli paneli
+    // anında açıp kapatabiliyordu. Her iki giriş tek bir kısa zaman penceresinde birleştirilir.
+    private var lastMicKeyTriggerAt = 0L
+    private fun triggerInAppVoiceFromKey(source: String) {
+        val now = SystemClock.uptimeMillis()
+        if (now - lastMicKeyTriggerAt in 0L..650L) {
+            slog("yinelenen mikrofon olayı atlandı: $source")
+            return
+        }
+        lastMicKeyTriggerAt = now
+        keyAt = now
+        slog("sesli komut tuşu: $source")
+        exportSpeechLog()
+        triggerInAppVoice()
+    }
+
     /** MicAccessibility servisi mikrofon tuşunu yakaladığında çağırır. */
     fun onMicKeyFromService() {
         if (!onTvDevice || inPip()) return
-        keyAt = SystemClock.uptimeMillis(); slog("mikrofon tuşu (erişilebilirlik servisi)"); exportSpeechLog(); triggerInAppVoice()
+        triggerInAppVoiceFromKey("erişilebilirlik servisi")
     }
     private fun onMicKeyUpFromService() {
         if (!onTvDevice || inPip()) return
@@ -1735,13 +1752,16 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
         // Sistem/Google Asistan'a veya sayfanın oynat/duraklat kısayoluna ulaşmadan uygulama içinde yakala.
         if (onTvDevice && !inPip() && e.keyCode == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE) {
             if (e.action == KeyEvent.ACTION_DOWN && e.repeatCount == 0) {
-                slog("uygulama sesli komut tuşu yakalandı: MediaPlayPause/179")
-                triggerInAppVoice()
+                triggerInAppVoiceFromKey("MediaPlayPause/179")
+            } else if (e.action == KeyEvent.ACTION_UP && keyAt > 0L && SystemClock.uptimeMillis() - keyAt > 600L) {
+                val r = recognizer
+                if (r != null && sessLive) runCatching { r.stopListening() }
+                keyAt = 0L
             }
             return true
         }
         if (onTvDevice && !inPip() && MicAccessibility.isMic(e)) {
-            if (e.action == KeyEvent.ACTION_DOWN && e.repeatCount == 0) { keyAt = SystemClock.uptimeMillis(); slog("asistan tuşu yakalandı kod=${e.keyCode} tarama=${e.scanCode}"); exportSpeechLog(); hintMicService(); triggerInAppVoice() }
+            if (e.action == KeyEvent.ACTION_DOWN && e.repeatCount == 0) { hintMicService(); triggerInAppVoiceFromKey("keyCode=${e.keyCode}, scanCode=${e.scanCode}") }
             // v14.4: basılı tut-konuş: tuş 600 ms'den uzun basılıp bırakıldıysa konuşma bitti say, tanıyıcıyı durdur (sonuç hemen gelsin)
             if (e.action == KeyEvent.ACTION_UP && keyAt > 0L && SystemClock.uptimeMillis() - keyAt > 600L) {
                 val r = recognizer

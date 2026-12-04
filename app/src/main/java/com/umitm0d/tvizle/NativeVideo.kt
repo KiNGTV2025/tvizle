@@ -93,8 +93,12 @@ class NativeVideo(
     private fun prefersTextureView(): Boolean {
         val id = listOf(Build.MANUFACTURER, Build.BRAND, Build.MODEL, Build.DEVICE, Build.PRODUCT)
             .joinToString(" ").lowercase(java.util.Locale.ROOT)
+        // Mi Box S 1. nesil bazı ROM'larda üretici alanını "Xiaomi" yerine
+        // "MIBOX4" veya "MDZ-22-AB" olarak bildirir. Her iki kimlik de TextureView
+        // yolunu zorunlu kılar; SurfaceView/overlay geçişindeki siyah kare sorununu önler.
         return id.contains("xiaomi") || id.contains("mibox") || id.contains("mi box") ||
-            id.contains("sabrina") || id.contains("mondrian") || id.contains("google tv")
+            id.contains("mdz-22") || id.contains("once") || id.contains("sabrina") ||
+            id.contains("mondrian") || id.contains("google tv")
     }
     private var useTex = false
     private val vview: View get() = if (useTex) (tex ?: surface) else surface
