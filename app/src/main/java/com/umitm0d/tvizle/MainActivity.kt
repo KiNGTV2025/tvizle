@@ -82,6 +82,11 @@ open class MainActivity : Activity() {
     private val onTvDevice: Boolean by lazy { runCatching { DecoderTweaks.isTv(this) }.getOrDefault(false) }
 
 
+    /** TV kutusunda arayüzü küçült (bkz. UiScale): yoğunluk, sayfa en az ~1600 CSS px genişlikte olacak şekilde ayarlanır. */
+    override fun attachBaseContext(base: android.content.Context) {
+        super.attachBaseContext(UiScale.wrap(base, this is CarMainActivity))
+    }
+
     companion object {
         /** v14.6: MicAccessibility servisi için ön plandaki aktivite ve servisin açık olup olmadığı. */
         @Volatile var current: java.lang.ref.WeakReference<MainActivity>? = null

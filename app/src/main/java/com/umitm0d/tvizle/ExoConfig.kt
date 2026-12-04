@@ -60,19 +60,18 @@ object ExoConfig {
     fun loadControl(context: Context? = null): DefaultLoadControl {
         val low = context?.let { DevicePerformance.isLowEnd(it) } == true
         return DefaultLoadControl.Builder()
-            // Vavoo_Stream 1.3.8 (smali'den okundu): min 15 sn, max 50 sn; yayın başlatma / kopma sonrası devam eşiği
-            // "low" profilde 1 sn / 2 sn, normalde 2,5 sn / 5 sn. Eskiden 4-5 sn / 9-12 sn idi: her tampon boşalmasında
-            // uzun bekleme ve logo ekranı oluyordu.
+            // Livastream 1.0.48 (jadx'ten okundu): min 15 sn / max 50 sn, başlangıç 0,7 sn, kopma sonrası devam 3 sn,
+            // prioritizeTimeOverSizeThresholds = TRUE. Eskiden "low" profilde devam eşiği 2 sn ve boyut öncelikli
+            // (16 MB tavan) idi: 1080p/4K canlı akışta tampon birkaç saniyede doluyor, her ufak ağ dalgalanmasında
+            // yayın duruyor ve 2 sn'lik tamponla hemen tekrar duruyordu (kasma/donma).
             .setBufferDurationsMs(
-                15000,
-                50000,
-                if (low) 800 else 1500,     // v10.7: kanal geçişinde daha erken başla (zaplama hızlansın)
-                if (low) 2000 else 5000
+                if (low) 10000 else 15000,
+                if (low) 30000 else 50000,
+                if (low) 1000 else 1500,    // kanal geçişinde erken başla (zaplama hızlı kalsın)
+                3000                         // kopma sonrası devam: 3 sn tamponla (tekrar tekrar durmasın)
             )
-            .setTargetBufferBytes(if (low) 16 * 1024 * 1024 else 64 * 1024 * 1024)
-            // Düşük RAM'li TV kutularında tek oynatıcı için tampon belleğini sınırlı tut.
-            // Süre tabanlı canlı yayın davranışı korunur; bellek hedefi dolunca daha fazla veri biriktirilmez.
-            .setPrioritizeTimeOverSizeThresholds(!low)
+            .setTargetBufferBytes(if (low) 32 * 1024 * 1024 else 64 * 1024 * 1024)
+            .setPrioritizeTimeOverSizeThresholds(true)
             .build()
     }
 }
