@@ -136,10 +136,12 @@
                 android:name="android.support.FILE_PROVIDER_PATHS"
                 android:resource="@xml/provider_paths"/>
         </provider>
-        <!-- v14.6: kumanda mikrofon tuşunu sistemden ÖNCE yakalar (Asistan/Katniss mikrofonu kapmasın) -->
+        <!-- v14.6: kumanda mikrofon tuşunu sistemden ÖNCE yakalar (Asistan/Katniss mikrofonu kapmasın).
+             v18.5: varsayılan KAPALI; yalnızca Android TV'de MainActivity.syncMicServiceComponent() açar (telefonda banka uygulamaları görmesin). -->
         <service
             android:name=".MicAccessibility"
             android:process=":mic"
+            android:enabled="false"
             android:exported="true"
             android:label="ÜmitTV Mikrofon Tuşu"
             android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">

@@ -1,3 +1,9 @@
+## ÜmitTV 18.5
+
+- Banka uygulamalarının "zararlı yazılım" uyarısı için düzeltme: Mikrofon tuşu erişilebilirlik servisi (`MicAccessibility`) manifestte varsayılan KAPALI; yalnızca Android TV'de uygulama açılırken etkinleştirilir. Telefon/tabletlerde servis cihazdaki erişilebilirlik listesinde ve paket taramasında görünmez.
+- Hiçbir yerden çağrılmayan DPI/VPN kodu ve yerel kütüphaneleri kaldırıldı (`dpi/`, `byedpi`, `libbyedpi.so`, `libhev-socks5-tunnel.so`, `umitdpi_*.list`). Bu ikili dosyalar antivirüs/banka taramalarında "riskware" olarak işaretlenebiliyordu; uygulama davranışı değişmedi.
+- `version.txt`: 18.5 (versionCode 1805).
+
 ## ÜmitTV 18.3
 
 - Xiaomi Mi Box / Xiaomi TV firmware'lerinde ana yayın yüzeyi ilk açılıştan itibaren TextureView olarak seçilir. SurfaceView overlay'inin WebView altında siyah kalması ve donuk kare geçişlerinin siyaha düşmesi için cihaz bazlı görüntü yolu değiştirildi.
