@@ -1049,6 +1049,7 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
         @JavascriptInterface fun rate(r: Double) = ui { nv.rate(r) }
         @JavascriptInterface fun stop() = ui { nv.stop() }
         // Donarak kanal geçişi ve ambient ışık (sayfa tarafı: umit-native-video betiği)
+        @JavascriptInterface fun freezeReady(): Boolean = try { nv.freezeReady() } catch (_: Throwable) { false }
         @JavascriptInterface fun freezeBegin() = ui { nv.freezeBegin() }
         @JavascriptInterface fun freezeEnd(force: Boolean) = ui { nv.freezeEnd(force) }
         @JavascriptInterface fun sample(w: Int, h: Int) = ui { nv.sample(w, h) }
@@ -1693,21 +1694,32 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
         web.evaluateJavascript("(function(){try{if(typeof toggleVoiceCommand==='function'){toggleVoiceCommand();return 1}}catch(e){}return 0})()", null)
     }
 
+    /** v18.0: Bazı kumandaların mikrofon düğmesi Android'e MEDIA_PLAY_PAUSE (85) olarak geliyor (Tuş Tanılama'da "MediaPlayPause / 179").
+     *  Canlı yayında oynat/duraklat zaten anlamsız: bu tuş uygulamanın kendi sesli komutunu açar. VOD'da ve Tuş Tanılama açıkken normal oynat/duraklat kalır. */
+    private var lastMediaKeyAt = 0L
+    private fun onMediaPlayPauseKey(e: KeyEvent?) {
+        val now = SystemClock.uptimeMillis()
+        if (now - lastMediaKeyAt < 400L) return
+        lastMediaKeyAt = now
+        if (!::web.isInitialized || !isTrustedUrl(web.url)) { playPause(); return }
+        val info = if (e != null) "Android: ${KeyEvent.keyCodeToString(e.keyCode)} (${e.keyCode}) tarama=${e.scanCode} aygit=${e.deviceId}" else "Android: medya oturumu"
+        slog("medya oynat/duraklat tuşu: $info")
+        val js = "(function(){try{try{if(window.__umitNativeKey)__umitNativeKey('" + info.replace("'", "") + "')}catch(e){}" +
+            "var d=document.getElementById('tvxDiag');var diag=!!(d&&d.classList.contains('show'));" +
+            "var live=(typeof mediaMode!=='undefined'&&mediaMode==='live');" +
+            "if(!diag&&live&&typeof toggleVoiceCommand==='function'){toggleVoiceCommand();return 1}}catch(e){}return 0})()"
+        web.evaluateJavascript(js) { r ->
+            if (r == "1") { keyAt = SystemClock.uptimeMillis(); exportSpeechLog() }
+            else playPause()
+        }
+    }
+
     override fun onSearchRequested(): Boolean {
         if (onTvDevice) { triggerInAppVoice(); return true }
         return super.onSearchRequested()
     }
 
     override fun dispatchKeyEvent(e: KeyEvent): Boolean {
-        // Kullanıcının kumandada uygulama sesli komutuna atadığı medya tuşu (MediaPlayPause / 179).
-        // Sistem/Google Asistan'a veya sayfanın oynat/duraklat kısayoluna ulaşmadan uygulama içinde yakala.
-        if (onTvDevice && !inPip() && e.keyCode == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE) {
-            if (e.action == KeyEvent.ACTION_DOWN && e.repeatCount == 0) {
-                slog("uygulama sesli komut tuşu yakalandı: MediaPlayPause/179")
-                triggerInAppVoice()
-            }
-            return true
-        }
         if (onTvDevice && !inPip() && MicAccessibility.isMic(e)) {
             if (e.action == KeyEvent.ACTION_DOWN && e.repeatCount == 0) { keyAt = SystemClock.uptimeMillis(); slog("asistan tuşu yakalandı kod=${e.keyCode} tarama=${e.scanCode}"); exportSpeechLog(); hintMicService(); triggerInAppVoice() }
             // v14.4: basılı tut-konuş: tuş 600 ms'den uzun basılıp bırakıldıysa konuşma bitti say, tanıyıcıyı durdur (sonuç hemen gelsin)
@@ -1715,6 +1727,10 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
                 val r = recognizer
                 if (r != null && sessLive) { slog("tuş bırakıldı → stopListening"); runCatching { r.stopListening() } }
             }
+            return true
+        }
+        if (onTvDevice && !inPip() && e.keyCode == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE) {
+            if (e.action == KeyEvent.ACTION_DOWN && e.repeatCount == 0) onMediaPlayPauseKey(e)
             return true
         }
         // PiP'teyken kumandanın OK/yön/menü/oynat tuşları tam ekrana döndürür (Android TV'de PiP'e odaklanılamıyor).
@@ -1775,8 +1791,9 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
             s.setCallback(object : MediaSession.Callback() {
                 override fun onSkipToNext() { zap(true) }
                 override fun onSkipToPrevious() { zap(false) }
-                override fun onPlay() { playPause() }
-                override fun onPause() { playPause() }
+                // v18.0: aynı basış hem tuş olayı hem medya oturumu olarak gelirse ikinci kez işleme (sesli komut + oynat/duraklat birlikte olmasın)
+                override fun onPlay() { if (SystemClock.uptimeMillis() - lastMediaKeyAt >= 700L) playPause() }
+                override fun onPause() { if (SystemClock.uptimeMillis() - lastMediaKeyAt >= 700L) playPause() }
                 // Gemini / Asistan: "ÜmitTV'de Show TV oynat" → kanal adı TV İzle'ye iletilir
                 override fun onPlayFromSearch(query: String?, extras: Bundle?) {
                     val q = query?.trim().orEmpty()

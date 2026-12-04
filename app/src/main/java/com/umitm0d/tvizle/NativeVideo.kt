@@ -873,12 +873,14 @@ class NativeVideo(
     private var freezeEndWanted = false
     private var newFrameSeen = true
     private var freezeSeq = 0
-    private val freezeTimeout = Runnable { freezeClear() } // 18.0: uzun kanal çözümleme/yükleme boyunca eski kareyi koru
+    private val freezeTimeout = Runnable { freezeClear() }
+    private val FREEZE_MAX_MS = 15000L    // donuk kare en fazla bu kadar tutulur (v18.0: 8 sn → 15 sn)
+    private val FREEZE_WAIT_MS = 9000L     // sayfa 'bitti' dedikten sonra yeni yayının ilk karesi için azami bekleme (v18.0: 2.5 sn → 9 sn)
 
     fun freezeBegin() {
         if (freezeHold) {   // art arda geçiş: eldeki donuk kare kalsın, süreyi uzat
-            freezeEndWanted = false
-            handler.removeCallbacks(freezeTimeout); handler.postDelayed(freezeTimeout, 20000)
+            freezeEndWanted = false; newFrameSeen = false
+            handler.removeCallbacks(freezeTimeout); handler.postDelayed(freezeTimeout, FREEZE_MAX_MS)
             return
         }
         if (!loaded || !firstFrame || holder.visibility != View.VISIBLE) return
@@ -887,8 +889,11 @@ class NativeVideo(
         if (w <= 0 || h <= 0) return
         freezeHold = true
         freezeEndWanted = false
+        // v18.0: eski yayının geç kalan 'oynuyor' bildirimi donuk kareyi yeni yayın gelmeden kaldırıp SİYAH EKRAN bırakıyordu.
+        // Artık yeni yükleme için ilk kare çizilene kadar (ya da uzun zaman aşımına kadar) donuk kare tutulur.
+        newFrameSeen = false
         val seq = ++freezeSeq
-        handler.removeCallbacks(freezeTimeout); handler.postDelayed(freezeTimeout, 20000)
+        handler.removeCallbacks(freezeTimeout); handler.postDelayed(freezeTimeout, FREEZE_MAX_MS)
         try {
             val sc = Math.min(1f, 960f / Math.max(w, h))
             val bmp = Bitmap.createBitmap(Math.max(2, (w * sc).toInt()), Math.max(2, (h * sc).toInt()), Bitmap.Config.ARGB_8888)
@@ -911,14 +916,16 @@ class NativeVideo(
         freezeImg.visibility = View.VISIBLE
     }
 
-    /** force: yeni yayın beklenmeden hemen bırak (sayfa artık ExoPlayer kullanmıyorsa). */
+    /** Sayfa, donuk kareyi gerçekten alabileceğimizi buradan sorar (alamıyorsak sayfa "donarak geçiş"i varmış gibi davranıp siyah ekran bırakmasın). */
+    fun freezeReady(): Boolean = freezeHold || (loaded && firstFrame && holder.visibility == View.VISIBLE && vview.width > 0 && vview.height > 0)
+
+    /** force: sayfa yeni içerikte ExoPlayer kullanmıyor olabilir. Yine de hemen bırakmayız (geçici "yerel değil" durumunda siyah ekran oluyordu):
+     *  kısa bir süre bekleriz, bu arada yeni yayın yüklenirse ilk karesini bekleyip yumuşakça bırakırız. */
     fun freezeEnd(force: Boolean) {
         if (!freezeHold) return
-        if (force || newFrameSeen) freezeClear()
-        else {   // yeni yayının ilk karesini bekle; gelmezse kısa sürede bırak
-            freezeEndWanted = true
-            handler.removeCallbacks(freezeTimeout); handler.postDelayed(freezeTimeout, 15000)
-        }
+        if (newFrameSeen) { freezeClear(); return }   // yeni yayının karesi zaten çizildi
+        freezeEndWanted = true
+        handler.removeCallbacks(freezeTimeout); handler.postDelayed(freezeTimeout, if (force) 2500L else FREEZE_WAIT_MS)
     }
 
     private fun freezeClear() {

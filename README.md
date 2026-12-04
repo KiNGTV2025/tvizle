@@ -65,8 +65,3 @@ Selamünaleyküm
 
 ## 16.8
 - YouTube Pro ayar ekranı: Türkçe çeviri, Instagram bağlantısı yerine Telegram (@umitmod, gerçek Telegram logosu), imza "By ÜmitMod", disclaimer/kaynak kodu yazısı silindi.
-
-
-## 18.0
-- Kanal geçişlerinde siyah ekran: donuk son kare artık yavaş yayın çözümleme/yükleme sırasında daha uzun korunuyor; yeni yayın ilk karesi gelmeden kısa zaman aşımıyla kaldırılmıyor.
-- Kumanda sesli komut: MediaPlayPause / keyCode 179, TV cihazlarında uygulamanın kendi `toggleVoiceCommand()` akışına yönlendiriliyor; oynat/duraklat ve sistem Asistanı tetiklemesi engelleniyor.
