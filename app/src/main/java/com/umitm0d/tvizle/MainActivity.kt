@@ -447,23 +447,8 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
 
     @SuppressLint("SetJavaScriptEnabled")
     @Suppress("DEPRECATION")
-    /** v18.5: Mikrofon tuşu erişilebilirlik servisi yalnızca Android TV'de etkinleştirilir. Telefonda/tablette
-     *  bileşen kapalı kalır; böylece cihazdaki "erişilebilirlik servisi kurulu" taramasında görünmez ve banka
-     *  uygulamalarının (RASP/zararlı yazılım denetimi) yanlış alarmı tetiklenmez. */
-    private fun syncMicServiceComponent() {
-        runCatching {
-            packageManager.setComponentEnabledSetting(
-                android.content.ComponentName(this, MicAccessibility::class.java),
-                if (onTvDevice) android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_ENABLED
-                else android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
-                android.content.pm.PackageManager.DONT_KILL_APP
-            )
-        }
-    }
-
     override fun onCreate(b: Bundle?) {
         super.onCreate(b)
-        syncMicServiceComponent()
         // Kumandanın fiziksel ses +/- tuşlarını uygulama içi slider'dan bağımsız olarak
         // Android cihazın medya sesine bağla. ExoPlayer ve WebView sesi STREAM_MUSIC üzerinden ölçeklenir.
         setVolumeControlStream(android.media.AudioManager.STREAM_MUSIC)
@@ -1756,9 +1741,8 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
     }
     /** Servis kapalıysa tuş sisteme de gidiyor ve Asistan mikrofonu kapabiliyor: bir kez hatırlat. */
     private fun hintMicService() {
-        if (micHintShown || micServiceEnabled()) return
+        // v18.8: erişilebilirlik servisi kaldırıldı; hatırlatma gerekmiyor.
         micHintShown = true
-        toast("Mikrofon tuşu için: Ayarlar → Erişilebilirlik → ÜmitTV Mikrofon Tuşu'nu aç")
     }
 
     private fun triggerInAppVoice() {

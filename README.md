@@ -1,3 +1,9 @@
+## ÜmitTV 18.8
+
+- Banka uygulamalarının "zararlı yazılım" uyarısı için daha kökten çözüm: erişilebilirlik servisi (`AccessibilityService`) APK'dan TAMAMEN kaldırıldı (manifest kaydı, `umit_mic_access.xml` ve servis sınıfı yok). 18.5'te yalnızca kapalı bırakılmıştı; statik APK taramaları yine de görebilirdi.
+- Kumandanın mikrofon tuşu artık `dispatchKeyEvent` ve ASSIST / VOICE_ASSIST niyet yedeğiyle yakalanır (Ayarlar'dan servis açmaya gerek yok).
+- `version.txt`: 18.8 (versionCode 1808).
+
 ## ÜmitTV 18.7
 
 - Zayıf TV'lerde (ör. ONVO Smart TV, 1.5 GB RAM) 4K/8K yayında arayüzün donması düzeltildi: bu cihazlarda 4K video artık TextureView yerine donanım katmanı (SurfaceView) ile çizilir; TextureView yalnızca Mi Box gibi gerektiren cihazlarda, görüntü ayarı açıkken veya kare hatası algılanınca kullanılır.
