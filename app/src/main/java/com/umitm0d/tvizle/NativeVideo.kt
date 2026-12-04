@@ -577,6 +577,12 @@ class NativeVideo(
     }
 
     private fun loadResolved(url: String, ua: String, referer: String, startMs: Long, autoplay: Boolean, kind: String) {
+        if (freezeCapturePending) {
+            // Eski kare kopyalanmadan setMediaSource/prepare çağrısı SurfaceView'i siyaha çevirebilir.
+            // En son kanal isteği kazanır; hızlı ardışık kanal tuşlarında eski istek çalıştırılmaz.
+            pendingLoadAfterFreeze = { loadResolved(url, ua, referer, startMs, autoplay, kind) }
+            return
+        }
         val p = ensurePlayer()
         curUrl = url; everReady = false; retries = 0; dropped = 0
         altTried = false; lastUa = ua; lastRef = referer; lastKind = kind
@@ -713,6 +719,16 @@ class NativeVideo(
         handler.removeCallbacks(proactiveVavooRefresh)
         closeVavooProxy()
         handler.removeCallbacks(tick); handler.removeCallbacks(retryRun)
+        if (freezeCapturePending) {
+            // PixelCopy bitmeden stop/clearMediaItems çağrısı eski SurfaceView karesini siler.
+            // Kaynak durdurmayı görüntü kopyası tamamlanana (en fazla 650 ms) kadar ertele.
+            pendingStopAfterFreeze = true
+            return
+        }
+        stopPlayerNow()
+    }
+
+    private fun stopPlayerNow() {
         loaded = false; everReady = false
         clearCarFrameRateHint()
         restoreDisplayMode()
@@ -873,27 +889,40 @@ class NativeVideo(
     private var freezeEndWanted = false
     private var newFrameSeen = true
     private var freezeSeq = 0
-    private val freezeTimeout = Runnable { freezeClear() }
-    private val FREEZE_MAX_MS = 15000L    // donuk kare en fazla bu kadar tutulur (v18.0: 8 sn → 15 sn)
-    private val FREEZE_WAIT_MS = 9000L     // sayfa 'bitti' dedikten sonra yeni yayının ilk karesi için azami bekleme (v18.0: 2.5 sn → 9 sn)
-
-    fun freezeBegin() {
-        if (freezeHold) {   // art arda geçiş: eldeki donuk kare kalsın, süreyi uzat
-            freezeEndWanted = false; newFrameSeen = false
-            handler.removeCallbacks(freezeTimeout); handler.postDelayed(freezeTimeout, FREEZE_MAX_MS)
-            return
+    // SurfaceView PixelCopy asenkrondur. Yeni MediaSource'u PixelCopy tamamlanmadan kurmak
+    // bazı TV kutularında eski yüzeyi anında siyaha çeviriyordu. İlk kareyi alana kadar yüklemeyi beklet.
+    private var freezeCapturePending = false
+    private var pendingStopAfterFreeze = false
+    private var pendingLoadAfterFreeze: (() -> Unit)? = null
+    private val freezeCaptureTimeout = Runnable { finishFreezeCapture() }
+    private fun finishFreezeCapture() {
+        if (!freezeCapturePending) return
+        freezeCapturePending = false
+        handler.removeCallbacks(freezeCaptureTimeout)
+        if (pendingStopAfterFreeze) {
+            pendingStopAfterFreeze = false
+            stopPlayerNow()
         }
-        if (!loaded || !firstFrame || holder.visibility != View.VISIBLE) return
+        val next = pendingLoadAfterFreeze
+        pendingLoadAfterFreeze = null
+        next?.invoke()
+    }
+    private val freezeTimeout = Runnable { freezeClear() } // uzun kanal çözümleme/yükleme boyunca eski kareyi koru
+
+    fun freezeBegin(): Boolean {
+        if (freezeHold) {   // art arda geçiş: eldeki donuk kare kalsın, süreyi uzat
+            freezeEndWanted = false
+            handler.removeCallbacks(freezeTimeout); handler.postDelayed(freezeTimeout, 20000)
+            return true
+        }
+        if (!loaded || !firstFrame || holder.visibility != View.VISIBLE) return false
         val v = vview
         val w = v.width; val h = v.height
-        if (w <= 0 || h <= 0) return
+        if (w <= 0 || h <= 0) return false
         freezeHold = true
         freezeEndWanted = false
-        // v18.0: eski yayının geç kalan 'oynuyor' bildirimi donuk kareyi yeni yayın gelmeden kaldırıp SİYAH EKRAN bırakıyordu.
-        // Artık yeni yükleme için ilk kare çizilene kadar (ya da uzun zaman aşımına kadar) donuk kare tutulur.
-        newFrameSeen = false
         val seq = ++freezeSeq
-        handler.removeCallbacks(freezeTimeout); handler.postDelayed(freezeTimeout, FREEZE_MAX_MS)
+        handler.removeCallbacks(freezeTimeout); handler.postDelayed(freezeTimeout, 20000)
         try {
             val sc = Math.min(1f, 960f / Math.max(w, h))
             val bmp = Bitmap.createBitmap(Math.max(2, (w * sc).toInt()), Math.max(2, (h * sc).toInt()), Bitmap.Config.ARGB_8888)
@@ -902,10 +931,22 @@ class NativeVideo(
                 t.getBitmap(bmp)
                 showFreezeBitmap(bmp, seq)
             } else if (Build.VERSION.SDK_INT >= 24) {
-                PixelCopy.request(surface, bmp, { res -> if (res == PixelCopy.SUCCESS) showFreezeBitmap(bmp, seq) }, handler)
+                freezeCapturePending = true
+                handler.removeCallbacks(freezeCaptureTimeout)
+                handler.postDelayed(freezeCaptureTimeout, 650L)
+                PixelCopy.request(surface, bmp, { res ->
+                    if (res == PixelCopy.SUCCESS) showFreezeBitmap(bmp, seq)
+                    // Başarılı veya başarısız: yükleme kilitli kalmasın. Başarılıysa bitmap artık
+                    // SurfaceView'in üzerinde ve yeni kanal yüklenirken korunuyor.
+                    finishFreezeCapture()
+                }, handler)
+            } else {
+                freezeClear()
+                return false
             }
-            // bitmap alınamazsa bile video alanı görünür kalır (yüzeyde son kare çoğu cihazda yerinde durur)
-        } catch (_: Throwable) {}
+            // bitmap alınamazsa bile yükleme en fazla 650 ms bekler; siyah ekrana düşmekten iyidir.
+            return true
+        } catch (_: Throwable) { finishFreezeCapture(); return false }
     }
 
     private fun showFreezeBitmap(bmp: Bitmap, seq: Int) {
@@ -916,20 +957,22 @@ class NativeVideo(
         freezeImg.visibility = View.VISIBLE
     }
 
-    /** Sayfa, donuk kareyi gerçekten alabileceğimizi buradan sorar (alamıyorsak sayfa "donarak geçiş"i varmış gibi davranıp siyah ekran bırakmasın). */
-    fun freezeReady(): Boolean = freezeHold || (loaded && firstFrame && holder.visibility == View.VISIBLE && vview.width > 0 && vview.height > 0)
-
-    /** force: sayfa yeni içerikte ExoPlayer kullanmıyor olabilir. Yine de hemen bırakmayız (geçici "yerel değil" durumunda siyah ekran oluyordu):
-     *  kısa bir süre bekleriz, bu arada yeni yayın yüklenirse ilk karesini bekleyip yumuşakça bırakırız. */
+    /** force: yeni yayın beklenmeden hemen bırak (sayfa artık ExoPlayer kullanmıyorsa). */
     fun freezeEnd(force: Boolean) {
         if (!freezeHold) return
-        if (newFrameSeen) { freezeClear(); return }   // yeni yayının karesi zaten çizildi
-        freezeEndWanted = true
-        handler.removeCallbacks(freezeTimeout); handler.postDelayed(freezeTimeout, if (force) 2500L else FREEZE_WAIT_MS)
+        if (force || newFrameSeen) freezeClear()
+        else {   // yeni yayının ilk karesini bekle; gelmezse kısa sürede bırak
+            freezeEndWanted = true
+            handler.removeCallbacks(freezeTimeout); handler.postDelayed(freezeTimeout, 15000)
+        }
     }
 
     private fun freezeClear() {
         handler.removeCallbacks(freezeTimeout)
+        handler.removeCallbacks(freezeCaptureTimeout)
+        freezeCapturePending = false
+        pendingStopAfterFreeze = false
+        pendingLoadAfterFreeze = null
         if (!freezeHold) return
         freezeHold = false; freezeEndWanted = false
         freezeSeq++

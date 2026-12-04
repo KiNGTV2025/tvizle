@@ -1,3 +1,12 @@
+
+## ÜmitTV 18.2
+
+- Kanal geçişinde SurfaceView'in son karesi PixelCopy ile alınmadan önce `stop()` / `clearMediaItems()` ve yeni MediaSource kurulumu ertelenir. Böylece eski kare, yeni yayın ilk karesini üretmeye başlayana kadar ekranda tutulur.
+- Native donuk-kare yakalama başarısızsa JavaScript tarafı HTML video/canvas yedeğine geçebilir.
+- Android TV kumandalarında `ASSIST`, `VOICE_ASSIST`, `SEARCH`, `MEDIA_PLAY_PAUSE (179)` ve ilgili mikrofon scan code'ları erişilebilirlik servisinde ÜmitTV ön plandayken tüketilir; olay ACTION_DOWN'da uygulamanın kendi SpeechRecognizer'ına iletilir.
+- Ön plan bayrağı senkron güncellenir; eski process-importance filtresi nedeniyle Google Asistan'a kaçan tuşlar önlenir.
+- `version.txt`: 18.2 (versionCode 1802).
+
 Selamünaleyküm 
 ## 10.6
 - Sesli komut: 2./3. denemede dinlememe düzeltildi. SpeechRecognizer artık her oturum bitince kapatılıyor,
@@ -65,3 +74,8 @@ Selamünaleyküm
 
 ## 16.8
 - YouTube Pro ayar ekranı: Türkçe çeviri, Instagram bağlantısı yerine Telegram (@umitmod, gerçek Telegram logosu), imza "By ÜmitMod", disclaimer/kaynak kodu yazısı silindi.
+
+
+## 18.0
+- Kanal geçişlerinde siyah ekran: donuk son kare artık yavaş yayın çözümleme/yükleme sırasında daha uzun korunuyor; yeni yayın ilk karesi gelmeden kısa zaman aşımıyla kaldırılmıyor.
+- Kumanda sesli komut: MediaPlayPause / keyCode 179, TV cihazlarında uygulamanın kendi `toggleVoiceCommand()` akışına yönlendiriliyor; oynat/duraklat ve sistem Asistanı tetiklemesi engelleniyor.

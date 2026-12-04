@@ -10,7 +10,9 @@ import java.io.File
 
 /** Kumandanın mikrofon/asistan tuşunu sistem Asistan'ından ÖNCE yakalar. Başka hiçbir veri okunmaz.
  *
- *  v17.8 – "Erişilebilirlik açık ama yine Google Asistan açılıyor" için iki düzeltme:
+ *  v18.2 – Asistan tuşu ve 179 medya tuşu ÜmitTV öndeyken burada yutulur; sesli komut ana sürece iletilir.
+ *  Ön plan bayrağı senkron yazılır; üreticiye özgü process-importance ölçümü tuşu Asistan'a kaçırmaz.
+ *  v17.8 – önceki sürümdeki iki düzeltme:
  *   1) Eski kod son pencere olayının paketini (fgPkg) tutuyordu; Asistan bir kez açılınca fgPkg onda kalıyor,
  *      tuş sonsuza dek sisteme bırakılıyordu. Artık karar uygulamanın kendi durumundan veriliyor.
  *   2) Android, erişilebilirlik servisinin tuşa 500 ms içinde cevap vermesini bekler; yoksa tuşu sisteme
@@ -26,9 +28,13 @@ class MicAccessibility : AccessibilityService() {
 
         fun isMic(e: KeyEvent): Boolean {
             val c = e.keyCode
-            if (c != 0) return c == KeyEvent.KEYCODE_SEARCH || c == KeyEvent.KEYCODE_VOICE_ASSIST || c == KeyEvent.KEYCODE_ASSIST
+            // Bazı Android TV kumandaları aynı mikrofon tuşunu KEYCODE_ASSIST,
+            // bazıları VOICE_ASSIST/SEARCH, bazıları da üreticiye göre MEDIA_PLAY_PAUSE
+            // (179) olarak yollar. ScanCode kontrolünü keyCode dolu olsa da yap.
+            if (c == KeyEvent.KEYCODE_SEARCH || c == KeyEvent.KEYCODE_VOICE_ASSIST ||
+                c == KeyEvent.KEYCODE_ASSIST || c == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE) return true
             val sc = e.scanCode
-            return sc == 217 || sc == 582 || sc == 583      // KEY_SEARCH, KEY_VOICECOMMAND, KEY_ASSISTANT
+            return sc == 217 || sc == 582 || sc == 583
         }
 
         fun writeFlag(ctx: Context, name: String, on: Boolean) {
@@ -44,23 +50,23 @@ class MicAccessibility : AccessibilityService() {
     override fun onInterrupt() {}
     override fun onAccessibilityEvent(ev: AccessibilityEvent?) {}
 
-    /** ÜmitTV gerçekten ön planda mı? Bayrak (onResume/onPause) + ana süreç hâlâ canlı ve görünür mü
-     *  (süreç çökerse bayrak "1" kalabilir; o zaman tuşu yutmayalım). */
+    /** ÜmitTV ön planda mı? Bayrak onResume/onPause sırasında senkron güncellenir.
+     *  Ana süreç çökmüşse eski bayrak kalmasın diye süreç varlığını da doğrula. */
     private fun appOwnsMic(): Boolean {
         if (!readFlag(this, FG)) return false
         val am = getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager ?: return true
         val procs = runCatching { am.runningAppProcesses }.getOrNull() ?: return true
-        val main = procs.firstOrNull { it.processName == packageName } ?: return false
-        return main.importance <= ActivityManager.RunningAppProcessInfo.IMPORTANCE_VISIBLE
+        return procs.any { it.processName == packageName }
     }
 
     override fun onKeyEvent(e: KeyEvent): Boolean {
         if (!isMic(e)) return false
         if (!appOwnsMic()) return false                      // başka uygulama / Asistan / PiP: dokunma
-        if (e.action == KeyEvent.ACTION_UP) {
+        if ((e.action == KeyEvent.ACTION_DOWN && e.repeatCount == 0) || e.action == KeyEvent.ACTION_UP) {
             runCatching {
                 sendBroadcast(Intent(ACTION_MIC_UP).setPackage(packageName)
-                    .putExtra("kc", e.keyCode).putExtra("sc", e.scanCode))
+                    .putExtra("kc", e.keyCode).putExtra("sc", e.scanCode)
+                    .putExtra("action", e.action))
             }
         }
         return true
