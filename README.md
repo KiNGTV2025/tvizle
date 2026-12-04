@@ -1,3 +1,10 @@
+## ÜmitTV 18.7
+
+- Zayıf TV'lerde (ör. ONVO Smart TV, 1.5 GB RAM) 4K/8K yayında arayüzün donması düzeltildi: bu cihazlarda 4K video artık TextureView yerine donanım katmanı (SurfaceView) ile çizilir; TextureView yalnızca Mi Box gibi gerektiren cihazlarda, görüntü ayarı açıkken veya kare hatası algılanınca kullanılır.
+- Güvenli açılış: önceki açılışta sayfa "hazırım" demeden kapandıysa (donma) ya da son yayın zayıf cihaz için ağır (>1088p) ise son kanal sayfadan önce başlatılmaz; arayüz önce açılır.
+- Geri tuşu: sayfa kilitlenirse 2 sn sonra uygulamadan çıkar; 2 sn içinde 3 kez Geri her durumda çıkış yapar.
+- `version.txt`: 18.7 (versionCode 1807).
+
 ## ÜmitTV 18.6
 
 - Yayın Bilgisi'nde "Bit Hızı: -0 kbps" düzeltildi: ExoPlayer bilinmeyen bit hızını -1 bildiriyordu, sayfa bunu geçerli sayıp yazıyordu. Native taraf artık negatif değer göndermiyor; sayfa bilinmiyorsa ExoPlayer'ın ölçtüğü gerçek indirme hızını gösteriyor.

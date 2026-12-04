@@ -278,6 +278,12 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
             if (this::class != MainActivity::class || !onTvDevice) return
             if (extractExternalQuery(intent) != null) return
             val sp = getSharedPreferences("umittv", MODE_PRIVATE)
+            // v18.7 güvenli açılış: önceki açılışta sayfa hiç "hazırım" demeden kapandıysa (donma/çökme) ya da son yayın
+            // zayıf cihaz için ağırsa (4K/8K) yayını sayfadan ÖNCE başlatma; arayüz önce açılsın, kanalı kullanıcı seçsin.
+            val prevBootOk = sp.getBoolean("boot_ok", true)
+            sp.edit().putBoolean("boot_ok", false).apply()
+            val heavy = sp.getBoolean("el_heavy", false) && DevicePerformance.isLowEnd(this)
+            if (!prevBootOk || heavy) { sp.edit().remove("el_url").apply(); return }
             val url = sp.getString("el_url", "") ?: ""
             if (!(url.startsWith("http://") || url.startsWith("https://"))) return
             earlyUrl = url
@@ -945,7 +951,10 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
 
         /** Sayfa ekrana hazır (yükleme ekranı kalktı, uygulama kabuğu çizildi): erken video üzerine sayfayı aç. */
         @JavascriptInterface
-        fun pageReady() = ui { earlyReveal() }
+        fun pageReady() = ui {
+            runCatching { getSharedPreferences("umittv", MODE_PRIVATE).edit().putBoolean("boot_ok", true).apply() }
+            earlyReveal()
+        }
 
         /** file:/// yalnızca kayıt klasöründeki dosyalar için; köprüden rastgele yerel dosya açılamasın. */
         private fun isRecFile(u: String): Boolean = try {
@@ -1762,7 +1771,19 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
         return super.onSearchRequested()
     }
 
+    private val backTimes = LongArray(3)
     override fun dispatchKeyEvent(e: KeyEvent): Boolean {
+        // v18.7 acil çıkış: 2 sn içinde 3 kez Geri → sayfa/oynatıcı ne durumda olursa olsun uygulamadan çık.
+        if (e.keyCode == KeyEvent.KEYCODE_BACK && e.action == KeyEvent.ACTION_DOWN && e.repeatCount == 0) {
+            val now = SystemClock.uptimeMillis()
+            backTimes[0] = backTimes[1]; backTimes[1] = backTimes[2]; backTimes[2] = now
+            if (backTimes[0] > 0L && now - backTimes[0] <= 2000L) {
+                backTimes.fill(0L)
+                runCatching { nv.stop() }
+                finish()
+                return true
+            }
+        }
         // Kullanıcının kumandada uygulama sesli komutuna atadığı medya tuşu (MediaPlayPause / 179).
         // Sistem/Google Asistan'a veya sayfanın oynat/duraklat kısayoluna ulaşmadan uygulama içinde yakala.
         if (onTvDevice && !inPip() && e.keyCode == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE) {
@@ -1926,7 +1947,10 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
         val js = "(function(){var o={key:'Escape',code:'Escape',keyCode:27,which:27,bubbles:true,cancelable:true};" +
             "var t=document.activeElement||document.body;" +
             "t.dispatchEvent(new KeyboardEvent('keydown',o));t.dispatchEvent(new KeyboardEvent('keyup',o));return 1;})()"
-        web.evaluateJavascript(js) { r -> if (r == null || r == "null") finish() }
+        var answered = false
+        web.evaluateJavascript(js) { r -> answered = true; if (r == null || r == "null") finish() }
+        // v18.7: sayfa kilitlenmişse (WebView yanıt vermiyor) Geri tuşu sonsuza dek hiçbir şey yapmıyordu → 2 sn'de çık.
+        uiHandler.postDelayed({ if (!answered && !isFinishing && !isDestroyed) finish() }, 2000L)
     }
 
     @Suppress("DEPRECATION")

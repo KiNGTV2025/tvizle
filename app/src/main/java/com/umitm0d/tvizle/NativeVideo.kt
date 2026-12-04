@@ -377,7 +377,18 @@ class NativeVideo(
             override fun onVideoSizeChanged(videoSize: VideoSize) {
                 applyCarFrameRateHint()
                 if (videoSize.height > 0) applyDisplayMode(videoSize.height)
-                if (videoSize.height >= 2000) setTexture(true) else if (videoSize.height in 1..1500) setTexture(prefersTextureView() || forceTex || fxOn)
+                // v18.7: Zayıf TV'lerde (≈1.5 GB RAM, düşük GPU) 4K/8K'yı TextureView ile (GPU kopyalı) çizmek tüm arayüzü
+                // donduruyordu (kanal "donarak" oynuyor, kumanda yanıt vermiyor). Bu cihazlarda SurfaceView (donanım katmanı)
+                // kalır; TextureView yalnızca Mi Box gibi gerçekten gereken cihazlarda / görüntü ayarı açıkken / kare hatası
+                // algılandığında (forceTex) kullanılır.
+                val lowTv = runCatching { DecoderTweaks.isTv(act) && DevicePerformance.isLowEnd(act) }.getOrDefault(false)
+                if (videoSize.height >= 2000) setTexture(if (lowTv) (prefersTextureView() || forceTex || fxOn) else true)
+                else if (videoSize.height in 1..1500) setTexture(prefersTextureView() || forceTex || fxOn)
+                if (videoSize.height > 0) runCatching {
+                    // Açılışta bu yayın zayıf cihazda erken başlatılsın mı? (>1088p ise başlatılmaz)
+                    act.getSharedPreferences("umittv", android.content.Context.MODE_PRIVATE).edit()
+                        .putBoolean("el_heavy", videoSize.height > 1088).apply()
+                }
                 if (videoSize.height > 0) {
                     videoRatio = videoSize.width * videoSize.pixelWidthHeightRatio / videoSize.height
                     applyFit()
