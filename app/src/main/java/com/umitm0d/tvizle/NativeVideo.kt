@@ -873,12 +873,12 @@ class NativeVideo(
     private var freezeEndWanted = false
     private var newFrameSeen = true
     private var freezeSeq = 0
-    private val freezeTimeout = Runnable { freezeClear() }
+    private val freezeTimeout = Runnable { freezeClear() } // 18.0: uzun kanal çözümleme/yükleme boyunca eski kareyi koru
 
     fun freezeBegin() {
         if (freezeHold) {   // art arda geçiş: eldeki donuk kare kalsın, süreyi uzat
             freezeEndWanted = false
-            handler.removeCallbacks(freezeTimeout); handler.postDelayed(freezeTimeout, 8000)
+            handler.removeCallbacks(freezeTimeout); handler.postDelayed(freezeTimeout, 20000)
             return
         }
         if (!loaded || !firstFrame || holder.visibility != View.VISIBLE) return
@@ -888,7 +888,7 @@ class NativeVideo(
         freezeHold = true
         freezeEndWanted = false
         val seq = ++freezeSeq
-        handler.removeCallbacks(freezeTimeout); handler.postDelayed(freezeTimeout, 8000)
+        handler.removeCallbacks(freezeTimeout); handler.postDelayed(freezeTimeout, 20000)
         try {
             val sc = Math.min(1f, 960f / Math.max(w, h))
             val bmp = Bitmap.createBitmap(Math.max(2, (w * sc).toInt()), Math.max(2, (h * sc).toInt()), Bitmap.Config.ARGB_8888)
@@ -917,7 +917,7 @@ class NativeVideo(
         if (force || newFrameSeen) freezeClear()
         else {   // yeni yayının ilk karesini bekle; gelmezse kısa sürede bırak
             freezeEndWanted = true
-            handler.removeCallbacks(freezeTimeout); handler.postDelayed(freezeTimeout, 2500)
+            handler.removeCallbacks(freezeTimeout); handler.postDelayed(freezeTimeout, 15000)
         }
     }
 

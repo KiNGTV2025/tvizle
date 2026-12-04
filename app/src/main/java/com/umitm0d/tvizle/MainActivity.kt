@@ -1699,6 +1699,15 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
     }
 
     override fun dispatchKeyEvent(e: KeyEvent): Boolean {
+        // Kullanıcının kumandada uygulama sesli komutuna atadığı medya tuşu (MediaPlayPause / 179).
+        // Sistem/Google Asistan'a veya sayfanın oynat/duraklat kısayoluna ulaşmadan uygulama içinde yakala.
+        if (onTvDevice && !inPip() && e.keyCode == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE) {
+            if (e.action == KeyEvent.ACTION_DOWN && e.repeatCount == 0) {
+                slog("uygulama sesli komut tuşu yakalandı: MediaPlayPause/179")
+                triggerInAppVoice()
+            }
+            return true
+        }
         if (onTvDevice && !inPip() && MicAccessibility.isMic(e)) {
             if (e.action == KeyEvent.ACTION_DOWN && e.repeatCount == 0) { keyAt = SystemClock.uptimeMillis(); slog("asistan tuşu yakalandı kod=${e.keyCode} tarama=${e.scanCode}"); exportSpeechLog(); hintMicService(); triggerInAppVoice() }
             // v14.4: basılı tut-konuş: tuş 600 ms'den uzun basılıp bırakıldıysa konuşma bitti say, tanıyıcıyı durdur (sonuç hemen gelsin)
