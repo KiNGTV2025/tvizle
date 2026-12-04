@@ -1215,7 +1215,7 @@ class NativeVideo(
         for ((g, i) in levels) {
             val f = g.getTrackFormat(i)
             if (f.frameRate > fps) fps = f.frameRate
-            la.put(JSONObject().put("w", f.width).put("h", f.height).put("b", f.bitrate)
+            la.put(JSONObject().put("w", f.width).put("h", f.height).put("b", f.bitrate.coerceAtLeast(0))
                 .put("vc", f.codecs ?: "").put("fps", if (f.frameRate > 0) f.frameRate.toDouble() else 0.0))
         }
         val aa = JSONArray()

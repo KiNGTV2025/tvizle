@@ -1,3 +1,8 @@
+## ÜmitTV 18.6
+
+- Yayın Bilgisi'nde "Bit Hızı: -0 kbps" düzeltildi: ExoPlayer bilinmeyen bit hızını -1 bildiriyordu, sayfa bunu geçerli sayıp yazıyordu. Native taraf artık negatif değer göndermiyor; sayfa bilinmiyorsa ExoPlayer'ın ölçtüğü gerçek indirme hızını gösteriyor.
+- `version.txt`: 18.6 (versionCode 1806).
+
 ## ÜmitTV 18.5
 
 - Banka uygulamalarının "zararlı yazılım" uyarısı için düzeltme: Mikrofon tuşu erişilebilirlik servisi (`MicAccessibility`) manifestte varsayılan KAPALI; yalnızca Android TV'de uygulama açılırken etkinleştirilir. Telefon/tabletlerde servis cihazdaki erişilebilirlik listesinde ve paket taramasında görünmez.
