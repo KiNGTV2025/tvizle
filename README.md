@@ -1,3 +1,11 @@
+## ÜmitTV 18.3
+
+- Xiaomi Mi Box / Xiaomi TV firmware'lerinde ana yayın yüzeyi ilk açılıştan itibaren TextureView olarak seçilir. SurfaceView overlay'inin WebView altında siyah kalması ve donuk kare geçişlerinin siyaha düşmesi için cihaz bazlı görüntü yolu değiştirildi.
+- Mi Box üzerinde donuk kare yakalama TextureView bitmap'i üzerinden yapılır; yeni yayın ilk kareyi üretinceye kadar eski kare üst katmanda korunur.
+- Android TV kumanda ses +/- tuşları `STREAM_MUSIC` ses akışına bağlandı; cihazın medya ses seviyesi uygulama oynatımıyla birlikte değişir.
+- Erişilebilirlik mikrofon filtresinde `runningAppProcesses` kontrolü kaldırıldı. Bazı TV ROM'larında ayrı servis sürecine eksik süreç listesi dönmesi nedeniyle ön plan tuş filtresinin Google Asistan'a bırakması önlenir; ana Activity'nin senkron ön plan bayrağı esas alınır.
+- `version.txt`: 18.3 (versionCode 1803).
+
 
 ## ÜmitTV 18.2
 
@@ -79,3 +87,11 @@ Selamünaleyküm
 ## 18.0
 - Kanal geçişlerinde siyah ekran: donuk son kare artık yavaş yayın çözümleme/yükleme sırasında daha uzun korunuyor; yeni yayın ilk karesi gelmeden kısa zaman aşımıyla kaldırılmıyor.
 - Kumanda sesli komut: MediaPlayPause / keyCode 179, TV cihazlarında uygulamanın kendi `toggleVoiceCommand()` akışına yönlendiriliyor; oynat/duraklat ve sistem Asistanı tetiklemesi engelleniyor.
+
+### Mikrofon tuşu – Android TV sistem ayarı
+
+Android'in bazı Mi Box/Google TV sürümlerinde özel Asistan tuşu uygulamalara gönderilmeden doğrudan varsayılan sistem asistanını açar. Bu durumda uygulama kodu tek başına Google Asistan'ı engelleyemez. ÜmitTV ön plandayken tuşu ÜmitTV'ye yönlendirmek için **Ayarlar → Uygulamalar → Varsayılan uygulamalar → Dijital asistan uygulaması** bölümünde cihaz izin veriyorsa ÜmitTV'yi varsayılan asistan seçin; ayrıca **Ayarlar → Erişilebilirlik → ÜmitTV Mikrofon Tuşu** hizmeti açık olmalıdır. Varsayılan asistanı değiştirmek cihaz genelindeki davranışı etkiler.
+
+### Ses seviyesi
+
+Kumandanın ses +/− tuşları Android `STREAM_MUSIC` medya sesini değiştirir. ÜmitTV'nin oynatma sesi cihazın medya ses seviyesiyle birlikte ayarlanır; uygulama içindeki ses kaydırıcısı ayrıca ince ayar olarak kalır.

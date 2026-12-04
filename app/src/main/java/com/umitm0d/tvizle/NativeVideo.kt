@@ -88,20 +88,34 @@ class NativeVideo(
     }
     // 4K: SurfaceView/donanım overlay yolu bazı SoC'lerde (Allwinner) bozuk renk üretiyor; 4K'da GPU yolu (TextureView) kullanılır
     private var tex: TextureView? = null
+    // Mi Box / Xiaomi TV firmware'lerinde SurfaceView donanım katmanı WebView'in altında siyah kalabiliyor.
+    // Bu cihazlarda ilk kareden itibaren TextureView (uygulama penceresi içinde GPU kompoziti) kullan.
+    private fun prefersTextureView(): Boolean {
+        val id = listOf(Build.MANUFACTURER, Build.BRAND, Build.MODEL, Build.DEVICE, Build.PRODUCT)
+            .joinToString(" ").lowercase(java.util.Locale.ROOT)
+        return id.contains("xiaomi") || id.contains("mibox") || id.contains("mi box") ||
+            id.contains("sabrina") || id.contains("mondrian") || id.contains("google tv")
+    }
     private var useTex = false
     private val vview: View get() = if (useTex) (tex ?: surface) else surface
+
+    private fun prepareTextureView(): TextureView {
+        val t = tex ?: TextureView(act).also {
+            tex = it
+            holder.addView(it, holder.indexOfChild(freezeImg).coerceAtLeast(0), FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT, Gravity.CENTER))
+        }
+        useTex = true
+        t.visibility = View.VISIBLE
+        surface.visibility = View.GONE
+        return t
+    }
     private fun setTexture(on: Boolean) {
         if (on == useTex) return
         val p = player ?: return
         useTex = on
         if (on) {
-            val t = tex ?: TextureView(act).also {
-                tex = it
-                holder.addView(it, holder.indexOfChild(freezeImg).coerceAtLeast(0), FrameLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT, Gravity.CENTER))
-            }
-            t.visibility = View.VISIBLE
-            surface.visibility = View.GONE
+            val t = prepareTextureView()
             p.setVideoTextureView(t)
         } else {
             tex?.visibility = View.GONE
@@ -134,7 +148,7 @@ class NativeVideo(
         t.setLayerType(View.LAYER_TYPE_HARDWARE, Paint().apply { colorFilter = ColorMatrixColorFilter(cm) })
     }
 
-    private var forceTex = false          // SurfaceView görüntü vermedi: bu oturumda TextureView'da kal
+    private var forceTex = prefersTextureView() // Mi Box/Xiaomi'de oturum başından itibaren TextureView kullan
     private var frameFix = 0              // görüntü gelmeme kurtarma aşaması (0: yok, 1: yüzey yeniden bağlandı, 2: TextureView)
     private var loaded = false           // bir kaynak yüklü mü (sayfa şeffaflığı / yüzey görünürlüğü için)
     private var everReady = false
@@ -359,7 +373,7 @@ class NativeVideo(
             override fun onVideoSizeChanged(videoSize: VideoSize) {
                 applyCarFrameRateHint()
                 if (videoSize.height > 0) applyDisplayMode(videoSize.height)
-                if (videoSize.height >= 2000) setTexture(true) else if (videoSize.height in 1..1500) setTexture(forceTex || fxOn)
+                if (videoSize.height >= 2000) setTexture(true) else if (videoSize.height in 1..1500) setTexture(prefersTextureView() || forceTex || fxOn)
                 if (videoSize.height > 0) {
                     videoRatio = videoSize.width * videoSize.pixelWidthHeightRatio / videoSize.height
                     applyFit()
@@ -420,6 +434,7 @@ class NativeVideo(
             .setPreferredAudioLanguage("tr")
             .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)   // altyazıyı sayfa yönetiyor
             .build()
+        if (prefersTextureView()) prepareTextureView()
         if (useTex && tex != null) p.setVideoTextureView(tex) else p.setVideoSurfaceView(surface)
         applyVolume(p)
         p.setPlaybackSpeed(rate)

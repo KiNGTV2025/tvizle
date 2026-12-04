@@ -443,6 +443,9 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
     @Suppress("DEPRECATION")
     override fun onCreate(b: Bundle?) {
         super.onCreate(b)
+        // Kumandanın fiziksel ses +/- tuşlarını uygulama içi slider'dan bağımsız olarak
+        // Android cihazın medya sesine bağla. ExoPlayer ve WebView sesi STREAM_MUSIC üzerinden ölçeklenir.
+        setVolumeControlStream(android.media.AudioManager.STREAM_MUSIC)
         // Modlamaya karşı 1. kat: yerel imza kontrolü (anında, ağ gerekmez). Uyuşmazsa hiçbir şey yüklenmeden çıkılır.
         // Karşılaştırmanın kendisi artık native'de (NativeGuard.sigOk) — dex'teki bu "if" satırı
         // silinse/atlatılsa bile localSigCache GERÇEK değeri taşır, REL_TOKEN/APP_SEC native'den
@@ -1635,11 +1638,20 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
     /** v13.8: kumandadaki Google Asistan / arama tuşu → Asistan yerine uygulamanın kendi sesli komutunu aç. */
     private var micHintShown = false
     /** v17.8: servis ayrı süreçte; "ÜmitTV ön planda ve mikrofon tuşunu biz alıyoruz" bilgisini bayrak dosyasıyla veririz. */
+    private val micFgHeartbeat = object : Runnable {
+        override fun run() {
+            if (!onTvDevice || inPip() || isFinishing || isDestroyed) return
+            MicAccessibility.writeForegroundFlag(applicationContext, true)
+            uiHandler.postDelayed(this, 4_000L)
+        }
+    }
     private fun publishMicFg(forceOff: Boolean = false) {
         val on = !forceOff && onTvDevice && !inPip()
-        // Çok küçük bir dosya bayrağı: tuş filtresi aynı anda çalışırken executor kuyruğunu
-        // beklememek için doğrudan yaz. Aksi halde ilk mikrofon tuşu Asistan'a kaçabiliyor.
-        MicAccessibility.writeFlag(applicationContext, MicAccessibility.FG, on)
+        // Servis ayrı süreçte; taze zaman damgası 4 sn'de bir yenilenir. Ana süreç çökerse
+        // 12 sn içinde filtre kendiliğinden kapanır, uygulama açıkken ilk tuşu da kaçırmaz.
+        uiHandler.removeCallbacks(micFgHeartbeat)
+        MicAccessibility.writeForegroundFlag(applicationContext, on)
+        if (on) uiHandler.postDelayed(micFgHeartbeat, 4_000L)
     }
     private var micRecvOn = false
     /** Servis sürecinden gelen mikrofon tuşu olayı (DOWN). */
@@ -1999,7 +2011,9 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
     }
 
     override fun onResume() {
-        super.onResume(); web.onResume(); immersive(); nv.onHostStart(); gv.onHostStart()
+        super.onResume()
+        setVolumeControlStream(android.media.AudioManager.STREAM_MUSIC)
+        web.onResume(); immersive(); nv.onHostStart(); gv.onHostStart()
         if (ytOpened) {
             // YouTube'dan ÜmitTV'ye dönüldü: canlı yayını ve önceki ses seviyesini sürdür.
             runCatching { nv.resumeAfterExternalScreen() }

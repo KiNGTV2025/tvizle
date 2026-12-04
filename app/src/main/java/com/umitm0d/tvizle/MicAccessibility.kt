@@ -1,10 +1,10 @@
 package com.umitm0d.tvizle
 
 import android.accessibilityservice.AccessibilityService
-import android.app.ActivityManager
 import android.content.Context
 import android.content.Intent
 import android.view.KeyEvent
+import android.os.SystemClock
 import android.view.accessibility.AccessibilityEvent
 import java.io.File
 
@@ -42,6 +42,16 @@ class MicAccessibility : AccessibilityService() {
         }
         fun readFlag(ctx: Context, name: String): Boolean =
             runCatching { File(ctx.filesDir, name).readText().trim() == "1" }.getOrDefault(false)
+
+        // Ön plan bayrağı ayrı süreçteki AccessibilityService tarafından okunur.
+        // Zaman damgası, ana süreç çökerse servisin tuşları süresiz yutmasını engeller.
+        fun writeForegroundFlag(ctx: Context, on: Boolean) {
+            runCatching { File(ctx.filesDir, FG).writeText(if (on) SystemClock.elapsedRealtime().toString() else "0") }
+        }
+        fun readForegroundFlag(ctx: Context): Boolean = runCatching {
+            val stamp = File(ctx.filesDir, FG).readText().trim().toLongOrNull() ?: return@runCatching false
+            stamp > 0L && SystemClock.elapsedRealtime() - stamp in 0L..12_000L
+        }.getOrDefault(false)
     }
 
     override fun onServiceConnected() { super.onServiceConnected(); writeFlag(this, SVC, true) }
@@ -50,14 +60,10 @@ class MicAccessibility : AccessibilityService() {
     override fun onInterrupt() {}
     override fun onAccessibilityEvent(ev: AccessibilityEvent?) {}
 
-    /** ÜmitTV ön planda mı? Bayrak onResume/onPause sırasında senkron güncellenir.
-     *  Ana süreç çökmüşse eski bayrak kalmasın diye süreç varlığını da doğrula. */
-    private fun appOwnsMic(): Boolean {
-        if (!readFlag(this, FG)) return false
-        val am = getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager ?: return true
-        val procs = runCatching { am.runningAppProcesses }.getOrNull() ?: return true
-        return procs.any { it.processName == packageName }
-    }
+    /** ÜmitTV ön planda mı? Ana Activity onResume/onPause'da aynı dosyaya senkron yazar.
+     * Bazı Android TV ROM'ları ayrı erişilebilirlik sürecine runningAppProcesses listesini
+     * eksik döndürüyor; eski ek kontrol tuşu Google Asistan'a kaçırıyordu. Ön plan bayrağı tek kaynak. */
+    private fun appOwnsMic(): Boolean = readForegroundFlag(this)
 
     override fun onKeyEvent(e: KeyEvent): Boolean {
         if (!isMic(e)) return false
