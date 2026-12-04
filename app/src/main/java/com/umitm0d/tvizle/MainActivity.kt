@@ -1622,6 +1622,9 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
 
     /** v13.8: kumandadaki Google Asistan / arama tuşu → Asistan yerine uygulamanın kendi sesli komutunu aç. */
     private var micHintShown = false
+    /** MicAccessibility servisi: mikrofon tuşunu biz mi alalım? (TV'deyiz ve PiP'te değiliz) */
+    fun ownsMicKey(): Boolean = onTvDevice && !inPip()
+
     /** MicAccessibility servisi mikrofon tuşunu bıraktığında çağırır. */
     fun onMicKeyFromService() {
         if (!onTvDevice || inPip()) return
