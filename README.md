@@ -1,3 +1,8 @@
+## ÜmitTV 18.9
+
+- 18.8 derlemesi GitHub'da `string/umit_mic_desc not found` ile kırılıyordu: zip depoya üstüne kopyalanınca silinen `res/xml/umit_mic_access.xml` eski depoda kalmıştı. `umit_mic_desc` metni geri eklendi (kullanılmıyor, APK'ya girmez) ve `build.yml`'e silinen dosyaları (dpi/, byedpi, jniLibs, umit_mic_access.xml, umitdpi_*.list) derlemeden önce temizleyen adım eklendi. Böylece eski `libbyedpi.so` / `libhev-socks5-tunnel.so` dosyaları APK'ya yanlışlıkla girmez.
+- `version.txt`: 18.9 (versionCode 1809).
+
 ## ÜmitTV 18.8
 
 - Banka uygulamalarının "zararlı yazılım" uyarısı için daha kökten çözüm: erişilebilirlik servisi (`AccessibilityService`) APK'dan TAMAMEN kaldırıldı (manifest kaydı, `umit_mic_access.xml` ve servis sınıfı yok). 18.5'te yalnızca kapalı bırakılmıştı; statik APK taramaları yine de görebilirdi.

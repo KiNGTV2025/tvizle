@@ -13,6 +13,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Eski/kaldırılmış dosyaları temizle (zip depoya üstüne kopyalanınca silinenler kalmasın)
+        run: |
+          cd app/src/main
+          rm -rf java/com/umitm0d/tvizle/dpi java/io jniLibs res/xml/umit_mic_access.xml assets/umitdpi_sites.list assets/umitdpi_strategies.list
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: 17 }
       - uses: gradle/actions/setup-gradle@v4
