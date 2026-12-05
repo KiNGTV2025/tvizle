@@ -267,6 +267,38 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
         runCatching { v.animate().alpha(0f).setDuration(120).withEndAction { runCatching { root.removeView(v) } }.start() }
             .onFailure { runCatching { root.removeView(v) } }
     }
+    // ───────── v19.0 tanı ekranı ─────────
+    private val jsErrors = ArrayList<String>()
+    @Volatile private var pageIsReady = false
+    private val menuTimes = LongArray(4)
+    private var diagShown = false
+    /** Arayüz açılmıyor/yavaşsa ekran görüntüsü alınabilsin: sürüm, WebView, RAM, son JS hataları. */
+    private fun showDiag() {
+        if (isFinishing || isDestroyed) return
+        val wv = runCatching {
+            val pk = if (Build.VERSION.SDK_INT >= 26) android.webkit.WebView.getCurrentWebViewPackage() else null
+            if (pk != null) pk.packageName + " " + pk.versionName else "?"
+        }.getOrDefault("?")
+        val mi = android.app.ActivityManager.MemoryInfo()
+        runCatching { (getSystemService(ACTIVITY_SERVICE) as android.app.ActivityManager).getMemoryInfo(mi) }
+        val sp = getSharedPreferences("umittv", MODE_PRIVATE)
+        val err = synchronized(jsErrors) { if (jsErrors.isEmpty()) "yok" else jsErrors.joinToString("\n") { "• $it" } }
+        val msg = "ÜmitTV ${currentVersionName()} · Android ${Build.VERSION.RELEASE} · ${Build.MODEL}\n" +
+            "WebView: $wv\n" +
+            "RAM: boş ${mi.availMem / 1048576} MB / toplam ${mi.totalMem / 1048576} MB · hafif profil: ${DevicePerformance.isLowEnd(this)}\n" +
+            "Sayfa hazır: $pageIsReady · önceki açılış tamam: ${sp.getBoolean("boot_ok", true)}\n" +
+            "Sayfa adresi: ${runCatching { web.url }.getOrNull()?.take(60)}\n" +
+            "JS hataları:\n$err"
+        runCatching { AlertDialog.Builder(this).setTitle("Tanı bilgisi (ekran görüntüsü al)").setMessage(msg).setPositiveButton("Kapat", null).show() }
+    }
+    private fun diagKey(e: KeyEvent) {
+        if (e.keyCode != KeyEvent.KEYCODE_MENU || e.action != KeyEvent.ACTION_DOWN || e.repeatCount != 0) return
+        val now = SystemClock.uptimeMillis()
+        for (i in 0 until menuTimes.size - 1) menuTimes[i] = menuTimes[i + 1]
+        menuTimes[menuTimes.size - 1] = now
+        if (menuTimes[0] > 0L && now - menuTimes[0] <= 3000L) { menuTimes.fill(0L); showDiag() }
+    }
+
     // ───────── Erken başlatma ─────────
     private var earlyActive = false
     private var earlyAdopted = false
@@ -529,6 +561,16 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
             }
         }
         web.webChromeClient = object : WebChromeClient() {
+            override fun onConsoleMessage(m: android.webkit.ConsoleMessage): Boolean {
+                // v19.0: sayfadaki JS hatalarını tanı ekranı için sakla (yalnızca ERROR, son 8)
+                if (m.messageLevel() == android.webkit.ConsoleMessage.MessageLevel.ERROR) {
+                    synchronized(jsErrors) {
+                        jsErrors.add((m.message() ?: "").take(160) + " @" + (m.sourceId() ?: "").substringAfterLast('/').take(30) + ":" + m.lineNumber())
+                        while (jsErrors.size > 8) jsErrors.removeAt(0)
+                    }
+                }
+                return true
+            }
             override fun onShowCustomView(v: View, cb: CustomViewCallback) {
                 if (customView != null || nv.isActive) { cb.onCustomViewHidden(); return }
                 customView = v; customCb = cb
@@ -784,6 +826,7 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
                 earlySafetyPosted = true
                 uiHandler.postDelayed({ earlyReveal() }, 25000)
             }
+            if (onTvDevice && !diagShown) { diagShown = true; uiHandler.postDelayed({ if (!pageIsReady) showDiag() }, 45000) }
             hideLaunchSplash()
             if (!onTvDevice) v.evaluateJavascript(PIP_SHIM_JS, null)   // TV'de PiP yok; güven denetimi enterPip() içinde yapılır
             if (onTvDevice && DevicePerformance.isLowEnd(this@MainActivity)) {
@@ -938,6 +981,7 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
         @JavascriptInterface
         fun pageReady() = ui {
             runCatching { getSharedPreferences("umittv", MODE_PRIVATE).edit().putBoolean("boot_ok", true).apply() }
+            pageIsReady = true
             earlyReveal()
         }
 
@@ -1757,6 +1801,7 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
 
     private val backTimes = LongArray(3)
     override fun dispatchKeyEvent(e: KeyEvent): Boolean {
+        diagKey(e)
         // v18.7 acil çıkış: 2 sn içinde 3 kez Geri → sayfa/oynatıcı ne durumda olursa olsun uygulamadan çık.
         if (e.keyCode == KeyEvent.KEYCODE_BACK && e.action == KeyEvent.ACTION_DOWN && e.repeatCount == 0) {
             val now = SystemClock.uptimeMillis()
@@ -1933,8 +1978,8 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
             "t.dispatchEvent(new KeyboardEvent('keydown',o));t.dispatchEvent(new KeyboardEvent('keyup',o));return 1;})()"
         var answered = false
         web.evaluateJavascript(js) { r -> answered = true; if (r == null || r == "null") finish() }
-        // v18.7: sayfa kilitlenmişse (WebView yanıt vermiyor) Geri tuşu sonsuza dek hiçbir şey yapmıyordu → 2 sn'de çık.
-        uiHandler.postDelayed({ if (!answered && !isFinishing && !isDestroyed) finish() }, 2000L)
+        // v18.7/19.0: sayfa kilitlenmişse Geri sonsuza dek bir şey yapmıyordu → çık. Sayfa hazırsa ve yalnızca yavaşsa (zayıf TV) 12 sn bekle; hazır değilse 2,5 sn.
+        uiHandler.postDelayed({ if (!answered && !isFinishing && !isDestroyed) finish() }, if (pageIsReady) 12000L else 2500L)
     }
 
     @Suppress("DEPRECATION")

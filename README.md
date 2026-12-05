@@ -1,3 +1,9 @@
+## ÜmitTV 19.0
+
+- Geri tuşu bekleme süresi: sayfa hazırsa (yavaş TV) 12 sn, hazır değilse 2,5 sn. 18.7'deki 2 sn, yavaş cihazda uygulamayı gereksiz kapatıyordu.
+- Tanı ekranı: kumandada MENU tuşuna 3 sn içinde 4 kez bas (ya da sayfa 45 sn içinde hazır olmazsa otomatik) → ÜmitTV sürümü, Android, WebView sürümü, RAM, sayfa durumu ve son JS hataları gösterilir. Ekran görüntüsü alınıp gönderilebilir.
+- `version.txt`: 19.0 (versionCode 1900).
+
 ## ÜmitTV 18.9
 
 - 18.8 derlemesi GitHub'da `string/umit_mic_desc not found` ile kırılıyordu: zip depoya üstüne kopyalanınca silinen `res/xml/umit_mic_access.xml` eski depoda kalmıştı. `umit_mic_desc` metni geri eklendi (kullanılmıyor, APK'ya girmez) ve `build.yml`'e silinen dosyaları (dpi/, byedpi, jniLibs, umit_mic_access.xml, umitdpi_*.list) derlemeden önce temizleyen adım eklendi. Böylece eski `libbyedpi.so` / `libhev-socks5-tunnel.so` dosyaları APK'ya yanlışlıkla girmez.
