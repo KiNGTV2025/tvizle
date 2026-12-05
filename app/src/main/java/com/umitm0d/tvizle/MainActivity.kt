@@ -308,6 +308,8 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
     // ───────── Erken başlatma ─────────
     private var earlyActive = false
     private var earlyAdopted = false
+    private var earlyAdoptAt = 0L          // sayfa erken yayını devraldığı an
+    private var earlyUserKey = false       // erken modda kullanıcı kumandaya bastı mı
     private var earlyRevealed = false
     private var earlySafetyPosted = false
     private var earlyUrl = ""
@@ -940,6 +942,7 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
             if (url.startsWith("http://") || url.startsWith("https://") || (url.startsWith("file:///") && isRecFile(url))) {
                 if (earlyActive && !earlyAdopted) {
                     earlyAdopted = true
+                    earlyAdoptAt = android.os.SystemClock.elapsedRealtime()
                     // sayfa, erken başlatılan kanalın aynısını istiyor: yeniden yükleme, yayını devral
                     if (url == earlyUrl && nv.earlyHealthy()) { nv.resendInfo(); return@ui }
                 }
@@ -1103,7 +1106,12 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
 
         @JavascriptInterface fun openYoutube(): Boolean = openYoutubeScreen()
         @JavascriptInterface fun play() = ui { nv.play() }
-        @JavascriptInterface fun pause() = ui { nv.pause() }
+        @JavascriptInterface fun pause() = ui {
+            // Sayfa erken başlatılan yayını devralırken (autoplay kapatma / ön tampon) otomatik pause gönderir:
+            // yayın duruyor, ekran siyah kalıyor ve "Duraklatıldı" çıkıyordu. Kullanıcı tuşa basmadıkça ilk 10 sn'de yok say.
+            if (earlyAdoptAt != 0L && !earlyUserKey && android.os.SystemClock.elapsedRealtime() - earlyAdoptAt < 10000L) return@ui
+            nv.pause()
+        }
         @JavascriptInterface fun seek(ms: Double) = ui { nv.seek(ms.toLong()) }
         @JavascriptInterface fun volume(v: Double, muted: Boolean) = ui { nv.volume(v, muted) }
         @JavascriptInterface fun rate(r: Double) = ui { nv.rate(r) }
@@ -1873,12 +1881,13 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
                 }
             }
         }
+        if (earlyAdoptAt != 0L && e.action == KeyEvent.ACTION_DOWN) earlyUserKey = true   // kullanıcı bastıysa pause artık yok sayılmaz
         // Erken başlatma sürerken kumanda tuşuna basılırsa arayüzü hemen aç (sayfa hazır demesini bekleme).
         if (earlyActive && !earlyRevealed && e.action == KeyEvent.ACTION_DOWN) {
             when (e.keyCode) {
                 KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER,
                 KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT,
-                KeyEvent.KEYCODE_MENU, KeyEvent.KEYCODE_BACK -> earlyReveal(true)
+                KeyEvent.KEYCODE_MENU, KeyEvent.KEYCODE_BACK -> { earlyUserKey = true; earlyReveal(true) }
             }
         }
         val dir = zapDirection(e.keyCode)
