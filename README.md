@@ -1,3 +1,8 @@
+## ÜmitTV 19.2
+
+- Canlı TV tam ekran kanal listesinde (ızgara görünümü) kartların ~20 px'lik dar dikey şeritlere sıkışması düzeltildi (ONVO / WebView 83 tanı ekranındaki görüntü). Neden: `.chi{max-width:100%}` yüzdesi `#chlist-spacer` genişliğine göre çözülüyordu; spacer daralınca kartlar dolgu kadar (≈22 px) kalıyordu. Sayfa dosyası `tv-izle-lowend-v4-pinch-fit-4.html` (sayfa sürümü 19.2): spacer her zaman %100, ızgara kartları inline `!important` genişlikle sabitlendi, ResizeObserver liste genişliği değişince yeniden ölçüyor, 2 sn'lik bekçi dar kartı fark edip düzeni sıfırlıyor.
+- `version.txt`: 19.2 (versionCode 1902). Uygulama (APK) tarafında davranış değişmedi; düzeltme sayfa dosyasında.
+
 ## ÜmitTV 19.1
 
 - Tanı ekranı tetikleyicisi değişti: MENU tuşu Mi Box'ta sistemi (uygulama listesini) açıp uygulamadan çıkardığı için kaldırıldı. Yeni gizli dizi: SOL, SOL, SAĞ, SAĞ, YUKARI, YUKARI (6 sn içinde). Sayfa 45 sn içinde hazır olmazsa yine otomatik açılır.
