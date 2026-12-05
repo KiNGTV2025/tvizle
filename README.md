@@ -1,7 +1,12 @@
+## ÜmitTV 19.1
+
+- Tanı ekranı tetikleyicisi değişti: MENU tuşu Mi Box'ta sistemi (uygulama listesini) açıp uygulamadan çıkardığı için kaldırıldı. Yeni gizli dizi: SOL, SOL, SAĞ, SAĞ, YUKARI, YUKARI (6 sn içinde). Sayfa 45 sn içinde hazır olmazsa yine otomatik açılır.
+- `version.txt`: 19.1 (versionCode 1901).
+
 ## ÜmitTV 19.0
 
 - Geri tuşu bekleme süresi: sayfa hazırsa (yavaş TV) 12 sn, hazır değilse 2,5 sn. 18.7'deki 2 sn, yavaş cihazda uygulamayı gereksiz kapatıyordu.
-- Tanı ekranı: kumandada MENU tuşuna 3 sn içinde 4 kez bas (ya da sayfa 45 sn içinde hazır olmazsa otomatik) → ÜmitTV sürümü, Android, WebView sürümü, RAM, sayfa durumu ve son JS hataları gösterilir. Ekran görüntüsü alınıp gönderilebilir.
+- Tanı ekranı: kumandada SOL,SOL,SAĞ,SAĞ,YUKARI,YUKARI dizisi (19.1; ya da sayfa 45 sn içinde hazır olmazsa otomatik) → ÜmitTV sürümü, Android, WebView sürümü, RAM, sayfa durumu ve son JS hataları gösterilir. Ekran görüntüsü alınıp gönderilebilir.
 - `version.txt`: 19.0 (versionCode 1900).
 
 ## ÜmitTV 18.9

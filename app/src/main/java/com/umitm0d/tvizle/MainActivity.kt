@@ -270,7 +270,9 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
     // ───────── v19.0 tanı ekranı ─────────
     private val jsErrors = ArrayList<String>()
     @Volatile private var pageIsReady = false
-    private val menuTimes = LongArray(4)
+    private var diagSeqIdx = 0
+    private var diagSeqAt = 0L
+    private val diagSeq = intArrayOf(KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_UP)
     private var diagShown = false
     /** Arayüz açılmıyor/yavaşsa ekran görüntüsü alınabilsin: sürüm, WebView, RAM, son JS hataları. */
     private fun showDiag() {
@@ -291,12 +293,16 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
             "JS hataları:\n$err"
         runCatching { AlertDialog.Builder(this).setTitle("Tanı bilgisi (ekran görüntüsü al)").setMessage(msg).setPositiveButton("Kapat", null).show() }
     }
+    /** Gizli kumanda dizisi: SOL, SOL, SAĞ, SAĞ, YUKARI, YUKARI (6 sn içinde) → tanı ekranı. (MENU tuşu Mi Box'ta sistemi açtığı için kullanılmaz.) */
     private fun diagKey(e: KeyEvent) {
-        if (e.keyCode != KeyEvent.KEYCODE_MENU || e.action != KeyEvent.ACTION_DOWN || e.repeatCount != 0) return
+        if (e.action != KeyEvent.ACTION_DOWN || e.repeatCount != 0) return
         val now = SystemClock.uptimeMillis()
-        for (i in 0 until menuTimes.size - 1) menuTimes[i] = menuTimes[i + 1]
-        menuTimes[menuTimes.size - 1] = now
-        if (menuTimes[0] > 0L && now - menuTimes[0] <= 3000L) { menuTimes.fill(0L); showDiag() }
+        if (diagSeqIdx > 0 && now - diagSeqAt > 6000L) diagSeqIdx = 0
+        if (e.keyCode == diagSeq[diagSeqIdx]) {
+            if (diagSeqIdx == 0) diagSeqAt = now
+            diagSeqIdx++
+            if (diagSeqIdx == diagSeq.size) { diagSeqIdx = 0; showDiag() }
+        } else diagSeqIdx = if (e.keyCode == diagSeq[0]) { diagSeqAt = now; 1 } else 0
     }
 
     // ───────── Erken başlatma ─────────
