@@ -1,3 +1,9 @@
+## ÜmitTV 20.0
+
+- Kumanda OK tuşu (tam ekran canlı yayın): kısa basış artık doğrudan kısa yol panelini açar (Favorilere ekle, Kanalı gizle, Kısayollar, çözünürlük); uzun basış favoriyi ekler/çıkarır. Neden: kısa basışı yakalayan `umit-lp-modal`, OK'u sentetik Enter olarak yeniden oynatıyor, gerçek keyup `tvx-script` işleyicisine ulaşmadığı için onun 600 ms'lik uzun basış sayacı iptal olmuyor ve kısa basışta favori değişiyordu. Artık tam ekran canlı yayında OK'u yalnızca `tvx-script` yönetir (`window.__umitFsOkOwn`), kısa basışta `window.__umitLpOpen` paneli açar.
+- Güncelleme şeridi (native, `MainActivity.dispatchKeyEvent`): şerit açıkken odak web sayfasına kaçmışsa ilk yön/OK tuşu odağı şeride geri alır; böylece otomatik çıkan şerit kumandayla da "Güncelle / Sonra" olarak kullanılabilir.
+- Sayfa dosyası: `tv-izle-lowend-v4-pinch-fit-15.html` (depo kökünde). `version.txt`: 20.0 (versionCode 2000).
+
 ## ÜmitTV 19.12
 
 - Hiremco Matrix Pro 4K: kutu model/marka adından TV sayılır (`DecoderTweaks.isTv`); UI modu/leanback bildirmese de TV arayüzü ilk açılıştan itibaren gelir. Kanal geçişinde görünen mobil banner (ilk kumanda tuşuna kadar telefon düzeni) bundan kaynaklanıyordu. Sayfa da TV modunu (body.tv) varsayılan açar, telefon düzeni TV'de hiç tetiklenmez.

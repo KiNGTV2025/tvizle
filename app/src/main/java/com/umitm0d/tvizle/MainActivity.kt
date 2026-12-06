@@ -1896,6 +1896,19 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
             if (e.action == KeyEvent.ACTION_UP) onUpdBack()
             return true
         }
+        // Şerit açıkken odak web sayfasına kaçtıysa (sayfa kendi odağını alabiliyor) ilk yön/OK tuşu odağı şeride geri alır;
+        // aksi halde tuşlar arkadaki sayfaya gider ve şerit kumandayla kullanılamaz.
+        if (ub != null && !ub.hasFocus()) {
+            when (e.keyCode) {
+                KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT,
+                KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER -> {
+                    if (e.action == KeyEvent.ACTION_DOWN) {
+                        val t: View? = updBtn?.takeIf { it.visibility == View.VISIBLE } ?: updInfoBtn ?: updCard
+                        if (t?.requestFocus() == true) return true   // odak alındı; dokunmatik moddaysa tuşu sayfaya bırak
+                    } else if (updBtn?.hasFocus() == true || updCard?.hasFocus() == true) return true
+                }
+            }
+        }
         if (ub != null && ub.hasFocus()) {
             when (e.keyCode) {
                 KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN -> return true
