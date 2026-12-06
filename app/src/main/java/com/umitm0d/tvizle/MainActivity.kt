@@ -128,7 +128,7 @@ open class MainActivity : Activity() {
             return String(c.doFinal(ct), Charsets.UTF_8)
         }
         /** SpeechRecognizer yok edildikten sonra yenisini açmadan önce beklenecek süre (ms). */
-        private const val REC_COOLDOWN_MS = 900L
+        private const val REC_COOLDOWN_MS = 2000L   // v19.7: 900→2000 (Matrix Pro: art arda aç/kapa mikrofonu kilitliyor)
         /** v14.6: false = çalışan v22 APK gibi her komutta yeni tanıyıcı; true = v14.5'in park/yeniden kullanma denemesi. */
         private const val REC_REUSE = false
         /** destroy() öncesi cancel()'ın Google ses servisine ulaşması için beklenen süre (ms). */
@@ -1303,7 +1303,7 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
         // cancel()'ın Google ses servisine ulaşması için destroy() HER ZAMAN geciktirilir. Eskiden immediate=true (başlangıçta, iptalde,
         // arka plana geçişte) cancel()+destroy() art arda çağrılıyordu: servis oturumu kapatamayıp mikrofonu tutuyor, sonraki dinleme
         // sessiz kalıyor, Asistan/YouTube da duymuyordu (TV box yeniden başlayana kadar). `immediate` parametresi artık yalnızca uyumluluk için duruyor.
-        val delay = if (sessionEnded) 120L else REC_DESTROY_DELAY_MS
+        val delay = if (sessionEnded) 450L else REC_DESTROY_DELAY_MS   // v19.7: 120→450, servis sesi bırakmadan destroy edilmesin
         lastRecDestroyAt = SystemClock.uptimeMillis() + delay   // soğuma süresi gerçek destroy anından başlasın
         uiHandler.postDelayed({
             runCatching { r.destroy() }
@@ -1384,6 +1384,12 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
             if (am.mode == android.media.AudioManager.MODE_IN_COMMUNICATION) { am.mode = android.media.AudioManager.MODE_NORMAL; slog("ses modu NORMAL'e döndürüldü") }
         } catch (e: Throwable) { }
         slog("hazırlık: " + micDiag())
+        try {   // v19.4 teşhis: varsayılan ses tanıma servisi + giriş cihazı adları (YouTube ile fark neden?)
+            val svc = android.provider.Settings.Secure.getString(contentResolver, "voice_recognition_service")
+            val am2 = getSystemService(AUDIO_SERVICE) as android.media.AudioManager
+            val names = if (Build.VERSION.SDK_INT >= 23) am2.getDevices(android.media.AudioManager.GET_DEVICES_INPUTS).joinToString(";") { "${it.type}:${it.productName}" } else "?"
+            slog("servis=$svc cihazlar=$names")
+        } catch (_: Throwable) {}
     }
 
     /** Sistem ses tanıma penceresi (Google'ın kendi ekranı): kendi SpeechRecognizer'ımız üst üste ses alamazsa yedek yol. */
