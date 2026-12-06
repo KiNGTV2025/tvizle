@@ -39,6 +39,7 @@ import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import android.view.Gravity
 import android.view.KeyEvent
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
@@ -1831,8 +1832,72 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
         return super.onSearchRequested()
     }
 
+    // v20.4: Bazı TV kutusu kumandaları (HAKO Pro ATV / Amlogic vb.) yön tuşlarını standart DPAD_* yerine
+    // SYSTEM_NAVIGATION_*, DPAD_* köşe kodları, KEYCODE_UNKNOWN+scanCode (Linux KEY_UP/DOWN/LEFT/RIGHT/OK)
+    // ya da oyun kolu HAT ekseni olarak gönderir. Kanal/ses tuşları çalışırken yön tuşlarının sessizce
+    // yutulmasının nedeni budur. Hepsi standart DPAD tuşuna çevrilir.
+    private fun navKeyCodeFor(e: KeyEvent): Int {
+        when (e.keyCode) {
+            KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_LEFT,
+            KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_DPAD_CENTER -> return 0   // zaten standart
+            280 /* SYSTEM_NAVIGATION_UP */ -> return KeyEvent.KEYCODE_DPAD_UP
+            281 /* SYSTEM_NAVIGATION_DOWN */ -> return KeyEvent.KEYCODE_DPAD_DOWN
+            282 /* SYSTEM_NAVIGATION_LEFT */ -> return KeyEvent.KEYCODE_DPAD_LEFT
+            283 /* SYSTEM_NAVIGATION_RIGHT */ -> return KeyEvent.KEYCODE_DPAD_RIGHT
+        }
+        // Eşleşmemiş tuş: Linux scanCode'dan yön çıkar
+        if (e.keyCode == KeyEvent.KEYCODE_UNKNOWN || e.keyCode == 0) {
+            return when (e.scanCode) {
+                103 -> KeyEvent.KEYCODE_DPAD_UP        // KEY_UP
+                108 -> KeyEvent.KEYCODE_DPAD_DOWN            // KEY_DOWN
+                105 -> KeyEvent.KEYCODE_DPAD_LEFT            // KEY_LEFT
+                106 -> KeyEvent.KEYCODE_DPAD_RIGHT           // KEY_RIGHT
+                352, 28 -> KeyEvent.KEYCODE_DPAD_CENTER      // KEY_OK / KEY_ENTER
+                else -> 0
+            }
+        }
+        return 0
+    }
+
+    private var hatX = 0
+    private var hatY = 0
+    private fun sendNavKey(code: Int, down: Boolean) {
+        val t = SystemClock.uptimeMillis()
+        dispatchKeyEvent(KeyEvent(t, t, if (down) KeyEvent.ACTION_DOWN else KeyEvent.ACTION_UP, code, 0))
+    }
+    private fun hatToKeys(x: Int, y: Int) {
+        if (x != hatX) {
+            if (hatX != 0) sendNavKey(if (hatX < 0) KeyEvent.KEYCODE_DPAD_LEFT else KeyEvent.KEYCODE_DPAD_RIGHT, false)
+            if (x != 0) sendNavKey(if (x < 0) KeyEvent.KEYCODE_DPAD_LEFT else KeyEvent.KEYCODE_DPAD_RIGHT, true)
+            hatX = x
+        }
+        if (y != hatY) {
+            if (hatY != 0) sendNavKey(if (hatY < 0) KeyEvent.KEYCODE_DPAD_UP else KeyEvent.KEYCODE_DPAD_DOWN, false)
+            if (y != 0) sendNavKey(if (y < 0) KeyEvent.KEYCODE_DPAD_UP else KeyEvent.KEYCODE_DPAD_DOWN, true)
+            hatY = y
+        }
+    }
+    override fun dispatchGenericMotionEvent(ev: MotionEvent): Boolean {
+        try {
+            val src = ev.source
+            if (ev.action == MotionEvent.ACTION_MOVE &&
+                (src and android.view.InputDevice.SOURCE_JOYSTICK) == android.view.InputDevice.SOURCE_JOYSTICK) {
+                val x = ev.getAxisValue(MotionEvent.AXIS_HAT_X).let { if (it > 0.5f) 1 else if (it < -0.5f) -1 else 0 }
+                val y = ev.getAxisValue(MotionEvent.AXIS_HAT_Y).let { if (it > 0.5f) 1 else if (it < -0.5f) -1 else 0 }
+                if (x != hatX || y != hatY) { hatToKeys(x, y); return true }
+                if (x != 0 || y != 0) return true
+            }
+        } catch (_: Throwable) {}
+        return super.dispatchGenericMotionEvent(ev)
+    }
+
     private val backTimes = LongArray(3)
     override fun dispatchKeyEvent(e: KeyEvent): Boolean {
+        // v20.4: alışılmadık yön tuşu kodlarını standart DPAD_* tuşuna çevir (HAKO Pro / Amlogic kumandaları)
+        val navFix = navKeyCodeFor(e)
+        if (navFix != 0) {
+            return dispatchKeyEvent(KeyEvent(e.downTime, e.eventTime, e.action, navFix, e.repeatCount, e.metaState))
+        }
         diagKey(e)
         // v18.7 acil çıkış: 2 sn içinde 3 kez Geri → sayfa/oynatıcı ne durumda olursa olsun uygulamadan çık.
         if (e.keyCode == KeyEvent.KEYCODE_BACK && e.action == KeyEvent.ACTION_DOWN && e.repeatCount == 0) {
