@@ -101,6 +101,12 @@ class NativeVideo(
             id.contains("mondrian") || id.contains("google tv")
     }
     private var useTex = false
+    /** 4K'da TextureView kullanılsın mı? Varsayılan EVET; prefs "tex4k"="off" ise eski v18.7 (SurfaceView) davranışı. */
+    private fun tex4kAllowed(): Boolean = runCatching {
+        !"off".equals(act.getSharedPreferences("umittv", android.content.Context.MODE_PRIVATE).getString("tex4k", "on"), ignoreCase = true)
+    }.getOrDefault(true)
+    private var droppedAt4k = 0
+    private var capped4k = false
     private val vview: View get() = if (useTex) (tex ?: surface) else surface
 
     private fun prepareTextureView(): TextureView {
@@ -381,8 +387,10 @@ class NativeVideo(
                 // donduruyordu (kanal "donarak" oynuyor, kumanda yanıt vermiyor). Bu cihazlarda SurfaceView (donanım katmanı)
                 // kalır; TextureView yalnızca Mi Box gibi gerçekten gereken cihazlarda / görüntü ayarı açıkken / kare hatası
                 // algılandığında (forceTex) kullanılır.
-                val lowTv = runCatching { DecoderTweaks.isTv(act) && DevicePerformance.isLowEnd(act) }.getOrDefault(false)
-                if (videoSize.height >= 2000) setTexture(if (lowTv) (prefersTextureView() || forceTex || fxOn) else true)
+                // v19.11: 4K'da SurfaceView (donanım overlay) yolu Onvo gibi TV'lerde yeşil/mor şeritli bozuk görüntü veriyor.
+                // 4K her zaman TextureView (GPU yolu) ile çizilir (v18.7 öncesi çalışan davranış). SurfaceView'e dönüş yalnızca
+                // prefs "tex4k"="off" ile elle seçilir. Zayıf TV'de kasma olursa tick() 1080p'ye düşürür (renk bozulmadan).
+                if (videoSize.height >= 2000) setTexture(tex4kAllowed() || prefersTextureView() || forceTex || fxOn)
                 else if (videoSize.height in 1..1500) setTexture(prefersTextureView() || forceTex || fxOn)
                 if (videoSize.height > 0) runCatching {
                     // Açılışta bu yayın zayıf cihazda erken başlatılsın mı? (>1088p ise başlatılmaz)
@@ -614,7 +622,7 @@ class NativeVideo(
             return
         }
         val p = ensurePlayer()
-        curUrl = url; everReady = false; retries = 0; dropped = 0
+        curUrl = url; everReady = false; retries = 0; dropped = 0; droppedAt4k = 0; capped4k = false
         altTried = false; lastUa = ua; lastRef = referer; lastKind = kind
         configureVavooProxy(kind)
         firstFrame = false; readySince = 0L; swTried = false; hwRebuilds = 0; hasVideoTrack = false; readyStableAt = 0L; frameFix = 0
@@ -1095,8 +1103,25 @@ class NativeVideo(
             if (!loaded) return
             pushState()
             checkFirstFrame()
+            guard4k()
             if ((vavooMidRetries > 0 || vavooRetried) && readyStableAt != 0L && android.os.SystemClock.elapsedRealtime() - readyStableAt > 30000L) { vavooMidRetries = 0; vavooRetried = false }
             handler.postDelayed(this, statusTickMs)
+        }
+    }
+
+    /** Zayıf TV'de 4K TextureView çok kare düşürürse (kasma) çözünürlük sınırını 1080p'ye çek; renk bozulmaz, akıcılık gelir.
+     *  Yalnızca birden çok kalite sunan (adaptif) yayınlarda etkilidir; tek 4K kalite varsa değişmez. */
+    private fun guard4k() {
+        val p = player ?: return
+        if (capped4k || maxH > 0 || !useTex || !firstFrame) return
+        if (p.videoSize.height < 2000) { droppedAt4k = dropped; return }
+        if (dropped - droppedAt4k < 150) return
+        val lowTv = runCatching { DecoderTweaks.isTv(act) && DevicePerformance.isLowEnd(act) }.getOrDefault(false)
+        if (!lowTv) { droppedAt4k = dropped; return }
+        capped4k = true
+        runCatching {
+            p.trackSelectionParameters = p.trackSelectionParameters.buildUpon().setMaxVideoSize(Int.MAX_VALUE, 1088).build()
+            send(JSONObject().put("t", "dbg").put("m", "4K akıcı değil; 1080p'ye düşürüldü"))
         }
     }
 
