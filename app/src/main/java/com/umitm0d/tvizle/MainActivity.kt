@@ -1529,7 +1529,7 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
                             e == SpeechRecognizer.ERROR_AUDIO || e == SpeechRecognizer.ERROR_RECOGNIZER_BUSY)) {
                     silentFails++
                     if (silentFails == 2) toast("Mikrofon sesi gelmiyor (kod $e) – ${micDiag()}")
-                    if (silentFails >= 2) exportSpeechLog()
+                    if (silentFails >= 2) uiHandler.postDelayed({ exportSpeechLog() }, 20_000L)
                 } else if (heard || gotAny) silentFails = 0
                 val code = when (e) {
                     SpeechRecognizer.ERROR_NO_MATCH,
@@ -1770,7 +1770,7 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
     /** v17.8 yedek yol: sistem Asistan tuşunu bize niyet (ASSIST/VOICE_ASSIST…) olarak yönlendirirse uygulamanın sesli komutunu aç. */
     private fun onAssistIntent(i: Intent?) {
         if (!isAssistIntent(i) || !onTvDevice) return
-        keyAt = SystemClock.uptimeMillis(); slog("asistan niyeti yakalandı: ${i?.action}")
+        keyAt = SystemClock.uptimeMillis(); silentFails = 0; slog("asistan niyeti yakalandı: ${i?.action}")
         var tries = 0
         fun attempt() {
             if (isFinishing || isDestroyed || !::web.isInitialized) return
@@ -1794,9 +1794,12 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
         }
         lastMicKeyTriggerAt = now
         keyAt = now
+        silentFails = 0   // yeni kullanıcı isteği: eski "sessiz oturum" sayacı tam sıfırlama/gecikme yaratmasın
         slog("sesli komut tuşu: $source")
-        exportSpeechLog()
         triggerInAppVoice()
+        // Günlük dışa aktarma (dosya okuma + İndirilenler'e yazma + 60 KB JS) ana iş parçacığını bloke ediyordu;
+        // kumanda mikrofonu tuştan sonra kısa süre ses gönderdiği için tanıma başlamadan ÖNCE çalıştırılmamalı.
+        uiHandler.postDelayed({ exportSpeechLog() }, 20_000L)
     }
 
     /** MicAccessibility servisi mikrofon tuşunu yakaladığında çağırır. */

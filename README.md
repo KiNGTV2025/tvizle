@@ -1,3 +1,10 @@
+## ÜmitTV 20.3
+
+- Sesli komut: mikrofon tuşuna basınca ses günlüğünü dışa aktarma (dosya okuma, İndirilenler'e yazma, 60 KB JS aktarımı) ana iş parçacığını bloke edip tanımayı geciktiriyordu. Artık önce dinleme başlıyor, dışa aktarma 20 sn sonraya ertelendi.
+- Sesli komut: her yeni tuş basışında "üst üste sessiz oturum" sayacı sıfırlanıyor; eski başarısız oturumlar yüzünden tanıyıcının tam sıfırlanıp ~1,3 sn gecikmesi önlendi.
+- Sesli komut: hata yolundaki günlük dışa aktarma da ertelendi (sayfanın "tekrar dinliyorum" denemesini geciktirmesin).
+- `version.txt`: 20.3.
+
 ## ÜmitTV 20.2
 
 - Ses: açılışta sistem medya sesini %90’a çıkaran kod (`raiseSystemVolume`) ve yayın sesine eklenen +7 dB yükseltici (`LoudnessEnhancer`, `boost_mb`) kaldırıldı. Ses artık TV/alıcıda ne ayarlıysa o seviyede kalır. Kumanda SES +/− tuşları uygulama içi seviyeyi (%5 adım) yönetmeye devam eder; varsayılan %100.
