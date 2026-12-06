@@ -494,7 +494,7 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
         // Kumandanın fiziksel ses +/- tuşlarını uygulama içi slider'dan bağımsız olarak
         // Android cihazın medya sesine bağla. ExoPlayer ve WebView sesi STREAM_MUSIC üzerinden ölçeklenir.
         setVolumeControlStream(android.media.AudioManager.STREAM_MUSIC)
-        raiseSystemVolume()
+        // 20.2: açılışta sistem sesini yükseltme kaldırıldı; ses, kullanıcının TV/alıcıda ayarladığı seviyede kalır.
         // Modlamaya karşı 1. kat: yerel imza kontrolü (anında, ağ gerekmez). Uyuşmazsa hiçbir şey yüklenmeden çıkılır.
         // Karşılaştırmanın kendisi artık native'de (NativeGuard.sigOk) — dex'teki bu "if" satırı
         // silinse/atlatılsa bile localSigCache GERÇEK değeri taşır, REL_TOKEN/APP_SEC native'den
@@ -2029,16 +2029,6 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
         runOnUiThread {
             volToast?.cancel()
             volToast = Toast.makeText(this, msg, Toast.LENGTH_SHORT).also { it.show() }
-        }
-    }
-
-    /** v19.12: Sistem medya sesi düşük kaldıysa yükselt (yayın sesi çok kısık geliyordu); tuş yoksa/sabit ses ise sessizce geçer. */
-    private fun raiseSystemVolume() {
-        runCatching {
-            val am = getSystemService(AUDIO_SERVICE) as android.media.AudioManager
-            val max = am.getStreamMaxVolume(android.media.AudioManager.STREAM_MUSIC)
-            val cur = am.getStreamVolume(android.media.AudioManager.STREAM_MUSIC)
-            if (max > 0 && cur < max * 0.85) am.setStreamVolume(android.media.AudioManager.STREAM_MUSIC, (max * 0.9).toInt(), 0)
         }
     }
 

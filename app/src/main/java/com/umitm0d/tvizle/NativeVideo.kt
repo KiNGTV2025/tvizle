@@ -1073,8 +1073,8 @@ class NativeVideo(
     private var appGain = 1f
     private var appMuted = false
     private var enhancer: android.media.audiofx.LoudnessEnhancer? = null
-    /** Yayın sesi çok kısık geliyorsa +dB: 0 = kapalı. Varsayılan 700 mB (≈ +7 dB). */
-    private val boostMb get() = appPrefs.getInt("boost_mb", 700)
+    /** Yayın sesi çok kısık geliyorsa +dB: 0 = kapalı. 20.2'den beri hep kapalı. */
+    private val boostMb get() = 0   // 20.2: ses yükseltici (+7 dB) kapatıldı; yayın sesi olduğu gibi çalar
 
     init { appGain = appPrefs.getFloat("app_gain", 1f).coerceIn(0f, 1f) }
 

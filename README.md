@@ -1,3 +1,18 @@
+## ÜmitTV 20.2
+
+- Ses: açılışta sistem medya sesini %90’a çıkaran kod (`raiseSystemVolume`) ve yayın sesine eklenen +7 dB yükseltici (`LoudnessEnhancer`, `boost_mb`) kaldırıldı. Ses artık TV/alıcıda ne ayarlıysa o seviyede kalır. Kumanda SES +/− tuşları uygulama içi seviyeyi (%5 adım) yönetmeye devam eder; varsayılan %100.
+- `version.txt`: 20.2 (versionCode 2002).
+
+## ÜmitTV 20.1
+
+- Cihazlar arası devam (telefon ⇄ TV): telefonda izlenen dizi/film TV’de (ya da tersi) kaldığı dakikadan sürdürülür. Kumanda (D-pad) destekli modal; rakam tuşları ve dokunma da çalışır. Eşleştirme: iki cihazda aynı 6 haneli kod (birinde “Yeni kod oluştur”, diğerinde “Kod gir”).
+  - Dizi/film otomatik paylaşılır (başlayınca, duraklatınca, 2 dk’da bir). Diğer cihaz boştaysa ya da uygulama yeni açıldıysa “Telefonda izleniyor — Burada devam et” modalı çıkar. Canlı yayın yalnızca “Bu yayını diğer cihazda devam ettir” ile gönderilir.
+  - “Burada devam et”e basılınca diğer cihazdaki oynatma otomatik duraklatılır.
+  - Girişler: Ayarlar > “Cihazlar arası devam et”, tam ekranda OK (kısa basış) panelindeki “Cihazlar arası devam”.
+  - Sunucu: `handoff-worker/` (Cloudflare Worker + KV). Kurulum: `wrangler kv namespace create HO` → id’yi `wrangler.toml`’a yaz → `wrangler deploy`. Sayfadaki `HO_URL` (`umit-handoff-v1` betiği) worker adresiyle aynı olmalı. Kayıtlar 12 saat sonra silinir.
+  - Bilinen sınır: dizi bölümü tek parça açılır (sonraki bölüm otomatiği bu cihazda yok).
+- Sayfa dosyası: `tv-izle-lowend-v4-pinch-fit-16.html`. `version.txt`: 20.1 (versionCode 2001).
+
 ## ÜmitTV 20.0
 
 - Kumanda OK tuşu (tam ekran canlı yayın): kısa basış artık doğrudan kısa yol panelini açar (Favorilere ekle, Kanalı gizle, Kısayollar, çözünürlük); uzun basış favoriyi ekler/çıkarır. Neden: kısa basışı yakalayan `umit-lp-modal`, OK'u sentetik Enter olarak yeniden oynatıyor, gerçek keyup `tvx-script` işleyicisine ulaşmadığı için onun 600 ms'lik uzun basış sayacı iptal olmuyor ve kısa basışta favori değişiyordu. Artık tam ekran canlı yayında OK'u yalnızca `tvx-script` yönetir (`window.__umitFsOkOwn`), kısa basışta `window.__umitLpOpen` paneli açar.
