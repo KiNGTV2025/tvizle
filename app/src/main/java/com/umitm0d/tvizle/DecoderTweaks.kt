@@ -2,6 +2,10 @@ package com.umitm0d.tvizle
 
 import android.app.UiModeManager
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.os.BatteryManager
+import android.os.Build
 import android.content.pm.PackageManager
 import android.content.res.Configuration
 import androidx.media3.exoplayer.DefaultRenderersFactory
@@ -14,18 +18,46 @@ import androidx.media3.common.TrackSelectionParameters
  * TV/kutu cihazlarında varsayılan olarak 1080p ile sınırla ve asenkron MediaCodec kuyruğunu kapat.
  */
 object DecoderTweaks {
+    @Volatile private var tvCache: Boolean? = null
+
+    /** TV/kutu mu? Karar cihaz için sabittir; ilk çağrıda hesaplanır, sonra önbellekten döner (anında TV modu).
+     *  Elle zorlama: prefs "umittv" → "tvmode" = "on" (hep TV) / "off" (hiç TV). */
     fun isTv(ctx: Context): Boolean {
+        tvCache?.let { return it }
+        val r = runCatching { compute(ctx.applicationContext ?: ctx) }.getOrDefault(false)
+        tvCache = r
+        return r
+    }
+
+    private fun compute(ctx: Context): Boolean {
+        runCatching {
+            val m = ctx.getSharedPreferences("umittv", Context.MODE_PRIVATE).getString("tvmode", "") ?: ""
+            if (m.equals("on", true)) return true
+            if (m.equals("off", true)) return false
+        }
         val ui = ctx.getSystemService(Context.UI_MODE_SERVICE) as? UiModeManager
         if (ui?.currentModeType == Configuration.UI_MODE_TYPE_TELEVISION) return true
         val pm = ctx.packageManager
         if (pm.hasSystemFeature(PackageManager.FEATURE_LEANBACK) ||
             !pm.hasSystemFeature(PackageManager.FEATURE_TOUCHSCREEN)) return true
-        // Markasız/genel TV kutuları (örn. Hiremco Matrix Pro) çoğu zaman TV modu ve leanback bildirmez:
-        // telefon özelliği (SIM/telefon) yok + geniş ekran ise kutu say.
+        // Bilinen kutu markaları (Hiremco Matrix Pro vb.): TV modu/leanback bildirmez, dokunmatik bildirebilir.
+        val id = listOf(Build.MANUFACTURER, Build.BRAND, Build.MODEL, Build.DEVICE, Build.PRODUCT)
+            .joinToString(" ").lowercase(java.util.Locale.ROOT)
+        if (id.contains("hiremco") || id.contains("matrix pro") || id.contains("matrixpro") ||
+            id.contains("onvo") || id.contains("tvbox") || id.contains("tv box")) return true
+        // Telefon özelliği (SIM/telefon) yok: kutu ya da WiFi tablet. Ekran genişliği (yoğunluğa bağlı, 1080p kutuda <600dp
+        // çıkabiliyor) yerine PİL var mı bakılır: kutuda pil yoktur → TV.
         val noPhone = !pm.hasSystemFeature(PackageManager.FEATURE_TELEPHONY)
+        if (!noPhone) return false
         val wide = ctx.resources.configuration.smallestScreenWidthDp >= 600
-        return noPhone && wide
+        if (wide) return true
+        return !hasBattery(ctx)
     }
+
+    private fun hasBattery(ctx: Context): Boolean = try {
+        val i = ctx.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+        i != null && i.getBooleanExtra(BatteryManager.EXTRA_PRESENT, false)
+    } catch (_: Throwable) { true }
 
     /** Allwinner OMX H.264/HEVC dekoderi bazı kutularda yeşil/mor (kroma hatalı) görüntü üretiyor; en sona itilir. */
     fun isBrokenHw(name: String): Boolean = name.startsWith("OMX.allwinner", ignoreCase = true)
