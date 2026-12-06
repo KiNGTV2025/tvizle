@@ -14,7 +14,23 @@ import androidx.media3.common.TrackSelectionParameters
  * TV/kutu cihazlarında varsayılan olarak 1080p ile sınırla ve asenkron MediaCodec kuyruğunu kapat.
  */
 object DecoderTweaks {
+    /** Hiremco Matrix Pro 4K gibi genel TV kutuları: model/marka adından kesin TV say (UI modu ve leanback bildirmeyebilirler). */
+    private fun knownBox(): Boolean {
+        val id = (android.os.Build.MANUFACTURER + " " + android.os.Build.BRAND + " " + android.os.Build.MODEL + " " +
+            android.os.Build.DEVICE + " " + android.os.Build.PRODUCT).lowercase()
+        return Regex("hiremco|matrix|mxq|x96|h96|t95|tvbox|tv box|android box").containsMatchIn(id)
+    }
+
+    @Volatile private var tvCache: Boolean? = null
     fun isTv(ctx: Context): Boolean {
+        tvCache?.let { return it }
+        val r = computeTv(ctx)
+        tvCache = r
+        return r
+    }
+
+    private fun computeTv(ctx: Context): Boolean {
+        if (knownBox()) return true
         val ui = ctx.getSystemService(Context.UI_MODE_SERVICE) as? UiModeManager
         if (ui?.currentModeType == Configuration.UI_MODE_TYPE_TELEVISION) return true
         val pm = ctx.packageManager
@@ -23,7 +39,7 @@ object DecoderTweaks {
         // Markasız/genel TV kutuları (örn. Hiremco Matrix Pro) çoğu zaman TV modu ve leanback bildirmez:
         // telefon özelliği (SIM/telefon) yok + geniş ekran ise kutu say.
         val noPhone = !pm.hasSystemFeature(PackageManager.FEATURE_TELEPHONY)
-        val wide = ctx.resources.configuration.smallestScreenWidthDp >= 600
+        val wide = ctx.resources.configuration.smallestScreenWidthDp >= 520
         return noPhone && wide
     }
 

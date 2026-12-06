@@ -310,6 +310,8 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
     private var earlyAdopted = false
     private var earlyAdoptAt = 0L          // sayfa erken yayını devraldığı an
     private var earlyUserKey = false       // erken modda kullanıcı kumandaya bastı mı
+    private val launchAt = android.os.SystemClock.elapsedRealtime()   // v19.12: açılış anı
+    @Volatile private var userKeyAt = 0L                             // v19.12: kullanıcının ilk gerçek tuş basışı
     private var earlyRevealed = false
     private var earlySafetyPosted = false
     private var earlyUrl = ""
@@ -492,6 +494,7 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
         // Kumandanın fiziksel ses +/- tuşlarını uygulama içi slider'dan bağımsız olarak
         // Android cihazın medya sesine bağla. ExoPlayer ve WebView sesi STREAM_MUSIC üzerinden ölçeklenir.
         setVolumeControlStream(android.media.AudioManager.STREAM_MUSIC)
+        raiseSystemVolume()
         // Modlamaya karşı 1. kat: yerel imza kontrolü (anında, ağ gerekmez). Uyuşmazsa hiçbir şey yüklenmeden çıkılır.
         // Karşılaştırmanın kendisi artık native'de (NativeGuard.sigOk) — dex'teki bu "if" satırı
         // silinse/atlatılsa bile localSigCache GERÇEK değeri taşır, REL_TOKEN/APP_SEC native'den
@@ -1110,6 +1113,9 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
             // Sayfa erken başlatılan yayını devralırken (autoplay kapatma / ön tampon) otomatik pause gönderir:
             // yayın duruyor, ekran siyah kalıyor ve "Duraklatıldı" çıkıyordu. Kullanıcı tuşa basmadıkça ilk 10 sn'de yok say.
             if (earlyAdoptAt != 0L && !earlyUserKey && android.os.SystemClock.elapsedRealtime() - earlyAdoptAt < 10000L) return@ui
+            // v19.12: Açılışta (kullanıcı henüz hiçbir tuşa basmadıysa) sayfadan gelen otomatik pause'u 30 sn yok say:
+            // yayın duruyor, ekran siyah kalıyor ve sol üstte "duraklatıldı" çıkıyordu (Hiremco Matrix Pro 4K).
+            if (userKeyAt == 0L && android.os.SystemClock.elapsedRealtime() - launchAt < 30000L) { nv.play(); return@ui }
             nv.pause()
         }
         @JavascriptInterface fun seek(ms: Double) = ui { nv.seek(ms.toLong()) }
@@ -1836,6 +1842,19 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
                 return true
             }
         }
+        if (e.action == KeyEvent.ACTION_DOWN && e.keyCode != KeyEvent.KEYCODE_UNKNOWN && userKeyAt == 0L) userKeyAt = SystemClock.uptimeMillis()
+        // v19.12: Kumanda ses +/-/sessiz tuşları uygulama içi ses seviyesini yönetir (TV kutularında HDMI'da sistem sesi çalışmaz).
+        if (!inPip() && (e.keyCode == KeyEvent.KEYCODE_VOLUME_UP || e.keyCode == KeyEvent.KEYCODE_VOLUME_DOWN ||
+                e.keyCode == KeyEvent.KEYCODE_VOLUME_MUTE || e.keyCode == 164 /*MUTE*/)) {
+            if (e.action == KeyEvent.ACTION_DOWN) {
+                val pct: Int
+                if (e.keyCode == KeyEvent.KEYCODE_VOLUME_UP) pct = nv.adjustAppVolume(0.05f)
+                else if (e.keyCode == KeyEvent.KEYCODE_VOLUME_DOWN) pct = nv.adjustAppVolume(-0.05f)
+                else { nv.toggleAppMute(); pct = nv.appVolumePct() }
+                showVolToast(if (nv.isAppMuted()) "Ses kapalı" else "Ses: %$pct")
+            }
+            return true
+        }
         // Kullanıcının kumandada uygulama sesli komutuna atadığı medya tuşu (MediaPlayPause / 179).
         // Sistem/Google Asistan'a veya sayfanın oynat/duraklat kısayoluna ulaşmadan uygulama içinde yakala.
         if (onTvDevice && !inPip() && e.keyCode == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE) {
@@ -1992,6 +2011,23 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
     }
 
     private fun toast(msg: String) = Toast.makeText(this, msg, Toast.LENGTH_LONG).show()
+    private var volToast: Toast? = null
+    private fun showVolToast(msg: String) {
+        runOnUiThread {
+            volToast?.cancel()
+            volToast = Toast.makeText(this, msg, Toast.LENGTH_SHORT).also { it.show() }
+        }
+    }
+
+    /** v19.12: Sistem medya sesi düşük kaldıysa yükselt (yayın sesi çok kısık geliyordu); tuş yoksa/sabit ses ise sessizce geçer. */
+    private fun raiseSystemVolume() {
+        runCatching {
+            val am = getSystemService(AUDIO_SERVICE) as android.media.AudioManager
+            val max = am.getStreamMaxVolume(android.media.AudioManager.STREAM_MUSIC)
+            val cur = am.getStreamVolume(android.media.AudioManager.STREAM_MUSIC)
+            if (max > 0 && cur < max * 0.85) am.setStreamVolume(android.media.AudioManager.STREAM_MUSIC, (max * 0.9).toInt(), 0)
+        }
+    }
 
     /** Geri tuşunu sayfaya Escape olarak ilet; çıkışı sayfa kendisi (çift geri) yönetir. */
     @Deprecated("Deprecated in Java")

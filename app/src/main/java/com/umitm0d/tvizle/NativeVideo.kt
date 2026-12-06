@@ -377,6 +377,7 @@ class NativeVideo(
                 pushState()
             }
             override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) = pushState()
+            override fun onAudioSessionIdChanged(audioSessionId: Int) { attachEnhancer(audioSessionId) }
             override fun onTimelineChanged(timeline: Timeline, reason: Int) = pushState()
             override fun onPositionDiscontinuity(
                 oldPosition: Player.PositionInfo, newPosition: Player.PositionInfo, reason: Int) = pushState()
@@ -1053,6 +1054,7 @@ class NativeVideo(
         if (resumeOnStart) { player?.playWhenReady = true; resumeOnStart = false }
     }
     fun release() {
+        runCatching { enhancer?.release() }; enhancer = null
         proactiveRefreshGen++
         handler.removeCallbacks(proactiveVavooRefresh)
         closeVavooProxy()
@@ -1064,7 +1066,44 @@ class NativeVideo(
     }
 
     // ───────────── İç işler ─────────────
-    private fun applyVolume(p: ExoPlayer) { p.volume = if (muted) 0f else volume }
+    private fun applyVolume(p: ExoPlayer) { p.volume = if (muted || appMuted) 0f else (volume * appGain).coerceIn(0f, 1f) }
+
+    // ───────────── Uygulama ses seviyesi (kumanda ses +/-/sessiz) + ses yükseltici ─────────────
+    private val appPrefs by lazy { act.getSharedPreferences("umit_audio", android.content.Context.MODE_PRIVATE) }
+    private var appGain = 1f
+    private var appMuted = false
+    private var enhancer: android.media.audiofx.LoudnessEnhancer? = null
+    /** Yayın sesi çok kısık geliyorsa +dB: 0 = kapalı. Varsayılan 700 mB (≈ +7 dB). */
+    private val boostMb get() = appPrefs.getInt("boost_mb", 700)
+
+    init { appGain = appPrefs.getFloat("app_gain", 1f).coerceIn(0f, 1f) }
+
+    fun appVolumePct(): Int = if (appMuted) 0 else Math.round(appGain * 100f)
+    fun isAppMuted(): Boolean = appMuted
+
+    /** Kumanda ses +/-: %5'lik adım. Yeni yüzdeyi döndürür. */
+    fun adjustAppVolume(delta: Float): Int {
+        appMuted = false
+        appGain = (appGain + delta).coerceIn(0f, 1f)
+        appPrefs.edit().putFloat("app_gain", appGain).apply()
+        player?.let { applyVolume(it) }
+        return appVolumePct()
+    }
+
+    fun toggleAppMute(): Boolean {
+        appMuted = !appMuted
+        player?.let { applyVolume(it) }
+        return appMuted
+    }
+
+    private fun attachEnhancer(sessionId: Int) {
+        runCatching { enhancer?.release() }
+        enhancer = null
+        if (sessionId == 0 || boostMb <= 0) return
+        enhancer = runCatching {
+            android.media.audiofx.LoudnessEnhancer(sessionId).apply { setTargetGain(boostMb); enabled = true }
+        }.getOrNull()
+    }
 
     private fun refreshVisibility() {
         updateShield()

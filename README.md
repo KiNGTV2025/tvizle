@@ -1,3 +1,11 @@
+## ÜmitTV 19.12
+
+- Hiremco Matrix Pro 4K: kutu model/marka adından TV sayılır (`DecoderTweaks.isTv`); UI modu/leanback bildirmese de TV arayüzü ilk açılıştan itibaren gelir. Kanal geçişinde görünen mobil banner (ilk kumanda tuşuna kadar telefon düzeni) bundan kaynaklanıyordu. Sayfa da TV modunu (body.tv) varsayılan açar, telefon düzeni TV'de hiç tetiklenmez.
+- Açılışta siyah ekran + "duraklatıldı": kullanıcı tuşa basmadıkça ilk 30 sn'deki otomatik pause yok sayılıp oynatma sürdürülür (hem native `pause()` hem sayfa).
+- Ses: kumanda SES +/−/SESSİZ tuşları uygulama içi ses seviyesini (%5 adım, kalıcı) değiştirir, ekranda "Ses: %NN" yazar. Yayın sesine LoudnessEnhancer ile +7 dB yükseltme eklendi (SharedPreferences `umit_audio/boost_mb`, 0 = kapalı). Açılışta sistem medya sesi %85'in altındaysa %90'a çekilir.
+- Takılma: zayıf kutularda tampon 10→20 sn min, devam eşiği 3→4 sn.
+- Sayfa dosyası: `tv-izle-lowend-v4-pinch-fit-9.html`. `version.txt`: 19.12.
+
 ## ÜmitTV 19.2
 
 - Canlı TV tam ekran kanal listesinde (ızgara görünümü) kartların ~20 px'lik dar dikey şeritlere sıkışması düzeltildi (ONVO / WebView 83 tanı ekranındaki görüntü). Neden: `.chi{max-width:100%}` yüzdesi `#chlist-spacer` genişliğine göre çözülüyordu; spacer daralınca kartlar dolgu kadar (≈22 px) kalıyordu. Sayfa dosyası `tv-izle-lowend-v4-pinch-fit-4.html` (sayfa sürümü 19.2): spacer her zaman %100, ızgara kartları inline `!important` genişlikle sabitlendi, ResizeObserver liste genişliği değişince yeniden ölçüyor, 2 sn'lik bekçi dar kartı fark edip düzeni sıfırlıyor.
