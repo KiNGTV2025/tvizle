@@ -88,6 +88,9 @@ open class MainActivity : Activity() {
      *  true iken etkinlik telefonda durup/duraklasa da yayın ve WebView durdurulmaz. */
     protected open val carHosted: Boolean get() = false
 
+    /** Sayfanın <head> başına eklenecek ek betik (yalnızca araçta CarMainActivity doldurur). */
+    protected open fun extraHeadScript(): String = ""
+
     /** Arayüz kökü (WebView + video katmanları); henüz kurulmadıysa (ör. mod engeli ekranı) null. */
     fun carRoot(): FrameLayout? = if (this::root.isInitialized) root else null
 
@@ -796,7 +799,7 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
      *  WebView'de ikisi de tanımsız olduğundan bu betik <head>'in başına, sayfa betiklerinden ÖNCE eklenir
      *  (sayfa zaten kendi kopyasını taşıyorsa __umitSRShim bekçisi çift kurulumu engeller). */
     private fun withSpeechShim(src: ByteArray): ByteArray {
-        val shim = speechShim
+        val shim = speechShim + extraHeadScript()
         if (shim.isEmpty()) return src
         val head = String(src, 0, minOf(src.size, 8192), Charsets.ISO_8859_1)   // 1 bayt = 1 karakter: indeksler birebir
         val m = Regex("<head[^>]*>", RegexOption.IGNORE_CASE).find(head) ?: return src

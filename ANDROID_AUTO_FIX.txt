@@ -34,3 +34,17 @@ DOĞRULAMA DURUMU:
 - Riskler: (a) arka plandan etkinlik başlatma engeli (yedek bildirim bunun için), (b) WebView'in
   telefon penceresinde oluşturulup başka ekrandaki pencereye taşınması bazı ROM'larda ilk karede
   yeniden düzen gerektirebilir.
+
+──────── 21.6 ────────
+Telefonda açık kalmasın / telefon kilitli çalışsın:
+- CarMainActivity saydam tema (Theme.Translucent.NoTitleBar), FLAG_KEEP_SCREEN_ON temizlendi (telefon ekranı açık tutulmaz),
+  araç ekranına bağlanınca 0,5 sn sonra moveTaskToBack: telefon kilit ekranına / önceki ekrana döner.
+- Yeni CarKeepAliveService (mediaPlayback ön plan servisi): telefon kilitli ve uygulama arka plandayken süreç öldürülmesin.
+- onPause/onStop zaten carHosted ile yayını durdurmuyor.
+
+Player butonları / üst menü kaybolmuyor:
+- Sayfa uzak/şifreli olduğu için projede değil; araçta sayfanın <head> başına (CarMainActivity.extraHeadScript) betik eklenir:
+  document.hasFocus()=true, hidden=false/visible (Presentation penceresi odak almadığı için sayfa "odak yok" sanıp kontrolleri
+  gizlemiyor olabilir), dokunuştan 1,2 sn sonra aktif öğe blur + mouseout/mouseleave (takılı kalan :hover/:focus-within temizlenir),
+  <html>'e "umit-car" sınıfı + window.__umitCar=true (sayfa CSS/JS'i araç için ayrıca kullanabilir).
+- Hâlâ gizlenmezse: sayfa HTML'i (tv-izle-...html) gerekir, doğrudan oradaki gizleme mantığı düzeltilmeli.

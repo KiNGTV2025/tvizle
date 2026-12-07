@@ -1,14 +1,13 @@
 package com.umitm0d.tvizle
 
 import android.app.NotificationManager
-import android.graphics.Color
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.view.Display
-import android.view.Gravity
 import android.view.MotionEvent
 import android.view.ViewGroup
-import android.widget.FrameLayout
-import android.widget.TextView
+import android.view.WindowManager
 
 /**
  * Android Auto'da ÜmitTV arayüzünün sahibi. Etkinlik telefonun normal ekranında açılır (Android 11, sanal ekrana
@@ -37,6 +36,8 @@ class CarMainActivity : MainActivity() {
             finish()
             throw t
         }
+        // Telefon ekranı açık tutulmasın: arayüz araç ekranında; telefon kilitli kalabilsin.
+        runCatching { window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) }
         runCatching { getSystemService(NotificationManager::class.java)?.cancel(CarMirror.NOTIF_ID) }
         CarMirror.display?.let { if (it.isValid) attachToDisplay(it) }
     }
@@ -54,7 +55,11 @@ class CarMainActivity : MainActivity() {
             p.setOnDismissListener { if (presentation === p) presentation = null }
             p.show()
             presentation = p
-            showPhonePlaceholder()
+            CarKeepAliveService.start(applicationContext)
+            // Etkinlik telefonda görünür kalmasın: saydam tema + arka plana al (telefon kilidi/önceki ekran geri gelir).
+            Handler(Looper.getMainLooper()).postDelayed({
+                if (!isFinishing && !isDestroyed && presentation != null) runCatching { moveTaskToBack(true) }
+            }, 500L)
             android.util.Log.i("UmitCar", "Arayüz Presentation'a taşındı; display=${d.displayId}")
         } catch (t: Throwable) {
             android.util.Log.e("UmitCar", "Presentation açılamadı; display=${d.displayId}", t)
@@ -64,26 +69,35 @@ class CarMainActivity : MainActivity() {
         }
     }
 
-    private fun showPhonePlaceholder() {
-        val tv = TextView(this).apply {
-            text = "ÜmitTV araç ekranında çalışıyor"
-            setTextColor(Color.GRAY)
-            textSize = 16f
-            gravity = Gravity.CENTER
-        }
-        setContentView(FrameLayout(this).apply {
-            setBackgroundColor(Color.BLACK)
-            addView(tv, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
-        })
-    }
-
     /** Araç ekranındaki dokunuşu Presentation penceresine iletir. */
     fun dispatchCarTouch(e: MotionEvent): Boolean = presentation?.dispatchTouchEvent(e) ?: false
 
+    /** Araçta sayfanın başına eklenir: odak/görünürlük yanlış algılanmasın, dokunuştan sonra odak/hover temizlensin ki
+     *  oynatıcı kontrolleri (üst menü, alt çubuk) kendi zamanlayıcısıyla gizlenebilsin. */
+    override fun extraHeadScript(): String = CAR_JS
+
     override fun onDestroy() {
+        CarKeepAliveService.stop(applicationContext)
         runCatching { presentation?.dismiss() }
         presentation = null
         if (current === this) current = null
         super.onDestroy()
     }
+
+    private val CAR_JS = """
+(function(){try{
+var d=document,w=window;w.__umitCar=true;
+function def(o,k,v){try{Object.defineProperty(o,k,{get:function(){return v},configurable:true});}catch(e){}}
+try{d.hasFocus=function(){return true;};}catch(e){}
+def(d,'hidden',false);def(d,'visibilityState','visible');
+d.addEventListener('DOMContentLoaded',function(){try{d.documentElement.classList.add('umit-car');}catch(e){}});
+var t=null;
+function settle(){clearTimeout(t);t=setTimeout(function(){
+ try{var a=d.activeElement;var tg=a&&a.tagName;if(a&&a!==d.body&&tg!=='INPUT'&&tg!=='TEXTAREA'&&a.blur)a.blur();}catch(e){}
+ try{var b=d.body||d.documentElement;if(b){['mouseout','mouseleave','pointerout','pointerleave'].forEach(function(n){
+  b.dispatchEvent(new MouseEvent(n,{bubbles:n.indexOf('out')>0,cancelable:true}));});}}catch(e){}
+},1200);}
+['touchend','pointerup','click'].forEach(function(n){d.addEventListener(n,settle,true);});
+}catch(e){}})();
+"""
 }

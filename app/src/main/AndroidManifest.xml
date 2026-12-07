@@ -71,6 +71,7 @@
         <activity
             android:name=".CarMainActivity"
             android:exported="false"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar"
             android:launchMode="singleTask"
             android:taskAffinity="com.umitm0d.tvizle.car"
             android:excludeFromRecents="true"
@@ -124,6 +125,7 @@
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode|density"
             android:supportsPictureInPicture="true"
             android:launchMode="singleTop"/>
+        <service android:name=".CarKeepAliveService" android:exported="false" android:foregroundServiceType="mediaPlayback"/>
         <service android:name=".YtProService" android:exported="false" android:foregroundServiceType="mediaPlayback"/>
 
         <activity
