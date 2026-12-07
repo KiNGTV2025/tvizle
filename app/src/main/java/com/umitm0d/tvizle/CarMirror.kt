@@ -38,6 +38,8 @@ class CarMirror(private val ctx: CarContext) : SurfaceCallback {
         @Volatile var display: Display? = null
         /** Araç ekranının bildirdiği yoğunluk; CarMainActivity oluşmadan ÖNCE yazılır (bkz. UiScale). */
         @Volatile var dpi: Int = 0
+        /** Araç hostunun bildirdiği görünür alan (bölünmüş ekranda yalnızca ÜmitTV bölmesi); null = tam yüzey. */
+        @Volatile var visible: Rect? = null
     }
 
     private val h = Handler(Looper.getMainLooper())
@@ -158,7 +160,13 @@ class CarMirror(private val ctx: CarContext) : SurfaceCallback {
         try { vd?.surface = null } catch (_: Throwable) {}
     }
 
-    override fun onVisibleAreaChanged(visibleArea: Rect) {}
+    override fun onVisibleAreaChanged(visibleArea: Rect) {
+        val r = Rect(visibleArea)
+        // Anlamsız/boş alan gelirse tam ekranı kullan
+        visible = if (r.width() >= 200 && r.height() >= 150) r else null
+        Log.i(TAG, "görünür alan: $visibleArea (yüzey ${w}x$hgt)")
+        CarMainActivity.current?.applyVisibleArea(visible)
+    }
     override fun onStableAreaChanged(stableArea: Rect) {}
 
     // ───── Dokunuş aktarımı ─────
@@ -167,7 +175,10 @@ class CarMirror(private val ctx: CarContext) : SurfaceCallback {
         val a = CarMainActivity.current ?: return
         val now = SystemClock.uptimeMillis()
         if (action == MotionEvent.ACTION_DOWN) downTime = now
-        val e = MotionEvent.obtain(downTime, now, action, x, y, 0)
+        // Pencere görünür alana oturduğu için yüzey koordinatlarını pencereye göre çevir
+        val ox = visible?.left ?: 0
+        val oy = visible?.top ?: 0
+        val e = MotionEvent.obtain(downTime, now, action, x - ox, y - oy, 0)
         e.source = InputDevice.SOURCE_TOUCHSCREEN
         try { a.dispatchCarTouch(e) } finally { e.recycle() }
     }
@@ -203,6 +214,7 @@ class CarMirror(private val ctx: CarContext) : SurfaceCallback {
         vd = null
         display = null
         dpi = 0
+        visible = null
         runCatching {
             (ctx.applicationContext.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).cancel(NOTIF_ID)
         }

@@ -48,3 +48,12 @@ Player butonları / üst menü kaybolmuyor:
   gizlemiyor olabilir), dokunuştan 1,2 sn sonra aktif öğe blur + mouseout/mouseleave (takılı kalan :hover/:focus-within temizlenir),
   <html>'e "umit-car" sınıfı + window.__umitCar=true (sayfa CSS/JS'i araç için ayrıca kullanabilir).
 - Hâlâ gizlenmezse: sayfa HTML'i (tv-izle-...html) gerekir, doğrudan oradaki gizleme mantığı düzeltilmeli.
+
+──────── 21.7 ────────
+Navigasyonla bölünmüş ekranda ÜmitTV bölmesine tam otursun:
+- SurfaceCallback.onVisibleAreaChanged artık kullanılıyor: görünür alan (bölünmüş ekranda yalnızca ÜmitTV bölmesi)
+  CarMirror.visible'a yazılır ve CarPresentation penceresi o alana (x/y/genişlik/yükseklik) yerleştirilir; sayfa (WebView, video)
+  bölmenin boyutuna göre yeniden düzenlenir.
+- Dokunuşlar yüzey koordinatından pencere koordinatına çevrilir (görünür alanın left/top değeri çıkarılır).
+- Tam ekrana dönünce (alan yok / çok küçük) pencere tekrar MATCH_PARENT olur.
+- Logcat "UmitCar: görünür alan: ..." satırı host'un bildirdiği Rect'i gösterir.

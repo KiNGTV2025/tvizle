@@ -55,6 +55,7 @@ class CarMainActivity : MainActivity() {
             p.setOnDismissListener { if (presentation === p) presentation = null }
             p.show()
             presentation = p
+            p.applyArea(CarMirror.visible)
             CarKeepAliveService.start(applicationContext)
             // Etkinlik telefonda görünür kalmasın: saydam tema + arka plana al (telefon kilidi/önceki ekran geri gelir).
             Handler(Looper.getMainLooper()).postDelayed({
@@ -68,6 +69,9 @@ class CarMainActivity : MainActivity() {
             runCatching { setContentView(r) }
         }
     }
+
+    /** Araç hostu görünür alanı değiştirdi (ör. navigasyonla bölünmüş ekran): pencereyi o alana sığdır. */
+    fun applyVisibleArea(r: android.graphics.Rect?) { presentation?.applyArea(r) }
 
     /** Araç ekranındaki dokunuşu Presentation penceresine iletir. */
     fun dispatchCarTouch(e: MotionEvent): Boolean = presentation?.dispatchTouchEvent(e) ?: false
