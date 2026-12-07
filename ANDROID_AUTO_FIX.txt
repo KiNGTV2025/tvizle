@@ -34,3 +34,8 @@ Android Auto tamamen siyah ekran düzeltmesi (v20.7):
 - Logcat etiketi "UmitCar": onCreate/onResume/onStop/onDestroy + display kimliği yazılır.
   Hâlâ siyahsa: adb logcat -s UmitCar ActivityTaskManager WindowManager | (özellikle "Not allowed to start activity", "Abort background activity")
 Bu ortamda Android SDK olmadığından derlenip cihazda test edilemedi.
+
+v20.8: Araçta "SecurityException: Permission..." görüldü (sanal ekranda etkinlik başlatma reddi).
+- Sanal ekran önce PUBLIC|OWN_CONTENT_ONLY|PRESENTATION ile oluşturulur (reddedilirse eski özel yol).
+- Başlatma önce applicationContext ile, SecurityException olursa CarContext ile denenir.
+- Hata metni logcat'e tam yazılır: adb logcat -s UmitCar

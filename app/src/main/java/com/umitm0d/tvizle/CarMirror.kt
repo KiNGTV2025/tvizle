@@ -74,7 +74,13 @@ class CarMirror(private val ctx: CarContext, private val onStatus: (String?) -> 
                 // metodu çağırma; uygulama normal ekran başlatma yoluna düşsün.
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                     opts.setLaunchDisplayId(display.displayId)
-                    ctx.startActivity(i, opts.toBundle())
+                    try {
+                        // Önce uygulama bağlamıyla (CarContext'in sarmaladığı ana ekran bağlamı yerine)
+                        ctx.applicationContext.startActivity(i, opts.toBundle())
+                    } catch (se: SecurityException) {
+                        Log.w("UmitCar", "applicationContext reddedildi: ${se.message}; CarContext ile deneniyor")
+                        ctx.startActivity(i, opts.toBundle())
+                    }
                 } else {
                     ctx.startActivity(i)
                 }
@@ -124,10 +130,19 @@ class CarMirror(private val ctx: CarContext, private val onStatus: (String?) -> 
             val cur = vd
             if (cur == null) {
                 val dm = ctx.getSystemService(Context.DISPLAY_SERVICE) as DisplayManager
-                val flags = DisplayManager.VIRTUAL_DISPLAY_FLAG_OWN_CONTENT_ONLY or
+                val base = DisplayManager.VIRTUAL_DISPLAY_FLAG_OWN_CONTENT_ONLY or
                     DisplayManager.VIRTUAL_DISPLAY_FLAG_PRESENTATION
-                vd = dm.createVirtualDisplay("UmitTV-Car", c.width, c.height, c.dpi, surface, flags)
+                // Özel (private) sanal ekranda etkinlik başlatma bazı sürümlerde SecurityException veriyor;
+                // önce PUBLIC dene, sistem reddederse eski özel yola dön.
+                vd = try {
+                    dm.createVirtualDisplay("UmitTV-Car", c.width, c.height, c.dpi, surface,
+                        base or DisplayManager.VIRTUAL_DISPLAY_FLAG_PUBLIC)
+                } catch (t: Throwable) {
+                    Log.w("UmitCar", "PUBLIC sanal ekran reddedildi, özel ekrana dönülüyor", t)
+                    null
+                } ?: dm.createVirtualDisplay("UmitTV-Car", c.width, c.height, c.dpi, surface, base)
                     ?: throw IllegalStateException("VirtualDisplay oluşturulamadı")
+                Log.i("UmitCar", "VirtualDisplay oluşturuldu; id=${vd?.display?.displayId}, flags=${vd?.display?.flags}")
             } else {
                 cur.surface = surface
                 cur.resize(c.width, c.height, c.dpi)
