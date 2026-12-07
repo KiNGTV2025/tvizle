@@ -1,0 +1,11 @@
+ÜmitTV Android Auto siyah video ekranı düzeltmesi
+
+Değişiklik:
+- CarMainActivity üzerinde ana ExoPlayer video çıkışı SurfaceView yerine TextureView kullanır.
+- Android Auto sanal ekranında SurfaceView donanım katmanının siyah kalması ihtimaline karşı TextureView ilk kareden önce hazırlanır.
+- Çoklu kanal/grid oynatımında da araç ekranı için TextureView kurtarma yolu etkinleştirilir.
+- Telefon/Android TV normal oynatım davranışı değiştirilmez.
+
+Derleme:
+Android Studio ile projeyi açıp Gradle Sync ve assembleDebug çalıştırın.
+Bu ortamda Android SDK/Gradle bulunmadığından APK derlenip cihazda test edilemedi.

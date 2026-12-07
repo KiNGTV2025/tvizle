@@ -158,7 +158,7 @@ class NativeVideo(
         t.setLayerType(View.LAYER_TYPE_HARDWARE, Paint().apply { colorFilter = ColorMatrixColorFilter(cm) })
     }
 
-    private var forceTex = prefersTextureView() // Mi Box/Xiaomi'de oturum başından itibaren TextureView kullan
+    private var forceTex = (act is CarMainActivity) || prefersTextureView() // Android Auto sanal ekranında SurfaceView siyah kalabildiği için TextureView zorunlu
     private var frameFix = 0              // görüntü gelmeme kurtarma aşaması (0: yok, 1: yüzey yeniden bağlandı, 2: TextureView)
     private var loaded = false           // bir kaynak yüklü mü (sayfa şeffaflığı / yüzey görünürlüğü için)
     private var everReady = false
@@ -321,6 +321,10 @@ class NativeVideo(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT, Gravity.CENTER))
         holder.addView(shield, FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT, Gravity.CENTER))
+        // Android Auto, videoyu bir VirtualDisplay/Surface üzerinden birleştirir.
+        // SurfaceView donanım katmanı bu zincirde siyah kalabildiğinden TextureView'i
+        // ilk kareden ÖNCE bağla; yalnızca çözünürlük değişimini bekleme.
+        if (forceTex) prepareTextureView()
         // WebView'in ALTINA (index 0): WebView saydam olduğu yerde video görünür
         root.addView(holder, 0, FrameLayout.LayoutParams(0, 0, Gravity.TOP or Gravity.START))
     }

@@ -256,7 +256,7 @@ class GridVideo(
         // değişimini beklemeden aynı composited view katmanında çizim yapılır.
         // TextureView bu cihazlarda (qcom OMX) ses var/görüntü yok sorununa yol açtı. Ana oynatıcıda kanıtlanmış
         // SurfaceView yolu kullanılır; kare gelmezse watchFrames() kendisi TextureView'e geçer, 4K'da onVideoSizeChanged geçer.
-        c.forceTex = false
+        c.forceTex = act is CarMainActivity
         setTexture(c, false)
         val g = ++c.rgen
         c.src = url; c.vavooRetried = false
