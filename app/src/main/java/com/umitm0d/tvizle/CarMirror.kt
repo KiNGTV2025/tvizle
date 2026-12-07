@@ -1,7 +1,6 @@
 package com.umitm0d.tvizle
 
 import android.app.ActivityOptions
-import android.app.ActivityManager
 import android.content.Context
 import android.content.Intent
 import android.graphics.Rect
@@ -47,17 +46,9 @@ class CarMirror(private val ctx: CarContext) : SurfaceCallback {
                 val i = Intent(ctx, CarMainActivity::class.java).apply {
                     addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
                 }
-                // Android 10/11, uygulamanın oluşturduğu sanal ekrana Activity yerleştirilirken
-                // hedef Activity'nin FLAG_ALLOW_EMBEDDED bayrağını arar. Bu bayrak manifestte
-                // CarMainActivity için android:allowEmbedded=true ile verilir.
-                // API 29+ ön kontrolü, OEM ROM'unun başlatmayı reddetmesi halinde nedeni loglar.
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                    val allowed = ActivityManager.isActivityStartAllowedOnDisplay(ctx, display.displayId, i)
-                    if (!allowed) {
-                        Log.e("UmitCar", "ActivityManager sanal ekranda başlatmaya izin vermedi: display=${display.displayId}; CarMainActivity allowEmbedded kontrol edilmeli")
-                        return
-                    }
-                }
+                // ActivityManager.isActivityStartAllowedOnDisplay() Android SDK'nin
+                // public API'si değildir; kullanılması derlemeyi kırar. İzin kontrolünü
+                // startActivity çağrısının SecurityException sonucuna bırakıyoruz.
                 val opts = ActivityOptions.makeBasic()
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                     opts.setLaunchDisplayId(display.displayId)
