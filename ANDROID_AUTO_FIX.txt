@@ -23,3 +23,14 @@ Android Auto başlatma uyumluluğu (Android 11 ve eski API'ler):
 - Surface yeniden bağlandığında etkinlik yoksa başlatma yeniden denenir; çoklu görev bayrağı kaldırılarak yinelenen görev oluşturulması önlenir.
 - Başlatma hataları Logcat'te UmitCar etiketiyle kaydedilir.
 - Android Auto ana bilgisayarı/telefon üreticisi tarafından sanal ekrana etkinlik başlatılması engellenirse bu kod tek başına engeli aşamaz; cihaz testi ve UmitCar Logcat kaydı gerekir.
+
+
+Android Auto tamamen siyah ekran düzeltmesi (v20.7):
+- CarMainActivity artık telefon tarafının PiP / "arka plana gidince durdur" / "PiP kapanınca görevi kaldır" mantığını miras ALMIYOR
+  (onUserLeaveHint, enterNativePip, onPause'daki oynatıcı+WebView durdurma, onStop'taki finishAndRemoveTask/pauseTimers araçta atlanır).
+- CarMirror başlatmayı DOĞRULAR: startActivity hata atmasa bile 2 sn sonra etkinlik sanal ekranda yoksa (sistem sessizce reddettiyse)
+  tekrar dener (8 deneme, 700 ms arayla). Yanlış ekranda kalmış eski etkinlik kapatılıp yenisi sanal ekranda açılır.
+- Araç ekranında durum yazısı: açılamazsa / etkinlik kapanırsa siyah ekran yerine nedeni gösteren bir mesaj (MessageInfo) çıkar.
+- Logcat etiketi "UmitCar": onCreate/onResume/onStop/onDestroy + display kimliği yazılır.
+  Hâlâ siyahsa: adb logcat -s UmitCar ActivityTaskManager WindowManager | (özellikle "Not allowed to start activity", "Abort background activity")
+Bu ortamda Android SDK olmadığından derlenip cihazda test edilemedi.
