@@ -110,7 +110,7 @@ class CarMirror(private val ctx: CarContext) : SurfaceCallback {
         }
         // Arka plandan etkinlik başlatma sessizce engellenebilir (istisna atılmaz): süre dolunca yedek yola geç.
         h.removeCallbacks(launchCheckRun)
-        h.postDelayed(launchCheckRun, 3000L)
+        h.postDelayed(launchCheckRun, 8000L)   // WebView soğuk açılışı ~6 sn sürebiliyor (log)
     }
 
     private fun onLaunchTimeout() {
@@ -170,6 +170,8 @@ class CarMirror(private val ctx: CarContext) : SurfaceCallback {
             h.removeCallbacks(hostRun)
             // Surface callback ile VirtualDisplay'nin gerçekten hazır olması arasında kısa gecikme olabiliyor.
             h.post(hostRun)
+            // resize sonrası sistem Presentation'ı kapatabilir; kapanma bildirimi gecikmeli gelir, bu yüzden bir kez daha dene
+            h.postDelayed(hostRun, 600L)
             CarMainActivity.current?.let { a ->
                 a.applyVisibleArea(visible)
                 a.onCarSurfaceVisible(true)

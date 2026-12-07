@@ -27,6 +27,13 @@ class CarMainActivity : MainActivity() {
 
     private var presentation: CarPresentation? = null
 
+    /** Kendi isteğimizle kapatırken (yeniden oluşturma / onDestroy) true: dismiss dinleyicisi geri açmaya çalışmasın. */
+    private var detaching = false
+    private val uiHandler = Handler(Looper.getMainLooper())
+    private val reattachRun = Runnable { reattachIfNeeded() }
+    private var reattachCount = 0
+    private var reattachWindowStart = 0L
+
     /** 21.9: bölünmüş modun sağ paneli (yerleşik navigasyon). İlk açılışta tembel oluşturulur. */
     private val navHolder by lazy { FrameLayout(this) }
     private var navView: CarNavView? = null
@@ -91,12 +98,21 @@ class CarMainActivity : MainActivity() {
         val r = carRoot() ?: return
         val old = presentation
         if (old != null && old.isShowing && old.display.displayId == d.displayId) return
+        detaching = true
         runCatching { old?.dismiss() }
+        detaching = false
         (r.parent as? ViewGroup)?.removeView(r)
         (navHolder.parent as? ViewGroup)?.removeView(navHolder)
         try {
             val p = CarPresentation(this, d, r, navHolder, CarMirror.split)
-            p.setOnDismissListener { if (presentation === p) presentation = null }
+            // Android, sanal ekranın boyutu/yoğunluğu değişince Presentation'ı KENDİ kapatır ("display metrics have changed").
+            // Bu, yüzey her geri geldiğinde olur (resize) ve araçta siyah ekran bırakıyordu: pencereyi yeniden kur.
+            p.setOnDismissListener {
+                if (presentation === p) {
+                    presentation = null
+                    if (!detaching && !isFinishing && !isDestroyed) scheduleReattach()
+                }
+            }
             p.show()
             presentation = p
             p.applyArea(CarMirror.visible)
@@ -113,6 +129,25 @@ class CarMainActivity : MainActivity() {
             (r.parent as? ViewGroup)?.removeView(r)
             runCatching { setContentView(r) }
         }
+    }
+
+    private fun scheduleReattach() {
+        uiHandler.removeCallbacks(reattachRun)
+        uiHandler.postDelayed(reattachRun, 120L)
+    }
+
+    private fun reattachIfNeeded() {
+        if (isFinishing || isDestroyed || presentation != null) return
+        val d = CarMirror.display?.takeIf { it.isValid } ?: return
+        // Sonsuz döngü koruması: 3 sn içinde en çok 6 yeniden kurma
+        val now = android.os.SystemClock.uptimeMillis()
+        if (now - reattachWindowStart > 3000L) { reattachWindowStart = now; reattachCount = 0 }
+        if (++reattachCount > 6) {
+            android.util.Log.w("UmitCar", "Presentation çok sık kapandı; yeniden kurma durduruldu")
+            return
+        }
+        android.util.Log.i("UmitCar", "Presentation sistem tarafından kapatıldı; yeniden kuruluyor; display=${d.displayId}")
+        attachToDisplay(d)
     }
 
     /** Araç hostu görünür alanı değiştirdi (ör. navigasyonla bölünmüş ekran): pencereyi o alana sığdır. */
@@ -153,6 +188,8 @@ class CarMainActivity : MainActivity() {
     override fun extraHeadScript(): String = CAR_JS
 
     override fun onDestroy() {
+        detaching = true
+        uiHandler.removeCallbacks(reattachRun)
         CarKeepAliveService.stop(applicationContext)
         runCatching { presentation?.dismiss() }
         presentation = null

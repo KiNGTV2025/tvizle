@@ -98,3 +98,17 @@ DOĞRULAMA DURUMU (21.9): burada Android SDK/Gradle/ağ yok → DERLENMEDİ, ara
 Riskler: (a) mapActionStrip'e simge-only özel eylem eklemek Car App Library kısıtlarına takılırsa ekran hata verir (logcat: UmitCar /
 CarAppService "IllegalArgumentException"); (b) harita GPU yükü + video aynı anda düşük donanımda takılabilir; (c) file:// sayfasından
 CORS bayrakları (allowUniversalAccessFromFileURLs) WebView sürümüne bağlıdır.
+
+──────── 21.10 ────────
+Araçta ÜmitTV bölmesi siyah kalıyordu (bugreport 2026-12-08 00:30, ekran görüntüsü 00:26:56):
+- Kök neden: Araç yüzeyi her gelip gittiğinde sanal ekran yeniden boyutlanıyor (1793x836 <-> 480x270).
+  Android, ekran ölçüleri değişince Presentation'ı KENDİ kapatıyor (logcat: "Presentation is being dismissed because the
+  display metrics have changed since it was created."). Kod bu kapanışta presentation=null yapıp pencereyi geri açmıyordu;
+  arayüz pencereden kopuk kaldığı için araç siyah görünüyordu. Bugreport'ta bu satır her oturumda tekrarlanıyor ve
+  hemen ardından yeni bir "Arayüz Presentation'a taşındı" yok. Süreç çökmemişti (araç tarafında FATAL yok).
+- Düzeltme: CarMainActivity, Presentation sistem tarafından kapanınca (kendi isteğimiz dışında) 120 ms sonra aynı sanal
+  ekrana yeniden kurar (3 sn'de en çok 6 deneme koruması). CarMirror yüzey geri gelince 600 ms sonra bir kez daha dener.
+- Ek: CarMainActivity "3 sn içinde açılmadı" bildirim yedeği 8 sn'ye çıkarıldı (WebView soğuk açılışı ~6 sn sürüyor;
+  yedek bildirim gereksiz yere çıkıyordu).
+- Loglanan satır: "UmitCar: Presentation sistem tarafından kapatıldı; yeniden kuruluyor".
+DOĞRULAMA: Burada Android SDK/Gradle yok; DERLENMEDİ, araçta DENENMEDİ. CI'da assembleRelease çalıştırın.
