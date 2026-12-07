@@ -13,8 +13,17 @@ class CarMainActivity : MainActivity() {
     }
 
     override fun onCreate(b: Bundle?) {
-        super.onCreate(b)
+        // Ana Activity'nin WebView/oynatıcı başlatma kodu çalışırken de araç etkinliği
+        // bulunabilir olsun; CarMirror dokunma ve yaşam döngüsü kontrolleri bunu kullanır.
         current = this
+        try {
+            super.onCreate(b)
+        } catch (t: Throwable) {
+            if (current === this) current = null
+            android.util.Log.e("UmitCar", "CarMainActivity onCreate başarısız", t)
+            finish()
+            throw t
+        }
     }
 
     override fun onDestroy() {

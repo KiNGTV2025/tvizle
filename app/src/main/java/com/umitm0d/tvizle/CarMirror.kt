@@ -9,6 +9,7 @@ import android.hardware.display.VirtualDisplay
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import android.os.Build
 import android.util.Log
 import android.view.InputDevice
 import android.view.MotionEvent
@@ -30,6 +31,46 @@ class CarMirror(private val ctx: CarContext) : SurfaceCallback {
     private var dragging = false
     private var downTime = 0L
     private val upRun = Runnable { endDrag() }
+    private var launchAttempts = 0
+    private var launchPending = false
+    private val launchRun = object : Runnable {
+        override fun run() {
+            launchPending = false
+            val display = vd?.display
+            if (display == null || !display.isValid) {
+                retryLaunch("sanal ekran henüz hazır değil")
+                return
+            }
+            if (CarMainActivity.current?.isFinishing == false) return
+            try {
+                val i = Intent(ctx, CarMainActivity::class.java).apply {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                }
+                val opts = android.app.ActivityOptions.makeBasic()
+                // setLaunchDisplayId Android 8.0 (API 26) ile geldi. Daha eski sürümlerde
+                // metodu çağırma; uygulama normal ekran başlatma yoluna düşsün.
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    opts.setLaunchDisplayId(display.displayId)
+                    ctx.startActivity(i, opts.toBundle())
+                } else {
+                    ctx.startActivity(i)
+                }
+                Log.i("UmitCar", "CarMainActivity başlatma isteği gönderildi; API=${Build.VERSION.SDK_INT}, display=${display.displayId}")
+                launchAttempts = 0
+            } catch (t: Throwable) {
+                Log.e("UmitCar", "CarMainActivity başlatılamadı; API=${Build.VERSION.SDK_INT}", t)
+                retryLaunch(t.javaClass.simpleName + ": " + (t.message ?: "başlatma hatası"))
+            }
+        }
+    }
+
+    private fun retryLaunch(reason: String) {
+        if (launchAttempts >= 8 || launchPending) return
+        launchAttempts++
+        launchPending = true
+        Log.w("UmitCar", "CarMainActivity başlatma denemesi $launchAttempts/8: $reason")
+        h.postDelayed(launchRun, 350L)
+    }
 
     override fun onSurfaceAvailable(c: SurfaceContainer) {
         val surface = c.surface ?: return
@@ -42,26 +83,27 @@ class CarMirror(private val ctx: CarContext) : SurfaceCallback {
                 val flags = DisplayManager.VIRTUAL_DISPLAY_FLAG_OWN_CONTENT_ONLY or
                     DisplayManager.VIRTUAL_DISPLAY_FLAG_PRESENTATION
                 vd = dm.createVirtualDisplay("UmitTV-Car", c.width, c.height, c.dpi, surface, flags)
-                launch()
+                    ?: throw IllegalStateException("VirtualDisplay oluşturulamadı")
             } else {
                 cur.surface = surface
                 cur.resize(c.width, c.height, c.dpi)
             }
+            launchAttempts = 0
+            h.removeCallbacks(launchRun)
+            launchPending = false
+            // Surface callback ile VirtualDisplay'nin gerçekten hazır olması arasında bazı
+            // Android 11 cihazlarında kısa gecikme olabiliyor; başlatmayı ana kuyruğa al.
+            h.post(launchRun)
         } catch (t: Throwable) {
             Log.e("UmitCar", "sanal ekran açılamadı", t)
         }
     }
 
-    private fun launch() {
-        val display = vd?.display ?: return
-        val i = Intent(ctx, CarMainActivity::class.java)
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_MULTIPLE_TASK)
-        val opts = ActivityOptions.makeBasic().setLaunchDisplayId(display.displayId)
-        ctx.startActivity(i, opts.toBundle())
-    }
 
     override fun onSurfaceDestroyed(c: SurfaceContainer) {
         endDrag()
+        h.removeCallbacks(launchRun)
+        launchPending = false
         try { vd?.surface = null } catch (_: Throwable) {}
     }
 
@@ -102,6 +144,8 @@ class CarMirror(private val ctx: CarContext) : SurfaceCallback {
 
     fun release() {
         endDrag()
+        h.removeCallbacks(launchRun)
+        launchPending = false
         try { vd?.release() } catch (_: Throwable) {}
         vd = null
         CarMainActivity.current?.finish()
