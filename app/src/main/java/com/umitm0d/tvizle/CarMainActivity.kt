@@ -62,16 +62,19 @@ class CarMainActivity : MainActivity() {
         CarMirror.display?.let { if (it.isValid) attachToDisplay(it) }
     }
 
-    /** Yerleşik navigasyon telefonun GPS'ini kullanır: izin yoksa araç bağlanınca telefonda bir kez sorulur (en çok 2 kez). */
+    /** Yerleşik navigasyon telefonun GPS'ini ve (sesli komut için) mikrofonunu kullanır: eksik izinler araç bağlanınca
+     *  telefonda sorulur (her biri en çok 2 kez). */
     private fun askLocationOnce() {
         if (Build.VERSION.SDK_INT < 23) return
-        if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED) return
         val sp = getSharedPreferences("umit_car", MODE_PRIVATE)
-        val n = sp.getInt("loc_asked", 0)
-        if (n >= 2) return
-        sp.edit().putInt("loc_asked", n + 1).apply()
+        val need = ArrayList<String>()
+        if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED &&
+            sp.getInt("loc_asked", 0) < 2) { need.add(Manifest.permission.ACCESS_FINE_LOCATION); sp.edit().putInt("loc_asked", sp.getInt("loc_asked", 0) + 1).apply() }
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED &&
+            sp.getInt("mic_asked", 0) < 2) { need.add(Manifest.permission.RECORD_AUDIO); sp.edit().putInt("mic_asked", sp.getInt("mic_asked", 0) + 1).apply() }
+        if (need.isEmpty()) return
         waitingPerm = true
-        runCatching { requestPermissions(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION), REQ_NAV_LOC) }
+        runCatching { requestPermissions(need.toTypedArray(), REQ_NAV_LOC) }
             .onFailure { waitingPerm = false }
         // Kullanıcı yanıtlamazsa telefon ekranında takılı kalmasın
         Handler(Looper.getMainLooper()).postDelayed({

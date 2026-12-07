@@ -3,6 +3,7 @@ package com.umitm0d.tvizle
 import android.Manifest
 import android.annotation.SuppressLint
 import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
 import android.location.Location
@@ -15,6 +16,9 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.speech.RecognitionListener
+import android.speech.RecognizerIntent
+import android.speech.SpeechRecognizer
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import android.util.Log
@@ -115,6 +119,7 @@ class CarNavView(ctx: Context) : WebView(ctx) {
     }
 
     fun release() {
+        stopListen()
         stopLoc()
         runCatching { tts?.stop(); tts?.shutdown() }
         tts = null
@@ -242,6 +247,77 @@ class CarNavView(ctx: Context) : WebView(ctx) {
         }
     }
 
+    // ───── Sesli komut (telefonun SpeechRecognizer'ı, Türkçe) ─────
+
+    private var rec: SpeechRecognizer? = null
+
+    private fun jsErr(code: String) = runJs("window.umitNav&&umitNav.voiceErr(${JSONObject.quote(code)})")
+
+    private fun startListen() {
+        if (app.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            Log.w(TAG, "nav: mikrofon izni yok"); jsErr("perm"); return
+        }
+        if (!SpeechRecognizer.isRecognitionAvailable(app)) { jsErr("na"); return }
+        stopListen()
+        requestAudioDuck()   // TV sesi kısılsın ki komut daha iyi duyulsun
+        try {
+            val r = SpeechRecognizer.createSpeechRecognizer(app)
+            rec = r
+            r.setRecognitionListener(object : RecognitionListener {
+                override fun onReadyForSpeech(p: Bundle?) {}
+                override fun onBeginningOfSpeech() {}
+                override fun onRmsChanged(v: Float) {}
+                override fun onBufferReceived(b: ByteArray?) {}
+                override fun onEndOfSpeech() {}
+                override fun onEvent(t: Int, b: Bundle?) {}
+                override fun onPartialResults(b: Bundle?) {
+                    val t = b?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull() ?: return
+                    runJs("window.umitNav&&umitNav.heard(${JSONObject.quote(t)})")
+                }
+                override fun onResults(b: Bundle?) {
+                    val t = b?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty()
+                    Log.i(TAG, "nav: ses sonucu: $t")
+                    cleanupRec()
+                    if (t.isBlank()) jsErr("nomatch") else runJs("window.umitNav&&umitNav.voice(${JSONObject.quote(t)})")
+                }
+                override fun onError(e: Int) {
+                    Log.w(TAG, "nav: ses tanıma hatası $e")
+                    cleanupRec()
+                    jsErr(when (e) {
+                        SpeechRecognizer.ERROR_NO_MATCH -> "nomatch"
+                        SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> "timeout"
+                        SpeechRecognizer.ERROR_NETWORK, SpeechRecognizer.ERROR_NETWORK_TIMEOUT -> "net"
+                        SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> "perm"
+                        SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> "busy"
+                        else -> "err"
+                    })
+                }
+            })
+            val i = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE, "tr-TR")
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "tr-TR")
+                putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
+                putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
+                putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, app.packageName)
+            }
+            r.startListening(i)
+        } catch (t: Throwable) {
+            Log.e(TAG, "nav: ses tanıma başlatılamadı", t)
+            cleanupRec(); jsErr("err")
+        }
+    }
+
+    private fun cleanupRec() {
+        runCatching { rec?.destroy() }
+        rec = null
+        releaseAudioDuck()
+    }
+
+    private fun stopListen() {
+        if (rec != null) cleanupRec()
+    }
+
     // ───── JS köprüsü ─────
 
     private inner class Bridge {
@@ -256,6 +332,12 @@ class CarNavView(ctx: Context) : WebView(ctx) {
         fun route(on: Boolean) {
             h.post { routeOn = on; refresh() }
         }
+
+        @JavascriptInterface
+        fun listen() { h.post { startListen() } }
+
+        @JavascriptInterface
+        fun stopListen() { h.post { this@CarNavView.stopListen() } }
 
         @JavascriptInterface
         fun log(s: String?) {

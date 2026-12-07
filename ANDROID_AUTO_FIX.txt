@@ -112,3 +112,17 @@ Araçta ÜmitTV bölmesi siyah kalıyordu (bugreport 2026-12-08 00:30, ekran gö
   yedek bildirim gereksiz yere çıkıyordu).
 - Loglanan satır: "UmitCar: Presentation sistem tarafından kapatıldı; yeniden kuruluyor".
 DOĞRULAMA: Burada Android SDK/Gradle yok; DERLENMEDİ, araçta DENENMEDİ. CI'da assembleRelease çalıştırın.
+
+──────── 21.11 ────────
+Yerleşik navigasyon (assets/car_nav.html) yenilendi:
+- Modern arayüz: alt arama hapı + sesli komut düğmesi, üstte dönüş kartı, alt bilgi çubuğu (süre/km/varış + Bitir), SVG simgeler.
+- Klavye aramanın altına tam oturur: yükseklik panelin %46'sı (en çok 330px), tuşlar esner, taşma yok; rakam sırası + Türkçe harfler.
+- Sesli komut: mikrofon düğmesi → telefonun SpeechRecognizer'ı (tr-TR). Asistanın "… git" yönlendirmesi de aynı ayrıştırıcıyı kullanır.
+  "Kadıköy'e git" → Kadıköy ("Kadıköye", "Bursaya" gibi apostrofsuz ekler de çözülür: adaylar üretilip geocoder sonucuyla puanlanır).
+  "Sakarya Şeker mahallesine numara 5'e git" → mahalle + kapı no 5 ("beşe", "yirmi beş" de olur). Numara bulunamazsa mahalleye
+  gider ve bunu söyler. Anlaşılan metin ve aranan yer ekranda görünür.
+- GPS gelmeden verilen hedef bekletilir, konum gelince rota otomatik başlar.
+- CarNavView: SpeechRecognizer köprüsü (listen/stopListen); CarMainActivity: konum + mikrofon izni birlikte sorulur.
+- Logcat: "UmitCar: nav: ses sonucu: ..." (ne duyulduğunu gösterir).
+DOĞRULAMA: DERLENMEDİ, araçta DENENMEDİ. Ayrıştırıcı Node ile örnek cümlelerde ve sahte geocoder verisiyle denendi;
+gerçek Photon sonuçları (OSM'deki mahalle adları) farklı olabilir.
