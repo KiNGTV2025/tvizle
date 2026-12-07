@@ -563,7 +563,7 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
                 val u = req.url.toString()
                 val launchOk = launchAllowed(req)
                 return when {
-                    u.startsWith("http://action_exit") -> { if (pageTrusted()) finish(); true }       // sayfanın çıkış sinyali
+                    u.startsWith("http://action_exit") -> { if (pageTrusted()) exitCompletely(); true }       // sayfanın çıkış sinyali
                     u.startsWith("intent:") -> { if (launchOk && !tryBuiltinPlayer(u)) openIntent(u); true }             // harici oynatıcı (VLC/MX/Just Player)
                     u.startsWith("file:") -> true
                     u.startsWith("http:") || u.startsWith("https:") ||
@@ -814,7 +814,7 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
             val u = req.url.toString()
             val launchOk = launchAllowed(req)
             return when {
-                u.startsWith("http://action_exit") -> { if (pageTrusted()) finish(); true }
+                u.startsWith("http://action_exit") -> { if (pageTrusted()) exitCompletely(); true }
                 u.startsWith("intent:") -> { if (launchOk && !tryBuiltinPlayer(u)) openIntent(u); true }
                 // Sayfa file:// açamaz (kayıtlar köprüden ExoPlayer'a gider); açılırsa dosya sistemi sızıntısı olur.
                 u.startsWith("file:") -> true
@@ -1934,8 +1934,7 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
             backTimes[0] = backTimes[1]; backTimes[1] = backTimes[2]; backTimes[2] = now
             if (backTimes[0] > 0L && now - backTimes[0] <= 2000L) {
                 backTimes.fill(0L)
-                runCatching { nv.stop() }
-                finish()
+                exitCompletely()
                 return true
             }
         }
@@ -2137,9 +2136,9 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
             "var t=document.activeElement||document.body;" +
             "t.dispatchEvent(new KeyboardEvent('keydown',o));t.dispatchEvent(new KeyboardEvent('keyup',o));return 1;})()"
         var answered = false
-        web.evaluateJavascript(js) { r -> answered = true; if (r == null || r == "null") finish() }
+        web.evaluateJavascript(js) { r -> answered = true; if (r == null || r == "null") exitCompletely() }
         // v18.7/19.0: sayfa kilitlenmişse Geri sonsuza dek bir şey yapmıyordu → çık. Sayfa hazırsa ve yalnızca yavaşsa (zayıf TV) 12 sn bekle; hazır değilse 2,5 sn.
-        uiHandler.postDelayed({ if (!answered && !isFinishing && !isDestroyed) finish() }, if (pageIsReady) 12000L else 2500L)
+        uiHandler.postDelayed({ if (!answered && !isFinishing && !isDestroyed) exitCompletely() }, if (pageIsReady) 12000L else 2500L)
     }
 
     @Suppress("DEPRECATION")
@@ -2148,6 +2147,18 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
             or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
             or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_FULLSCREEN
             or View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY)
+    }
+
+    /** Kullanıcının açıkça Çıkış seçmesi: PiP açmadan oynatıcıları ve görevi kapat. */
+    private fun exitCompletely() {
+        runCatching { nv.stop() }
+        runCatching { gv.stopAll() }
+        runCatching { nv.onHostStop() }
+        runCatching { gv.onHostStop() }
+        runCatching {
+            web.evaluateJavascript("(function(){try{document.querySelectorAll('video,audio').forEach(function(m){m.pause();m.muted=true;});}catch(e){}})()", null)
+        }
+        finishAndRemoveTask()
     }
 
     /** Sayfa tarafı toast'u eski sayfada mesajı ezebildiği için hatayı yerel Toast ile de göster. */
@@ -2211,19 +2222,13 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
     @Suppress("DEPRECATION")
     override fun onUserLeaveHint() {
         super.onUserLeaveHint()
-        // Kullanıcı uygulamadan Home/son uygulamalar üzerinden ayrılıyorsa arka planda
-        // oynatmayı veya otomatik PiP'i sürdürme. Uygulama içi YouTube, dosya seçici ve
-        // güncelleme kurulum akışları ayrı ekranlar olduğundan bu geçişleri koru.
+        // Ana ekrandan/başka uygulamaya geçişte yayın küçük pencerede sürsün.
+        // Uygulama içi YouTube, dosya seçici ve kurulum akışlarını PiP'ye zorlamıyoruz.
         if (inPip() || ytOpened || YouTubeActivity.alive || fileCb != null || awaitingInstallPermission) return
-        runCatching { nv.onHostStop() }
-        runCatching { gv.onHostStop() }
-        runCatching {
-            web.evaluateJavascript(
-                "(function(){try{document.querySelectorAll('video,audio').forEach(function(m){m.pause();m.muted=true;});}catch(e){}})()",
-                null
-            )
+        if (onTvDevice) return // TV cihazlarında telefon PiP davranışı uygulanmaz.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            runCatching { enterNativePip() }
         }
-        finishAndRemoveTask()
     }
 
     override fun onPictureInPictureModeChanged(
