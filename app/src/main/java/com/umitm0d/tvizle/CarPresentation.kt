@@ -12,14 +12,27 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.Window
 import android.view.WindowManager
+import android.widget.LinearLayout
 
 /**
  * Araç ekranındaki sanal ekranda (VirtualDisplay) tam ekran çalışan pencere.
  * Android 11 sanal ekrana ETKİNLİK başlatmayı reddettiği için (SecurityException / Permission Denial),
  * MainActivity'nin arayüz kökü (WebView + video katmanları) etkinlik başlatılmadan bu pencereye yerleştirilir.
  * Kendi oluşturduğumuz özel (private) sanal ekranda Presentation penceresi ek izin gerektirmez.
+ *
+ * 21.9: içerik yatay bir kapta durur: solda TV ([content]), sağda yerleşik navigasyon ([nav]).
+ * Bölünmüş mod kapalıyken nav gizlidir (GONE) ve TV tüm pencereyi kaplar.
  */
-class CarPresentation(outer: Context, display: Display, private val content: View) : Presentation(outer, display) {
+class CarPresentation(
+    outer: Context,
+    display: Display,
+    private val content: View,
+    private val nav: View,
+    private var split: Boolean
+) : Presentation(outer, display) {
+
+    private var row: LinearLayout? = null
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         requestWindowFeature(Window.FEATURE_NO_TITLE)
@@ -30,11 +43,27 @@ class CarPresentation(outer: Context, display: Display, private val content: Vie
             setGravity(Gravity.TOP or Gravity.START)
             setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
         }
-        setContentView(content, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        val r = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setBackgroundColor(Color.BLACK)
+        }
+        // TV biraz daha geniş (≈%55), harita ≈%45; bölünmüş değilken TV tüm genişliği alır.
+        r.addView(content, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1.2f))
+        r.addView(nav, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f))
+        nav.visibility = if (split) View.VISIBLE else View.GONE
+        row = r
+        setContentView(r, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         window?.decorView?.setPadding(0, 0, 0, 0)
     }
 
-    /** Bölünmüş ekran (navigasyonla yan yana): pencereyi araç hostunun bildirdiği görünür alana oturtur; null = tam ekran. */
+    /** Bölünmüş mod: sağda navigasyon paneli göster/gizle. */
+    fun setSplit(on: Boolean) {
+        split = on
+        nav.visibility = if (on) View.VISIBLE else View.GONE
+        row?.requestLayout()
+    }
+
+    /** Araç hostunun bildirdiği görünür alana oturtur; null = tam ekran. */
     fun applyArea(r: Rect?) {
         val w = window ?: return
         val a = w.attributes

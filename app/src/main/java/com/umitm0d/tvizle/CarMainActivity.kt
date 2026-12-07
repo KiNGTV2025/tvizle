@@ -1,6 +1,9 @@
 package com.umitm0d.tvizle
 
+import android.Manifest
 import android.app.NotificationManager
+import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -8,6 +11,7 @@ import android.view.Display
 import android.view.MotionEvent
 import android.view.ViewGroup
 import android.view.WindowManager
+import android.widget.FrameLayout
 
 /**
  * Android Auto'da ÜmitTV arayüzünün sahibi. Etkinlik telefonun normal ekranında açılır (Android 11, sanal ekrana
@@ -18,9 +22,16 @@ class CarMainActivity : MainActivity() {
     companion object {
         @Volatile
         var current: CarMainActivity? = null
+        private const val REQ_NAV_LOC = 7301
     }
 
     private var presentation: CarPresentation? = null
+
+    /** 21.9: bölünmüş modun sağ paneli (yerleşik navigasyon). İlk açılışta tembel oluşturulur. */
+    private val navHolder by lazy { FrameLayout(this) }
+    private var navView: CarNavView? = null
+    private var surfaceOn = true
+    private var waitingPerm = false
 
     /** Telefon ekranı kapansa / başka uygulama öne gelse de yayın araç ekranında sürsün. */
     override val carHosted: Boolean get() = true
@@ -39,7 +50,39 @@ class CarMainActivity : MainActivity() {
         // Telefon ekranı açık tutulmasın: arayüz araç ekranında; telefon kilitli kalabilsin.
         runCatching { window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) }
         runCatching { getSystemService(NotificationManager::class.java)?.cancel(CarMirror.NOTIF_ID) }
+        CarMirror.loadSplit(applicationContext)
+        askLocationOnce()
         CarMirror.display?.let { if (it.isValid) attachToDisplay(it) }
+    }
+
+    /** Yerleşik navigasyon telefonun GPS'ini kullanır: izin yoksa araç bağlanınca telefonda bir kez sorulur (en çok 2 kez). */
+    private fun askLocationOnce() {
+        if (Build.VERSION.SDK_INT < 23) return
+        if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED) return
+        val sp = getSharedPreferences("umit_car", MODE_PRIVATE)
+        val n = sp.getInt("loc_asked", 0)
+        if (n >= 2) return
+        sp.edit().putInt("loc_asked", n + 1).apply()
+        waitingPerm = true
+        runCatching { requestPermissions(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION), REQ_NAV_LOC) }
+            .onFailure { waitingPerm = false }
+        // Kullanıcı yanıtlamazsa telefon ekranında takılı kalmasın
+        Handler(Looper.getMainLooper()).postDelayed({
+            if (waitingPerm) {
+                waitingPerm = false
+                if (!isFinishing && !isDestroyed && presentation != null) runCatching { moveTaskToBack(true) }
+            }
+        }, 20000L)
+    }
+
+    override fun onRequestPermissionsResult(code: Int, perms: Array<out String>, res: IntArray) {
+        super.onRequestPermissionsResult(code, perms, res)
+        if (code != REQ_NAV_LOC) return
+        waitingPerm = false
+        applySplit(CarMirror.split)   // izin verildiyse konum akışı başlar
+        Handler(Looper.getMainLooper()).postDelayed({
+            if (!isFinishing && !isDestroyed && presentation != null) runCatching { moveTaskToBack(true) }
+        }, 500L)
     }
 
     /** Arayüz kökünü verilen sanal ekrandaki Presentation penceresine taşır. Ana iş parçacığında çağrılır. */
@@ -50,16 +93,18 @@ class CarMainActivity : MainActivity() {
         if (old != null && old.isShowing && old.display.displayId == d.displayId) return
         runCatching { old?.dismiss() }
         (r.parent as? ViewGroup)?.removeView(r)
+        (navHolder.parent as? ViewGroup)?.removeView(navHolder)
         try {
-            val p = CarPresentation(this, d, r)
+            val p = CarPresentation(this, d, r, navHolder, CarMirror.split)
             p.setOnDismissListener { if (presentation === p) presentation = null }
             p.show()
             presentation = p
             p.applyArea(CarMirror.visible)
+            applySplit(CarMirror.split)
             CarKeepAliveService.start(applicationContext)
             // Etkinlik telefonda görünür kalmasın: saydam tema + arka plana al (telefon kilidi/önceki ekran geri gelir).
             Handler(Looper.getMainLooper()).postDelayed({
-                if (!isFinishing && !isDestroyed && presentation != null) runCatching { moveTaskToBack(true) }
+                if (!isFinishing && !isDestroyed && presentation != null && !waitingPerm) runCatching { moveTaskToBack(true) }
             }, 500L)
             android.util.Log.i("UmitCar", "Arayüz Presentation'a taşındı; display=${d.displayId}")
         } catch (t: Throwable) {
@@ -74,7 +119,31 @@ class CarMainActivity : MainActivity() {
     fun applyVisibleArea(r: android.graphics.Rect?) { presentation?.applyArea(r) }
 
     /** Araç yüzeyi gizlenince (başka uygulama öne geçti) medya kartına canlı kare gönder; görününce kes. */
-    fun onCarSurfaceVisible(visible: Boolean) = setCarArt(!visible)
+    fun onCarSurfaceVisible(visible: Boolean) {
+        surfaceOn = visible
+        navView?.setSurface(visible)
+        setCarArt(!visible)
+    }
+
+    /** Bölünmüş mod: solda TV yayını, sağda yerleşik navigasyon (Çıkış / harita düğmesi araç ekranından değiştirir). */
+    fun applySplit(on: Boolean) {
+        runOnUiThread {
+            if (isFinishing || isDestroyed) return@runOnUiThread
+            if (on && navView == null) {
+                navView = CarNavView(this).also {
+                    navHolder.addView(it, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+                }
+            }
+            presentation?.setSplit(on)
+            navView?.let { it.setSplit(on); it.setSurface(surfaceOn) }
+        }
+    }
+
+    /** Asistan "… git" (geo:lat,lng) → doğrudan rota. */
+    fun navGoTo(lat: Double, lng: Double, name: String) { runOnUiThread { navView?.goTo(lat, lng, name) } }
+
+    /** Asistan "… git" (geo:0,0?q=metin) → metni arayıp ilk sonuca rota. */
+    fun navSearch(q: String) { runOnUiThread { navView?.searchGo(q) } }
 
     /** Araç ekranındaki dokunuşu Presentation penceresine iletir. */
     fun dispatchCarTouch(e: MotionEvent): Boolean = presentation?.dispatchTouchEvent(e) ?: false
@@ -87,6 +156,8 @@ class CarMainActivity : MainActivity() {
         CarKeepAliveService.stop(applicationContext)
         runCatching { presentation?.dismiss() }
         presentation = null
+        runCatching { navView?.release() }
+        navView = null
         if (current === this) current = null
         super.onDestroy()
     }

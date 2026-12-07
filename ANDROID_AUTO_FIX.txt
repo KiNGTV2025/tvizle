@@ -68,3 +68,33 @@ Video açıkken başka navigasyon uygulaması (Yandex Maps vb.) öne geçince ya
 - Aslan simgesine dokunup ÜmitTV yüzeyi geri gelince sanal ekran tam boyuta döner, kare gönderimi durur, görünür alan yeniden uygulanır.
 - Sınır: kare/1,5 sn'dir (slayt gibi), tam akıcı video medya kartında mümkün değildir. Tam video için ÜmitTV ekranı açık olmalıdır.
 - Logcat: UmitCar.
+
+──────── 21.9 ────────
+1) Tam ekranda siyah bant kalktı, "Çıkış" yayının ÜSTÜNDE:
+- Host, üstteki "Çıkış" şeridini ve alt boşluğu onVisibleAreaChanged görünür alanından düşüyordu; pencere o alana oturunca
+  yayının üstünde/altında siyah bant kalıyordu. CarMirror.onVisibleAreaChanged artık dikeyde TÜM yüzeyi kullanır
+  (top=0, bottom=yüzey yüksekliği); yatayda host alanı korunur. "Çıkış" düğmesini host yayının üstüne çizer.
+- Yayın hâlâ kenarlardan siyah görünüyorsa oynatıcının en-boy ayarı "sığdır"dır (16:9 videoyu ekrana oranla koyar); "doldur/uzat" seçin.
+
+2) Bölünmüş ekran: solda TV yayını, sağda yerleşik navigasyon (örnek ekran görüntüsündeki gibi):
+- Neden yerleşik? Android Auto yüzeyi yalnızca ÖNDEKİ navigasyon uygulamasına verir. Yandex Maps öne geçince ÜmitTV'nin yüzeyi
+  kapanır; sağdaki medya kartı yalnızca MediaSession bilgisini (başlık/küçük kare) gösterebilir, canlı video gösteremez.
+  Yayın + harita aynı anda görünsün diye harita ÜmitTV'nin kendi yüzeyine çiziliyor.
+- Araç ekranında harita sağ kenar şeridinde yeni simge düğmesi (bölünmüş/tam ekran) → CarMirror.setSplitMode.
+  Seçim kalıcıdır (SharedPreferences "umit_car"/"split").
+- Yeni dosyalar: assets/car_nav.html (MapLibre GL + OpenFreeMap haritası, Valhalla rota [tr-TR], Photon arama, ekran klavyesi,
+  son hedefler, gece modu, hız, varış saati), CarNavView.kt (WebView + telefon GPS'i + Türkçe TextToSpeech, navigasyon ses akışı,
+  ses kısma), res/drawable/ic_car_split.xml, ic_car_full.xml.
+- Değişenler: CarPresentation (TV + nav yatay kap), CarMainActivity (tembel CarNavView, konum izni, applySplit),
+  CarMirror (split durumu, görünür alan), UmitCarScreen (harita düğmesi), UmitCarService (harita açıkken "… git" → hedef ara/rota),
+  AndroidManifest (ACCESS_FINE_LOCATION, FOREGROUND_SERVICE_LOCATION, CarKeepAliveService tipi mediaPlayback|location).
+- Konum izni: araç ilk bağlandığında telefonda bir kez sorulur (en çok 2 kez). Reddedilirse Ayarlar > Uygulamalar > ÜmitTV > İzinler.
+- Rota varken panel gizlense (tam ekrana dönülse) de sesli yönlendirme sürer. Yandex vb. öne geçerse (yüzey gider) konum/ses durur.
+- İnternet gerekir: harita karoları (tiles.openfreemap.org), rota (valhalla1.openstreetmap.de), arama (photon.komoot.io),
+  MapLibre betiği (unpkg.com). Bu ücretsiz genel servislerdir; yoğun kullanımda kendi sunucunuza alın.
+- Sınırlar: harita kaydırma için önce araçtaki "pan" düğmesine dokunun; araç klavyesi yok, arama için ekrandaki Türkçe klavye kullanılır.
+
+DOĞRULAMA DURUMU (21.9): burada Android SDK/Gradle/ağ yok → DERLENMEDİ, araçta DENENMEDİ. CI'da assembleRelease çalıştırın.
+Riskler: (a) mapActionStrip'e simge-only özel eylem eklemek Car App Library kısıtlarına takılırsa ekran hata verir (logcat: UmitCar /
+CarAppService "IllegalArgumentException"); (b) harita GPU yükü + video aynı anda düşük donanımda takılabilir; (c) file:// sayfasından
+CORS bayrakları (allowUniversalAccessFromFileURLs) WebView sürümüne bağlıdır.

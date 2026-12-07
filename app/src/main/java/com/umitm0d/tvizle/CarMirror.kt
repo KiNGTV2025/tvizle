@@ -42,6 +42,18 @@ class CarMirror(private val ctx: CarContext) : SurfaceCallback {
         @Volatile var dpi: Int = 0
         /** Araç hostunun bildirdiği görünür alan (bölünmüş ekranda yalnızca ÜmitTV bölmesi); null = tam yüzey. */
         @Volatile var visible: Rect? = null
+        /** 21.9: bölünmüş mod (solda TV yayını, sağda yerleşik navigasyon). Araç ekranındaki harita düğmesi değiştirir. */
+        @Volatile var split: Boolean = false
+
+        fun loadSplit(c: Context) {
+            split = c.getSharedPreferences("umit_car", Context.MODE_PRIVATE).getBoolean("split", false)
+        }
+
+        fun setSplitMode(c: Context, on: Boolean) {
+            split = on
+            c.getSharedPreferences("umit_car", Context.MODE_PRIVATE).edit().putBoolean("split", on).apply()
+            CarMainActivity.current?.applySplit(on)
+        }
     }
 
     private val h = Handler(Looper.getMainLooper())
@@ -196,9 +208,16 @@ class CarMirror(private val ctx: CarContext) : SurfaceCallback {
 
     override fun onVisibleAreaChanged(visibleArea: Rect) {
         val r = Rect(visibleArea)
-        // Anlamsız/boş alan gelirse tam ekranı kullan
-        visible = if (r.width() >= 200 && r.height() >= 150) r else null
-        Log.i(TAG, "görünür alan: $visibleArea (yüzey ${w}x$hgt)")
+        if (r.width() >= 200 && r.height() >= 150) {
+            // Host üstteki "Çıkış" şeridini ve alt boşluğu görünür alandan düşüyor; bu yüzden yayının üstünde/altında
+            // siyah bant kalıyordu. Dikeyde TÜM yüzeyi kullan: "Çıkış" düğmesini host yayının ÜSTÜNE çizer.
+            // Yatayda host'un alanı korunur (soldaki simge çubuğu / bölünmüş ekranda diğer bölme).
+            if (hgt > 0) { r.top = 0; r.bottom = hgt }
+            visible = r
+        } else {
+            visible = null   // anlamsız/boş alan: tam ekran
+        }
+        Log.i(TAG, "görünür alan: $visibleArea -> pencere: $visible (yüzey ${w}x$hgt)")
         CarMainActivity.current?.applyVisibleArea(visible)
     }
     override fun onStableAreaChanged(stableArea: Rect) {}

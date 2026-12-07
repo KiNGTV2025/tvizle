@@ -29,8 +29,24 @@ class UmitCarSession : Session() {
         val u = intent.data?.takeIf { it.scheme == "geo" } ?: return
         // geo: opak bir URI'dir (getQueryParameter çalışmaz) → şema-özel kısım elle ayrıştırılır
         val ssp = u.schemeSpecificPart ?: return
-        var q = Regex("[?&]q=([^&]*)").find(ssp)?.groupValues?.get(1)?.replace('+', ' ')?.trim() ?: return
+        val raw = Regex("[?&]q=([^&]*)").find(ssp)?.groupValues?.get(1)?.replace('+', ' ')?.trim().orEmpty()
+        var q = raw
         Regex("\\(([^)]*)\\)").find(q)?.let { q = it.groupValues[1].trim() }   // "q=lat,lng(Etiket)" biçimi
+
+        // 21.9: harita (bölünmüş mod) açıkken "… git" hedef arar / rota çizer; kapalıyken eskisi gibi kanal adı olarak TV'ye gider.
+        if (CarMirror.split) {
+            val act = CarMainActivity.current ?: return
+            val coord = Regex("^\\s*(-?\\d+(?:\\.\\d+)?)\\s*,\\s*(-?\\d+(?:\\.\\d+)?)")
+            val m = coord.find(ssp.substringBefore('?')) ?: coord.find(raw)
+            val lat = m?.groupValues?.get(1)?.toDoubleOrNull()
+            val lng = m?.groupValues?.get(2)?.toDoubleOrNull()
+            if (lat != null && lng != null && (lat != 0.0 || lng != 0.0)) {
+                act.navGoTo(lat, lng, q.ifEmpty { "Hedef" })
+            } else if (q.isNotEmpty()) {
+                act.navSearch(q)
+            }
+            return
+        }
         if (q.isEmpty()) return
         CarMainActivity.current?.deliverExternalVoice(q)
     }
