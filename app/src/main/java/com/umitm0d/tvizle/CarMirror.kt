@@ -6,9 +6,7 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
-import android.graphics.PixelFormat
 import android.graphics.Rect
-import android.media.ImageReader
 import android.hardware.display.DisplayManager
 import android.hardware.display.VirtualDisplay
 import android.os.Build
@@ -40,20 +38,6 @@ class CarMirror(private val ctx: CarContext) : SurfaceCallback {
         @Volatile var display: Display? = null
         /** Araç ekranının bildirdiği yoğunluk; CarMainActivity oluşmadan ÖNCE yazılır (bkz. UiScale). */
         @Volatile var dpi: Int = 0
-        /** Araç hostunun bildirdiği görünür alan (bölünmüş ekranda yalnızca ÜmitTV bölmesi); null = tam yüzey. */
-        @Volatile var visible: Rect? = null
-        /** 21.9: bölünmüş mod (solda TV yayını, sağda yerleşik navigasyon). Araç ekranındaki harita düğmesi değiştirir. */
-        @Volatile var split: Boolean = false
-
-        fun loadSplit(c: Context) {
-            split = c.getSharedPreferences("umit_car", Context.MODE_PRIVATE).getBoolean("split", false)
-        }
-
-        fun setSplitMode(c: Context, on: Boolean) {
-            split = on
-            c.getSharedPreferences("umit_car", Context.MODE_PRIVATE).edit().putBoolean("split", on).apply()
-            CarMainActivity.current?.applySplit(on)
-        }
     }
 
     private val h = Handler(Looper.getMainLooper())
@@ -67,11 +51,6 @@ class CarMirror(private val ctx: CarContext) : SurfaceCallback {
     private val upRun = Runnable { endDrag() }
     private var hostAttempts = 0
     private var launchedAt = 0L
-    private var fullW = 0
-    private var fullH = 0
-    private var fullDpi = 0
-    /** Yüzey gizliyken sanal ekranın çizmeye devam etmesi için küçük sahte yüzey (medya kartı karesi buradan alınır). */
-    private var dummy: ImageReader? = null
 
     private val hostRun = Runnable { ensureHost() }
     private val launchCheckRun = Runnable { onLaunchTimeout() }
@@ -110,7 +89,7 @@ class CarMirror(private val ctx: CarContext) : SurfaceCallback {
         }
         // Arka plandan etkinlik başlatma sessizce engellenebilir (istisna atılmaz): süre dolunca yedek yola geç.
         h.removeCallbacks(launchCheckRun)
-        h.postDelayed(launchCheckRun, 8000L)   // WebView soğuk açılışı ~6 sn sürebiliyor (log)
+        h.postDelayed(launchCheckRun, 3000L)
     }
 
     private fun onLaunchTimeout() {
@@ -163,19 +142,11 @@ class CarMirror(private val ctx: CarContext) : SurfaceCallback {
             } else {
                 cur.surface = surface
                 cur.resize(c.width, c.height, c.dpi)
-                closeDummy()
             }
-            fullW = c.width; fullH = c.height; fullDpi = c.dpi
             hostAttempts = 0
             h.removeCallbacks(hostRun)
             // Surface callback ile VirtualDisplay'nin gerçekten hazır olması arasında kısa gecikme olabiliyor.
             h.post(hostRun)
-            // resize sonrası sistem Presentation'ı kapatabilir; kapanma bildirimi gecikmeli gelir, bu yüzden bir kez daha dene
-            h.postDelayed(hostRun, 600L)
-            CarMainActivity.current?.let { a ->
-                a.applyVisibleArea(visible)
-                a.onCarSurfaceVisible(true)
-            }
         } catch (t: Throwable) {
             Log.e(TAG, "sanal ekran açılamadı", t)
         }
@@ -184,44 +155,10 @@ class CarMirror(private val ctx: CarContext) : SurfaceCallback {
     override fun onSurfaceDestroyed(c: SurfaceContainer) {
         endDrag()
         h.removeCallbacks(hostRun)
-        // Yüzey gidince sanal ekran çizmeyi bırakmasın: küçük sahte yüzeye (480x270) geç; arayüz aynı CSS boyutunda
-        // kalsın diye yoğunluk orantılı düşürülür. Medya kartına bu ekrandaki videodan kare basılır.
-        try {
-            val d = vd
-            if (d != null && fullW > 0) {
-                closeDummy()
-                val ir = ImageReader.newInstance(480, 270, PixelFormat.RGBA_8888, 2)
-                ir.setOnImageAvailableListener({ r -> try { r.acquireLatestImage()?.close() } catch (_: Throwable) {} }, h)
-                dummy = ir
-                d.surface = ir.surface
-                d.resize(480, 270, (fullDpi * 480f / fullW).toInt().coerceAtLeast(60))
-                CarMainActivity.current?.let { a ->
-                    a.applyVisibleArea(null)
-                    a.onCarSurfaceVisible(false)
-                }
-            } else d?.surface = null
-        } catch (_: Throwable) { try { vd?.surface = null } catch (_: Throwable) {} }
+        try { vd?.surface = null } catch (_: Throwable) {}
     }
 
-    private fun closeDummy() {
-        try { dummy?.close() } catch (_: Throwable) {}
-        dummy = null
-    }
-
-    override fun onVisibleAreaChanged(visibleArea: Rect) {
-        val r = Rect(visibleArea)
-        if (r.width() >= 200 && r.height() >= 150) {
-            // Host üstteki "Çıkış" şeridini ve alt boşluğu görünür alandan düşüyor; bu yüzden yayının üstünde/altında
-            // siyah bant kalıyordu. Dikeyde TÜM yüzeyi kullan: "Çıkış" düğmesini host yayının ÜSTÜNE çizer.
-            // Yatayda host'un alanı korunur (soldaki simge çubuğu / bölünmüş ekranda diğer bölme).
-            if (hgt > 0) { r.top = 0; r.bottom = hgt }
-            visible = r
-        } else {
-            visible = null   // anlamsız/boş alan: tam ekran
-        }
-        Log.i(TAG, "görünür alan: $visibleArea -> pencere: $visible (yüzey ${w}x$hgt)")
-        CarMainActivity.current?.applyVisibleArea(visible)
-    }
+    override fun onVisibleAreaChanged(visibleArea: Rect) {}
     override fun onStableAreaChanged(stableArea: Rect) {}
 
     // ───── Dokunuş aktarımı ─────
@@ -230,10 +167,7 @@ class CarMirror(private val ctx: CarContext) : SurfaceCallback {
         val a = CarMainActivity.current ?: return
         val now = SystemClock.uptimeMillis()
         if (action == MotionEvent.ACTION_DOWN) downTime = now
-        // Pencere görünür alana oturduğu için yüzey koordinatlarını pencereye göre çevir
-        val ox = visible?.left ?: 0
-        val oy = visible?.top ?: 0
-        val e = MotionEvent.obtain(downTime, now, action, x - ox, y - oy, 0)
+        val e = MotionEvent.obtain(downTime, now, action, x, y, 0)
         e.source = InputDevice.SOURCE_TOUCHSCREEN
         try { a.dispatchCarTouch(e) } finally { e.recycle() }
     }
@@ -267,11 +201,8 @@ class CarMirror(private val ctx: CarContext) : SurfaceCallback {
         CarMainActivity.current?.finish()
         try { vd?.release() } catch (_: Throwable) {}
         vd = null
-        closeDummy()
-        CarMainActivity.current?.onCarSurfaceVisible(true)
         display = null
         dpi = 0
-        visible = null
         runCatching {
             (ctx.applicationContext.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).cancel(NOTIF_ID)
         }

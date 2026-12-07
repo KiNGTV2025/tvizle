@@ -1030,17 +1030,6 @@ class NativeVideo(
         refreshVisibility()
     }
 
-    /** Araç medya kartı için videodan küçük bir kare (yalnızca TextureView yolunda; yoksa null). */
-    fun snapshot(w: Int): Bitmap? {
-        if (!loaded || !firstFrame || w < 16) return null
-        val t = tex ?: return null
-        if (!useTex || !t.isAvailable || t.width < 1 || t.height < 1) return null
-        return try {
-            val h = (w.toLong() * t.height / t.width).toInt().coerceIn(9, 4 * w)
-            t.getBitmap(w, h)
-        } catch (_: Throwable) { null }
-    }
-
     // ───────────── Ambient ışık: görüntüden küçük örnek (eski sayfa <video>'dan canvas'a çiziyordu, ExoPlayer'da <video> boş) ─────────────
     fun sample(w: Int, h: Int) {
         if (!loaded || !firstFrame || w < 1 || h < 1 || w > 64 || h > 64 || holder.visibility != View.VISIBLE) return

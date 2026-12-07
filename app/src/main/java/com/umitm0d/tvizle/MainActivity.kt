@@ -2045,45 +2045,6 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
         return super.dispatchKeyEvent(e)
     }
 
-    // ── Araç medya kartı: araç yüzeyi kapalıyken (başka navigasyon uygulaması öndeyken) videodan küçük kareler ──
-    private var carArtOn = false
-    private val carArtRun = object : Runnable {
-        override fun run() {
-            if (!carArtOn || isDestroyed || isFinishing) return
-            try {
-                val b = nv.snapshot(480)
-                val ms = mediaSession
-                if (b != null && ms != null) {
-                    ms.setMetadata(
-                        MediaMetadata.Builder()
-                            .putString(MediaMetadata.METADATA_KEY_TITLE, "ÜmitTV")
-                            .putString(MediaMetadata.METADATA_KEY_ARTIST, "Canlı TV")
-                            .putBitmap(MediaMetadata.METADATA_KEY_ART, b)
-                            .putBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART, b)
-                            .build()
-                    )
-                }
-            } catch (_: Throwable) {}
-            uiHandler.postDelayed(this, 1500L)
-        }
-    }
-
-    /** Araç yüzeyi gizlendi/göründü: gizliyken medya kartının sanat resmine canlı kare basılır. */
-    fun setCarArt(on: Boolean) {
-        if (on == carArtOn) return
-        carArtOn = on
-        uiHandler.removeCallbacks(carArtRun)
-        if (on) uiHandler.postDelayed(carArtRun, 800L)
-        else runCatching {
-            mediaSession?.setMetadata(
-                MediaMetadata.Builder()
-                    .putString(MediaMetadata.METADATA_KEY_TITLE, "ÜmitTV")
-                    .putString(MediaMetadata.METADATA_KEY_ARTIST, "Canlı TV")
-                    .build()
-            )
-        }
-    }
-
     /** Bazı head unit'ler direksiyon tuşlarını MediaSession üzerinden aktif medya uygulamasına gönderir. */
     private fun setupMediaSession() {
         try {

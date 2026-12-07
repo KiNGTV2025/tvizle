@@ -6,10 +6,6 @@
     <uses-permission android:name="android.permission.WAKE_LOCK"/>
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK"/>
-    <!-- 21.9: araçta yerleşik navigasyon (telefon GPS'i); telefon kilitliyken de konum akışı için servis tipi location -->
-    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/>
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION"/>
-    <uses-feature android:name="android.hardware.location.gps" android:required="false"/>
     <!-- Sesli komut / mikrofon -->
     <uses-permission android:name="android.permission.RECORD_AUDIO"/>
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS"/>
@@ -129,7 +125,7 @@
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode|density"
             android:supportsPictureInPicture="true"
             android:launchMode="singleTop"/>
-        <service android:name=".CarKeepAliveService" android:exported="false" android:foregroundServiceType="mediaPlayback|location"/>
+        <service android:name=".CarKeepAliveService" android:exported="false" android:foregroundServiceType="mediaPlayback"/>
         <service android:name=".YtProService" android:exported="false" android:foregroundServiceType="mediaPlayback"/>
 
         <activity
