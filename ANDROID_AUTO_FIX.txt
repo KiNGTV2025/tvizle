@@ -57,3 +57,14 @@ Navigasyonla bölünmüş ekranda ÜmitTV bölmesine tam otursun:
 - Dokunuşlar yüzey koordinatından pencere koordinatına çevrilir (görünür alanın left/top değeri çıkarılır).
 - Tam ekrana dönünce (alan yok / çok küçük) pencere tekrar MATCH_PARENT olur.
 - Logcat "UmitCar: görünür alan: ..." satırı host'un bildirdiği Rect'i gösterir.
+
+──────── 21.8 ────────
+Video açıkken başka navigasyon uygulaması (Yandex Maps vb.) öne geçince yayın görünmüyor, yalnızca ses geliyordu:
+- Android Auto, öne geçen uygulamanın dışındakilerin yüzeyini (onSurfaceDestroyed) kapatır; ÜmitTV'nin video yüzeyi
+  artık araçta gösterilemez. Sağdaki medya kartı yalnızca MediaSession bilgisini (başlık, sanat resmi) gösterebilir.
+- Çözüm: yüzey gidince sanal ekran küçük sahte yüzeye (ImageReader 480x270, yoğunluk orantılı düşürülür; sayfa aynı CSS boyutunda
+  kalır) geçer ve çizmeye devam eder. MainActivity.setCarArt, 1,5 sn'de bir NativeVideo.snapshot(480) ile TextureView'den kare alıp
+  MediaSession metadata'sına (METADATA_KEY_ART / ALBUM_ART) basar -> medya kartında canlı küçük görüntü.
+- Aslan simgesine dokunup ÜmitTV yüzeyi geri gelince sanal ekran tam boyuta döner, kare gönderimi durur, görünür alan yeniden uygulanır.
+- Sınır: kare/1,5 sn'dir (slayt gibi), tam akıcı video medya kartında mümkün değildir. Tam video için ÜmitTV ekranı açık olmalıdır.
+- Logcat: UmitCar.

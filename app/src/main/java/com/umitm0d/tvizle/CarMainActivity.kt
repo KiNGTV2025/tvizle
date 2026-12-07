@@ -73,6 +73,9 @@ class CarMainActivity : MainActivity() {
     /** Araç hostu görünür alanı değiştirdi (ör. navigasyonla bölünmüş ekran): pencereyi o alana sığdır. */
     fun applyVisibleArea(r: android.graphics.Rect?) { presentation?.applyArea(r) }
 
+    /** Araç yüzeyi gizlenince (başka uygulama öne geçti) medya kartına canlı kare gönder; görününce kes. */
+    fun onCarSurfaceVisible(visible: Boolean) = setCarArt(!visible)
+
     /** Araç ekranındaki dokunuşu Presentation penceresine iletir. */
     fun dispatchCarTouch(e: MotionEvent): Boolean = presentation?.dispatchTouchEvent(e) ?: false
 

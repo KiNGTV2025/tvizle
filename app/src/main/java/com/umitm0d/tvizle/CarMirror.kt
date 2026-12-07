@@ -6,7 +6,9 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.graphics.PixelFormat
 import android.graphics.Rect
+import android.media.ImageReader
 import android.hardware.display.DisplayManager
 import android.hardware.display.VirtualDisplay
 import android.os.Build
@@ -53,6 +55,11 @@ class CarMirror(private val ctx: CarContext) : SurfaceCallback {
     private val upRun = Runnable { endDrag() }
     private var hostAttempts = 0
     private var launchedAt = 0L
+    private var fullW = 0
+    private var fullH = 0
+    private var fullDpi = 0
+    /** Yüzey gizliyken sanal ekranın çizmeye devam etmesi için küçük sahte yüzey (medya kartı karesi buradan alınır). */
+    private var dummy: ImageReader? = null
 
     private val hostRun = Runnable { ensureHost() }
     private val launchCheckRun = Runnable { onLaunchTimeout() }
@@ -144,11 +151,17 @@ class CarMirror(private val ctx: CarContext) : SurfaceCallback {
             } else {
                 cur.surface = surface
                 cur.resize(c.width, c.height, c.dpi)
+                closeDummy()
             }
+            fullW = c.width; fullH = c.height; fullDpi = c.dpi
             hostAttempts = 0
             h.removeCallbacks(hostRun)
             // Surface callback ile VirtualDisplay'nin gerçekten hazır olması arasında kısa gecikme olabiliyor.
             h.post(hostRun)
+            CarMainActivity.current?.let { a ->
+                a.applyVisibleArea(visible)
+                a.onCarSurfaceVisible(true)
+            }
         } catch (t: Throwable) {
             Log.e(TAG, "sanal ekran açılamadı", t)
         }
@@ -157,7 +170,28 @@ class CarMirror(private val ctx: CarContext) : SurfaceCallback {
     override fun onSurfaceDestroyed(c: SurfaceContainer) {
         endDrag()
         h.removeCallbacks(hostRun)
-        try { vd?.surface = null } catch (_: Throwable) {}
+        // Yüzey gidince sanal ekran çizmeyi bırakmasın: küçük sahte yüzeye (480x270) geç; arayüz aynı CSS boyutunda
+        // kalsın diye yoğunluk orantılı düşürülür. Medya kartına bu ekrandaki videodan kare basılır.
+        try {
+            val d = vd
+            if (d != null && fullW > 0) {
+                closeDummy()
+                val ir = ImageReader.newInstance(480, 270, PixelFormat.RGBA_8888, 2)
+                ir.setOnImageAvailableListener({ r -> try { r.acquireLatestImage()?.close() } catch (_: Throwable) {} }, h)
+                dummy = ir
+                d.surface = ir.surface
+                d.resize(480, 270, (fullDpi * 480f / fullW).toInt().coerceAtLeast(60))
+                CarMainActivity.current?.let { a ->
+                    a.applyVisibleArea(null)
+                    a.onCarSurfaceVisible(false)
+                }
+            } else d?.surface = null
+        } catch (_: Throwable) { try { vd?.surface = null } catch (_: Throwable) {} }
+    }
+
+    private fun closeDummy() {
+        try { dummy?.close() } catch (_: Throwable) {}
+        dummy = null
     }
 
     override fun onVisibleAreaChanged(visibleArea: Rect) {
@@ -212,6 +246,8 @@ class CarMirror(private val ctx: CarContext) : SurfaceCallback {
         CarMainActivity.current?.finish()
         try { vd?.release() } catch (_: Throwable) {}
         vd = null
+        closeDummy()
+        CarMainActivity.current?.onCarSurfaceVisible(true)
         display = null
         dpi = 0
         visible = null
