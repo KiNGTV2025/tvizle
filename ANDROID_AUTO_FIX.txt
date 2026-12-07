@@ -9,3 +9,9 @@ Değişiklik:
 Derleme:
 Android Studio ile projeyi açıp Gradle Sync ve assembleDebug çalıştırın.
 Bu ortamda Android SDK/Gradle bulunmadığından APK derlenip cihazda test edilemedi.
+
+
+Arka plan / PiP kapatma düzeltmesi:
+- Kullanıcı ana uygulamadan Home/uygulama değiştirme yoluyla ayrıldığında otomatik PiP açılmaz; video ve ses durdurulur, uygulama görevi kapatılır.
+- Uygulama içi YouTube, dosya seçici ve güncelleme kurulumuna geçişler korunur.
+- PiP penceresi sistem X düğmesiyle kapatıldığında oynatıcılar durdurulur ve görev kaldırılır.

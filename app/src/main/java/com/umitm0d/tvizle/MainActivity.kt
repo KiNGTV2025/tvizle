@@ -2211,9 +2211,19 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
     @Suppress("DEPRECATION")
     override fun onUserLeaveHint() {
         super.onUserLeaveHint()
-        if (!onTvDevice && autoPipEnabled && System.currentTimeMillis() > noPipUntil && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && nv.isPlayingForPip && !gv.hasActiveCells) {
-            enterNativePip()
+        // Kullanıcı uygulamadan Home/son uygulamalar üzerinden ayrılıyorsa arka planda
+        // oynatmayı veya otomatik PiP'i sürdürme. Uygulama içi YouTube, dosya seçici ve
+        // güncelleme kurulum akışları ayrı ekranlar olduğundan bu geçişleri koru.
+        if (inPip() || ytOpened || YouTubeActivity.alive || fileCb != null || awaitingInstallPermission) return
+        runCatching { nv.onHostStop() }
+        runCatching { gv.onHostStop() }
+        runCatching {
+            web.evaluateJavascript(
+                "(function(){try{document.querySelectorAll('video,audio').forEach(function(m){m.pause();m.muted=true;});}catch(e){}})()",
+                null
+            )
         }
+        finishAndRemoveTask()
     }
 
     override fun onPictureInPictureModeChanged(
@@ -2248,6 +2258,19 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
     }
 
     override fun onStop() {
+        // PiP penceresindeki sistem X düğmesi pencereyi kapattığında Activity durur.
+        // Bu durumda oynatıcıları da kesin olarak bırakıp görevi görev listesinden kaldır.
+        if (inPip()) {
+            runCatching { nv.onHostStop() }
+            runCatching { gv.onHostStop() }
+            runCatching {
+                web.evaluateJavascript(
+                    "(function(){try{document.querySelectorAll('video,audio').forEach(function(m){m.pause();m.muted=true;});}catch(e){}})()",
+                    null
+                )
+            }
+            finishAndRemoveTask()
+        }
         // Uygulama gerçekten görünür değilken (Home/başka uygulama) WebView'in
         // setInterval/setTimeout döngülerinin arka planda CPU tüketmesini engelle.
         // onPause zaten video ve mikrofonu durdurur; burada JS zamanlayıcılarını
