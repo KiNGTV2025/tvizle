@@ -2589,7 +2589,6 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
         updBanner = null; updCard = null; updBtn = null; updSecBtn = null
         updStatusTv = null; updPctTv = null; updDetailTv = null; updProgView = null; updProgBox = null; updInfoBtn = null; updThemeApply = null
         updFocusables = emptyList()
-        animateWebTop(0)
         if (ov == null) return
         ov.animate().translationY(-(ov.height + dp(40)).toFloat()).alpha(0f).setDuration(280)
             .setInterpolator(android.view.animation.AccelerateInterpolator())
@@ -2785,10 +2784,7 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
         updStatusTv = subTv; updPctTv = android.widget.TextView(this); updDetailTv = android.widget.TextView(this)
         updProgView = prog; updProgBox = card
 
-        // sayfayı kartın altına it: kart hiçbir butonun üstüne binmesin
-        card.addOnLayoutChangeListener { _, _, _, _, b, _, _, _, _ ->
-            if (updBanner === card) animateWebTop(b + dp(10))
-        }
+        // v20.6: sayfa/yayın AŞAĞI İTİLMEZ; kart yayının üstünde yüzer (kumanda: sol/sağ düğmeler, OK, geri).
         val side = dp(if (onTvDevice) 28 else 12)      // TV'de overscan payı: kart ekran kenarında kesilmez
         val lp = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP).apply {
             leftMargin = side; rightMargin = side; topMargin = sbH + dp(if (onTvDevice) 20 else 10)
