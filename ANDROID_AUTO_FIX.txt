@@ -1,25 +1,36 @@
-ÜmitTV 21.1 — Android Auto sanal ekran başlatma düzeltmesi
+ÜmitTV 21.5 — Android Auto: Presentation mimarisi
 
-Kök neden (cihaz bugreport'u):
-- VirtualDisplay "UmitTV-Car" başarıyla oluşturuluyor.
-- ActivityTaskManager, CarMainActivity'yi launchDisplayId ile başlatırken
-  SecurityException / Permission Denial döndürüyor.
-- Android 10/11 sanal ekran güvenlik denetiminde hedef Activity'nin
-  FLAG_ALLOW_EMBEDDED bayrağı önemlidir.
+Sorun (bugreport + ekran görüntüsü):
+- VirtualDisplay "UmitTV-Car" oluşuyor ama Android 11 (ActivityTaskManager), sanal ekrana
+  CarMainActivity başlatmayı SecurityException / Permission Denial ile reddediyor.
+  Araç ekranında "Araç ekranında açılamadı: SecurityException" görünüyor.
+- 21.4 derlemesi ayrıca patlıyordu: ActivityManager.isActivityStartAllowedOnDisplay gizli (hidden) API,
+  SDK'da yok ("Unresolved reference"). Bu çağrı kaldırıldı.
 
-Yapılan değişiklik:
-1. AndroidManifest.xml: CarMainActivity için android:allowEmbedded="true".
-2. CarMirror.kt: API 29+ ActivityManager.isActivityStartAllowedOnDisplay ön kontrolü.
-3. SecurityException durumunda anlamsız 8 kez tekrar başlatma durduruldu; hata loglanıyor.
-4. VirtualDisplay + mevcut CarMainActivity/MainActivity/WebView/NativeVideo mimarisi korunuyor.
+Yeni mimari (sanal ekrana ETKİNLİK başlatılmıyor):
+1. CarMirror sanal ekranı oluşturur (VIRTUAL_DISPLAY_FLAG_PRESENTATION | OWN_CONTENT_ONLY, private) ve
+   araç dpi'ını CarMirror.dpi'a yazar.
+2. CarMainActivity telefonun NORMAL ekranında başlatılır (launchDisplayId yok).
+3. CarMainActivity, MainActivity'nin arayüz kökünü (WebView + NativeVideo/GridVideo katmanları)
+   telefon penceresinden alıp sanal ekrandaki CarPresentation (Presentation) penceresine taşır.
+   Kendi oluşturduğumuz private sanal ekranda Presentation ek izin istemez.
+4. Araç dokunuşları CarMirror -> CarMainActivity.dispatchCarTouch -> Presentation penceresi.
+5. Yoğunluk: UiScale, car=true iken densityDpi'ı araç ekranının dpi'ına ayarlar.
+6. MainActivity: carHosted=true iken onPause/onStop oynatıcıyı ve WebView'i durdurmaz
+   (telefon ekranı kapansa da yayın araç ekranında sürer).
+7. Manifest: allowEmbedded kaldırıldı (gerekmiyor); CarMainActivity singleTask + showWhenLocked +
+   excludeFromRecents; USE_FULL_SCREEN_INTENT eklendi.
+8. Yedek yol: Android arka plandan etkinlik başlatmayı sessizce engellerse (istisna atmaz), 3 sn sonra
+   araç ekranında CarToast + telefonda tam ekran niyetli bildirim gösterilir; bildirime dokununca
+   CarMainActivity açılır ve araç ekranına bağlanır.
 
-Güvenlik notu:
-- Yalnızca uygulamanın kendi CarMainActivity etkinliği embedded olarak işaretlenmiştir.
-- VirtualDisplay PUBLIC yapılmamıştır; PRIVATE / OWN_CONTENT_ONLY davranışı korunur.
+Yeni dosya: CarPresentation.kt. Değişenler: CarMirror, CarMainActivity, UiScale, MainActivity,
+NativeVideo (earlyShow), AndroidManifest.xml.
 
-Derleme ve doğrulama:
-- Kaynak paketidir; bu çalışma ortamında Android SDK/NDK ve Gradle kurulu olmadığı için
-  APK derlemesi ve gerçek araç ekranı testi yapılamamıştır.
-- Android Studio / CI üzerinde Gradle 8.13, JDK 17, Android SDK 36,
-  NDK 27.0.12077973 ve CMake 3.22.1 ile assembleRelease çalıştırılmalıdır.
-- İlk cihaz testinde Logcat filtresi: UmitCar ve ActivityTaskManager.
+DOĞRULAMA DURUMU:
+- Burada Android SDK/Gradle yok; derleme ve araç testi YAPILMADI. CI'da assembleRelease çalıştırın.
+- Logcat filtresi: UmitCar. Beklenen akış: "CarMainActivity telefon ekranında başlatıldı" ->
+  "Arayüz Presentation'a taşındı; display=N".
+- Riskler: (a) arka plandan etkinlik başlatma engeli (yedek bildirim bunun için), (b) WebView'in
+  telefon penceresinde oluşturulup başka ekrandaki pencereye taşınması bazı ROM'larda ilk karede
+  yeniden düzen gerektirebilir.

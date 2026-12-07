@@ -22,6 +22,8 @@
     <!-- Android Auto (araç ekranı) -->
     <uses-permission android:name="androidx.car.app.ACCESS_SURFACE"/>
     <uses-permission android:name="androidx.car.app.NAVIGATION_TEMPLATES"/>
+    <!-- Arka planda etkinlik başlatma engellenirse araç ekranı için bildirim yedeği -->
+    <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT"/>
     <uses-feature android:name="android.hardware.microphone" android:required="false"/>
 
     <uses-feature android:name="android.software.leanback" android:required="false"/>
@@ -65,13 +67,14 @@
             </intent-filter>
         </service>
 
-        <!-- Araç ekranındaki sanal ekranda açılan ÜmitTV arayüzü -->
+        <!-- Araç (Android Auto): etkinlik telefonda açılır, arayüzü araç ekranındaki sanal ekranda bir Presentation penceresinde gösterir -->
         <activity
             android:name=".CarMainActivity"
             android:exported="false"
-            android:allowEmbedded="true"
-            android:launchMode="standard"
+            android:launchMode="singleTask"
             android:taskAffinity="com.umitm0d.tvizle.car"
+            android:excludeFromRecents="true"
+            android:showWhenLocked="true"
             android:resizeableActivity="true"
             android:windowSoftInputMode="adjustResize"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode|density"/>

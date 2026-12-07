@@ -554,9 +554,12 @@ class NativeVideo(
         earlyHold = true
         showWanted = true
         val dm = act.resources.displayMetrics
-        val lp = (holder.layoutParams as? FrameLayout.LayoutParams) ?: FrameLayout.LayoutParams(dm.widthPixels, dm.heightPixels)
+        // Araçta arayüz telefonda kurulup araç ekranındaki pencereye taşınır: telefonun piksel boyutu yerine kökü doldur.
+        val fw = if (act is CarMainActivity) ViewGroup.LayoutParams.MATCH_PARENT else dm.widthPixels
+        val fh = if (act is CarMainActivity) ViewGroup.LayoutParams.MATCH_PARENT else dm.heightPixels
+        val lp = (holder.layoutParams as? FrameLayout.LayoutParams) ?: FrameLayout.LayoutParams(fw, fh)
         lp.gravity = Gravity.TOP or Gravity.START
-        lp.leftMargin = 0; lp.topMargin = 0; lp.width = dm.widthPixels; lp.height = dm.heightPixels
+        lp.leftMargin = 0; lp.topMargin = 0; lp.width = fw; lp.height = fh
         holder.layoutParams = lp
         refreshVisibility()
         applyFit()

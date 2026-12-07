@@ -84,6 +84,13 @@ open class MainActivity : Activity() {
     private val onTvDevice: Boolean by lazy { runCatching { DecoderTweaks.isTv(this) }.getOrDefault(false) }
 
 
+    /** Android Auto: arayüz telefonda oluşturulup araç ekranındaki Presentation'a taşınır (bkz. CarMainActivity).
+     *  true iken etkinlik telefonda durup/duraklasa da yayın ve WebView durdurulmaz. */
+    protected open val carHosted: Boolean get() = false
+
+    /** Arayüz kökü (WebView + video katmanları); henüz kurulmadıysa (ör. mod engeli ekranı) null. */
+    fun carRoot(): FrameLayout? = if (this::root.isInitialized) root else null
+
     /** TV kutusunda arayüzü küçült (bkz. UiScale): yoğunluk, sayfa en az ~1600 CSS px genişlikte olacak şekilde ayarlanır. */
     override fun attachBaseContext(base: android.content.Context) {
         super.attachBaseContext(UiScale.wrap(base, this is CarMainActivity))
@@ -2263,6 +2270,7 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
     }
 
     override fun onStop() {
+        if (carHosted) { super.onStop(); return }   // araç: telefon ekranı kapansa da yayın sürsün
         // PiP penceresindeki sistem X düğmesi pencereyi kapattığında Activity durur.
         // Bu durumda oynatıcıları da kesin olarak bırakıp görevi görev listesinden kaldır.
         if (inPip()) {
@@ -2315,6 +2323,7 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
     }
 
     override fun onPause() {
+        if (carHosted) { super.onPause(); return }   // araç: oynatıcı ve WebView araç ekranında çalışmaya devam eder
         stopUpdateWatch()
         mediaSession?.isActive = false           // arka plandayken müzik/navigasyon uygulamasının tuşlarını çalma
         if (btnReceiverOn) { runCatching { unregisterReceiver(mediaBtnReceiver) }; btnReceiverOn = false }

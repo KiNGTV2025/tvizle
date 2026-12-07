@@ -1,27 +1,45 @@
 package com.umitm0d.tvizle
 
-import android.app.ActivityOptions
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.graphics.Rect
 import android.hardware.display.DisplayManager
 import android.hardware.display.VirtualDisplay
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
-import android.os.Build
 import android.util.Log
+import android.view.Display
 import android.view.InputDevice
 import android.view.MotionEvent
 import androidx.car.app.CarContext
+import androidx.car.app.CarToast
 import androidx.car.app.SurfaceCallback
 import androidx.car.app.SurfaceContainer
 
 /**
- * Araç ekranının yüzeyine (Surface) bağlı bir VirtualDisplay oluşturur, ÜmitTV'nin CarMainActivity'sini
- * o sanal ekranda açar ve araç ekranındaki dokunuşları (tık / kaydırma) o etkinliğe aktarır.
+ * Araç ekranının yüzeyine (Surface) bağlı bir VirtualDisplay oluşturur. Android 11 bu sanal ekrana ETKİNLİK
+ * başlatmayı reddettiği için (SecurityException), CarMainActivity telefonun normal ekranında açılır ve arayüzü
+ * sanal ekrandaki bir Presentation penceresine taşır (bkz. CarMainActivity.attachToDisplay).
+ * Araç ekranındaki dokunuşlar (tık / kaydırma) o pencereye aktarılır.
  */
 class CarMirror(private val ctx: CarContext) : SurfaceCallback {
+    companion object {
+        private const val TAG = "UmitCar"
+        const val NOTIF_ID = 7101
+        private const val CHANNEL_ID = "umitcar"
+
+        /** Araç ekranının sanal ekranı; CarMainActivity.onCreate ve attachToDisplay bunu kullanır. */
+        @Volatile var display: Display? = null
+        /** Araç ekranının bildirdiği yoğunluk; CarMainActivity oluşmadan ÖNCE yazılır (bkz. UiScale). */
+        @Volatile var dpi: Int = 0
+    }
+
     private val h = Handler(Looper.getMainLooper())
     private var vd: VirtualDisplay? = null
     private var w = 0
@@ -31,50 +49,81 @@ class CarMirror(private val ctx: CarContext) : SurfaceCallback {
     private var dragging = false
     private var downTime = 0L
     private val upRun = Runnable { endDrag() }
-    private var launchAttempts = 0
-    private var launchPending = false
-    private val launchRun = object : Runnable {
-        override fun run() {
-            launchPending = false
-            val display = vd?.display
-            if (display == null || !display.isValid) {
-                retryLaunch("sanal ekran henüz hazır değil")
-                return
-            }
-            if (CarMainActivity.current?.isFinishing == false) return
-            try {
-                val i = Intent(ctx, CarMainActivity::class.java).apply {
-                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
-                }
-                // ActivityManager.isActivityStartAllowedOnDisplay() Android SDK'nin
-                // public API'si değildir; kullanılması derlemeyi kırar. İzin kontrolünü
-                // startActivity çağrısının SecurityException sonucuna bırakıyoruz.
-                val opts = ActivityOptions.makeBasic()
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                    opts.setLaunchDisplayId(display.displayId)
-                    ctx.startActivity(i, opts.toBundle())
-                } else {
-                    ctx.startActivity(i)
-                }
-                Log.i("UmitCar", "CarMainActivity başlatma isteği gönderildi; API=${Build.VERSION.SDK_INT}, display=${display.displayId}")
-                launchAttempts = 0
-            } catch (t: Throwable) {
-                Log.e("UmitCar", "CarMainActivity başlatılamadı; API=${Build.VERSION.SDK_INT}", t)
-                // SecurityException bir zamanlama sorunu değildir; tekrar tekrar denemek aynı
-                // reddi üretir. allowEmbedded/ROM kısıtı logda açıkça görünür olsun.
-                if (t !is SecurityException) {
-                    retryLaunch(t.javaClass.simpleName + ": " + (t.message ?: "başlatma hatası"))
-                }
-            }
+    private var hostAttempts = 0
+    private var launchedAt = 0L
+
+    private val hostRun = Runnable { ensureHost() }
+    private val launchCheckRun = Runnable { onLaunchTimeout() }
+
+    /** Arayüzün araç ekranında olmasını sağlar: etkinlik varsa Presentation'a taşır, yoksa telefonda başlatır. */
+    private fun ensureHost() {
+        val d = vd?.display
+        if (d == null || !d.isValid) {
+            if (hostAttempts++ < 8) h.postDelayed(hostRun, 350L)
+            else Log.e(TAG, "sanal ekran hazır olmadı")
+            return
         }
+        display = d
+        val act = CarMainActivity.current
+        if (act != null && !act.isFinishing) {
+            act.attachToDisplay(d)
+            return
+        }
+        launchPhoneActivity()
     }
 
-    private fun retryLaunch(reason: String) {
-        if (launchAttempts >= 8 || launchPending) return
-        launchAttempts++
-        launchPending = true
-        Log.w("UmitCar", "CarMainActivity başlatma denemesi $launchAttempts/8: $reason")
-        h.postDelayed(launchRun, 350L)
+    private fun launchPhoneActivity() {
+        val now = SystemClock.uptimeMillis()
+        if (now - launchedAt < 4000L) return      // başlatma zaten sürüyor
+        launchedAt = now
+        val app = ctx.applicationContext
+        val i = Intent(app, CarMainActivity::class.java).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_NO_ANIMATION)
+        }
+        try {
+            // Etkinlik sanal ekrana DEĞİL, telefonun varsayılan ekranına başlatılır (launchDisplayId yok).
+            app.startActivity(i)
+            Log.i(TAG, "CarMainActivity telefon ekranında başlatıldı; API=${Build.VERSION.SDK_INT}")
+        } catch (t: Throwable) {
+            Log.e(TAG, "CarMainActivity başlatılamadı; API=${Build.VERSION.SDK_INT}", t)
+        }
+        // Arka plandan etkinlik başlatma sessizce engellenebilir (istisna atılmaz): süre dolunca yedek yola geç.
+        h.removeCallbacks(launchCheckRun)
+        h.postDelayed(launchCheckRun, 3000L)
+    }
+
+    private fun onLaunchTimeout() {
+        val act = CarMainActivity.current
+        if (act != null && !act.isFinishing) {
+            vd?.display?.takeIf { it.isValid }?.let { act.attachToDisplay(it) }
+            return
+        }
+        Log.w(TAG, "CarMainActivity 3 sn içinde açılmadı (arka plan başlatma engeli olabilir); bildirim yedeği gösteriliyor")
+        runCatching { CarToast.makeText(ctx, "Telefondaki ÜmitTV bildirimine dokunun", CarToast.LENGTH_LONG).show() }
+        showLaunchNotification()
+    }
+
+    /** Yedek yol: tam ekran niyetli bildirim; telefonda dokununca CarMainActivity açılır ve araç ekranına bağlanır. */
+    private fun showLaunchNotification() {
+        runCatching {
+            val app = ctx.applicationContext
+            val nm = app.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                nm.createNotificationChannel(NotificationChannel(CHANNEL_ID, "Araç ekranı", NotificationManager.IMPORTANCE_HIGH))
+            }
+            val i = Intent(app, CarMainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+            val flags = PendingIntent.FLAG_UPDATE_CURRENT or (if (Build.VERSION.SDK_INT >= 23) PendingIntent.FLAG_IMMUTABLE else 0)
+            val pi = PendingIntent.getActivity(app, 0, i, flags)
+            @Suppress("DEPRECATION")
+            val b = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) Notification.Builder(app, CHANNEL_ID) else Notification.Builder(app)
+            b.setSmallIcon(R.drawable.car_attr)
+                .setContentTitle("ÜmitTV")
+                .setContentText("Araç ekranında açmak için dokunun")
+                .setContentIntent(pi)
+                .setFullScreenIntent(pi, true)
+                .setAutoCancel(true)
+            nm.notify(NOTIF_ID, b.build())
+        }
     }
 
     override fun onSurfaceAvailable(c: SurfaceContainer) {
@@ -84,6 +133,7 @@ class CarMirror(private val ctx: CarContext) : SurfaceCallback {
         try {
             val cur = vd
             if (cur == null) {
+                dpi = c.dpi          // CarMainActivity oluşmadan önce: arayüz bu yoğunlukla kurulur
                 val dm = ctx.getSystemService(Context.DISPLAY_SERVICE) as DisplayManager
                 val flags = DisplayManager.VIRTUAL_DISPLAY_FLAG_OWN_CONTENT_ONLY or
                     DisplayManager.VIRTUAL_DISPLAY_FLAG_PRESENTATION
@@ -93,22 +143,18 @@ class CarMirror(private val ctx: CarContext) : SurfaceCallback {
                 cur.surface = surface
                 cur.resize(c.width, c.height, c.dpi)
             }
-            launchAttempts = 0
-            h.removeCallbacks(launchRun)
-            launchPending = false
-            // Surface callback ile VirtualDisplay'nin gerçekten hazır olması arasında bazı
-            // Android 11 cihazlarında kısa gecikme olabiliyor; başlatmayı ana kuyruğa al.
-            h.post(launchRun)
+            hostAttempts = 0
+            h.removeCallbacks(hostRun)
+            // Surface callback ile VirtualDisplay'nin gerçekten hazır olması arasında kısa gecikme olabiliyor.
+            h.post(hostRun)
         } catch (t: Throwable) {
-            Log.e("UmitCar", "sanal ekran açılamadı", t)
+            Log.e(TAG, "sanal ekran açılamadı", t)
         }
     }
 
-
     override fun onSurfaceDestroyed(c: SurfaceContainer) {
         endDrag()
-        h.removeCallbacks(launchRun)
-        launchPending = false
+        h.removeCallbacks(hostRun)
         try { vd?.surface = null } catch (_: Throwable) {}
     }
 
@@ -123,7 +169,7 @@ class CarMirror(private val ctx: CarContext) : SurfaceCallback {
         if (action == MotionEvent.ACTION_DOWN) downTime = now
         val e = MotionEvent.obtain(downTime, now, action, x, y, 0)
         e.source = InputDevice.SOURCE_TOUCHSCREEN
-        try { a.dispatchTouchEvent(e) } finally { e.recycle() }
+        try { a.dispatchCarTouch(e) } finally { e.recycle() }
     }
 
     private fun endDrag() {
@@ -149,10 +195,16 @@ class CarMirror(private val ctx: CarContext) : SurfaceCallback {
 
     fun release() {
         endDrag()
-        h.removeCallbacks(launchRun)
-        launchPending = false
+        h.removeCallbacks(hostRun)
+        h.removeCallbacks(launchCheckRun)
+        // Presentation sanal ekran kaldırılmadan önce kapanır (CarMainActivity.onDestroy dismiss eder).
+        CarMainActivity.current?.finish()
         try { vd?.release() } catch (_: Throwable) {}
         vd = null
-        CarMainActivity.current?.finish()
+        display = null
+        dpi = 0
+        runCatching {
+            (ctx.applicationContext.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).cancel(NOTIF_ID)
+        }
     }
 }
