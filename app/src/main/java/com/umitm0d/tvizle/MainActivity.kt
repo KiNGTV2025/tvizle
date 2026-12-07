@@ -1318,6 +1318,24 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
         }, delay)
     }
 
+    // ───────── v20.5: takılan ses servisini (Katniss) kurtarma ─────────
+    // Günlükte görülen tablo: Katniss birkaç komut çalışır, sonra bir oturum sonuçsuz biter ve ondan sonraki TÜM oturumlarda
+    // onRmsChanged hep -2.0 kalır (mikrofon yolu ölü), kendiliğinden düzelene / TV kutusu yeniden başlayana kadar.
+    // Tek ses tanıma servisi Katniss olduğundan alternatif servis yok; bu yüzden servisin süreci arka planda sonlandırılıp
+    // Android'in temiz bir süreçle yeniden başlatması sağlanır.
+    private var lastSvcKillAt = 0L
+    private fun killVoiceServices(why: String) {
+        lastSvcKillAt = SystemClock.uptimeMillis()
+        try {
+            val am = getSystemService(ACTIVITY_SERVICE) as android.app.ActivityManager
+            for (pkg in listOf("com.google.android.katniss", "com.google.android.googlequicksearchbox")) {
+                runCatching { am.killBackgroundProcesses(pkg) }
+            }
+            slog("ses servisi süreçleri sonlandırıldı ($why)")
+        } catch (t: Throwable) { slog("ses servisi sonlandırılamadı: ${t.javaClass.simpleName}") }
+    }
+    private fun canKillVoiceServices() = lastSvcKillAt == 0L || SystemClock.uptimeMillis() - lastSvcKillAt > 15_000L
+
     // ───────── Tanı / kurtarma yardımcıları ─────────
     private var keyAt = 0L               // son asistan/ses tuşu basış zamanı (tuştan→mikrofon hazır gecikmesini ölçmek için)
     private var silentFails = 0          // üst üste "hiç ses gelmeyen" oturum sayısı
@@ -1446,6 +1464,7 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
         }
         if (silentFails >= 2) slog("üst üste $silentFails sessiz oturum → tam sıfırlama")
         if (silentFails >= 2) destroyParked("tam sıfırlama")
+        if (silentFails >= 2 && canKillVoiceServices()) killVoiceServices("üst üste $silentFails sessiz oturum")
         destroyRecognizer(immediate = true)
         val token = startToken
         val wait = (lastRecDestroyAt + REC_COOLDOWN_MS - SystemClock.uptimeMillis()).coerceIn(0L, REC_COOLDOWN_MS + REC_DESTROY_DELAY_MS)
@@ -1507,6 +1526,16 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
                 if (!live()) return
                 sessLive = false
                 slog("hata kodu=$e heard=$heard ready=$ready gotAny=$gotAny rmsMax=$rmsMax " + micDiag())
+                // v20.5: hiç ses gelmedi (rms hep -2) → Katniss mikrofon yolu takılmış. Süreci sıfırla, kullanıcıya hata göstermeden bir kez daha dene.
+                if (!heard && !gotAny && rmsMax <= -1.5f && attempt == 0 && canKillVoiceServices() &&
+                    (e == SpeechRecognizer.ERROR_NO_MATCH || e == SpeechRecognizer.ERROR_SPEECH_TIMEOUT)) {
+                    silentFails++
+                    destroyRecognizer(sessionEnded = true)
+                    val t = startToken
+                    uiHandler.postDelayed({ if (t == startToken) killVoiceServices("mikrofon ölü rms=$rmsMax") }, 800L)
+                    uiHandler.postDelayed({ if (t == startToken) beginSpeech(lang, interim, maxAlt, attempt + 1) }, 800L + REC_COOLDOWN_MS + 700L)
+                    return
+                }
                 // Servis meşgul / istemci hatası: JS'e hata göstermeden yerel olarak yeniden dene
                 if (!gotAny && attempt < 2 && (e == SpeechRecognizer.ERROR_RECOGNIZER_BUSY ||
                             e == SpeechRecognizer.ERROR_CLIENT || e == 10 /* ERROR_TOO_MANY_REQUESTS */)) {

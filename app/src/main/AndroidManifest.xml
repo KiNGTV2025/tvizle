@@ -9,6 +9,8 @@
     <!-- Sesli komut / mikrofon -->
     <uses-permission android:name="android.permission.RECORD_AUDIO"/>
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS"/>
+    <!-- v20.5: takılan ses tanıma servisini (Katniss) sıfırlamak için -->
+    <uses-permission android:name="android.permission.KILL_BACKGROUND_PROCESSES"/>
     <!-- Telefon kumandası: QR kod tarama -->
     <uses-permission android:name="android.permission.CAMERA"/>
     <uses-feature android:name="android.hardware.camera" android:required="false"/>
