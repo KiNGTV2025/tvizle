@@ -191,9 +191,9 @@ class CarNavView(ctx: Context) : WebView(ctx) {
                 t.setAudioAttributes(navAttrs())
                 t.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
                     override fun onStart(id: String?) {}
-                    override fun onDone(id: String?) { h.post { abandonFocus() } }
+                    override fun onDone(id: String?) { h.post { releaseAudioDuck() } }
                     @Deprecated("Deprecated in Java")
-                    override fun onError(id: String?) { h.post { abandonFocus() } }
+                    override fun onError(id: String?) { h.post { releaseAudioDuck() } }
                 })
                 val q = ArrayList(say); say.clear()
                 q.lastOrNull()?.let { speakNow(it) }
@@ -209,11 +209,11 @@ class CarNavView(ctx: Context) : WebView(ctx) {
             initTts()
             return
         }
-        requestFocus()
+        requestAudioDuck()
         t.speak(text, TextToSpeech.QUEUE_FLUSH, null, "umitnav")
     }
 
-    private fun requestFocus() {
+    private fun requestAudioDuck() {
         runCatching {
             val am = app.getSystemService(Context.AUDIO_SERVICE) as AudioManager
             if (Build.VERSION.SDK_INT >= 26) {
@@ -229,7 +229,7 @@ class CarNavView(ctx: Context) : WebView(ctx) {
         }
     }
 
-    private fun abandonFocus() {
+    private fun releaseAudioDuck() {
         runCatching {
             val am = app.getSystemService(Context.AUDIO_SERVICE) as AudioManager
             if (Build.VERSION.SDK_INT >= 26) {
