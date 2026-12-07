@@ -69,6 +69,7 @@
         <activity
             android:name=".CarMainActivity"
             android:exported="false"
+            android:allowEmbedded="true"
             android:launchMode="standard"
             android:taskAffinity="com.umitm0d.tvizle.car"
             android:resizeableActivity="true"

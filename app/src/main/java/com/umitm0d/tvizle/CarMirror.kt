@@ -1,6 +1,7 @@
 package com.umitm0d.tvizle
 
 import android.app.ActivityOptions
+import android.app.ActivityManager
 import android.content.Context
 import android.content.Intent
 import android.graphics.Rect
@@ -21,7 +22,7 @@ import androidx.car.app.SurfaceContainer
  * Araç ekranının yüzeyine (Surface) bağlı bir VirtualDisplay oluşturur, ÜmitTV'nin CarMainActivity'sini
  * o sanal ekranda açar ve araç ekranındaki dokunuşları (tık / kaydırma) o etkinliğe aktarır.
  */
-class CarMirror(private val ctx: CarContext, private val onStatus: (String?) -> Unit = {}) : SurfaceCallback {
+class CarMirror(private val ctx: CarContext) : SurfaceCallback {
     private val h = Handler(Looper.getMainLooper())
     private var vd: VirtualDisplay? = null
     private var w = 0
@@ -33,93 +34,56 @@ class CarMirror(private val ctx: CarContext, private val onStatus: (String?) -> 
     private val upRun = Runnable { endDrag() }
     private var launchAttempts = 0
     private var launchPending = false
-    private var released = false
-
-    private fun setStatus(msg: String?) {
-        if (released) return
-        try { onStatus(msg) } catch (_: Throwable) {}
-    }
-
-    /** Etkinlik gerçekten sanal ekranda mı? (Başlatma isteği hata vermeden sessizce reddedilmiş olabilir.) */
-    private fun launchedOk(display: android.view.Display): Boolean {
-        val a = CarMainActivity.current ?: return false
-        return !a.isFinishing && !a.isDestroyed && a.displayIdSafe() == display.displayId
-    }
-
     private val launchRun = object : Runnable {
         override fun run() {
             launchPending = false
-            if (released) return
             val display = vd?.display
             if (display == null || !display.isValid) {
                 retryLaunch("sanal ekran henüz hazır değil")
                 return
             }
-            val cur = CarMainActivity.current
-            if (cur != null && !cur.isFinishing && !cur.isDestroyed) {
-                if (cur.displayIdSafe() == display.displayId) {
-                    setStatus(null)
-                    return                       // zaten doğru ekranda çalışıyor
-                }
-                // Eski oturumdan / yanlış ekranda kalmış etkinlik → kapat, yenisini sanal ekranda aç
-                Log.w("UmitCar", "CarMainActivity yanlış ekranda (${cur.displayIdSafe()} != ${display.displayId}); yeniden başlatılıyor")
-                try { cur.finish() } catch (_: Throwable) {}
-            }
+            if (CarMainActivity.current?.isFinishing == false) return
             try {
                 val i = Intent(ctx, CarMainActivity::class.java).apply {
                     addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
                 }
-                val opts = android.app.ActivityOptions.makeBasic()
-                // setLaunchDisplayId Android 8.0 (API 26) ile geldi. Daha eski sürümlerde
-                // metodu çağırma; uygulama normal ekran başlatma yoluna düşsün.
+                // Android 10/11, uygulamanın oluşturduğu sanal ekrana Activity yerleştirilirken
+                // hedef Activity'nin FLAG_ALLOW_EMBEDDED bayrağını arar. Bu bayrak manifestte
+                // CarMainActivity için android:allowEmbedded=true ile verilir.
+                // API 29+ ön kontrolü, OEM ROM'unun başlatmayı reddetmesi halinde nedeni loglar.
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    val allowed = ActivityManager.isActivityStartAllowedOnDisplay(ctx, display.displayId, i)
+                    if (!allowed) {
+                        Log.e("UmitCar", "ActivityManager sanal ekranda başlatmaya izin vermedi: display=${display.displayId}; CarMainActivity allowEmbedded kontrol edilmeli")
+                        return
+                    }
+                }
+                val opts = ActivityOptions.makeBasic()
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                     opts.setLaunchDisplayId(display.displayId)
-                    try {
-                        // Önce uygulama bağlamıyla (CarContext'in sarmaladığı ana ekran bağlamı yerine)
-                        ctx.applicationContext.startActivity(i, opts.toBundle())
-                    } catch (se: SecurityException) {
-                        Log.w("UmitCar", "applicationContext reddedildi: ${se.message}; CarContext ile deneniyor")
-                        ctx.startActivity(i, opts.toBundle())
-                    }
+                    ctx.startActivity(i, opts.toBundle())
                 } else {
                     ctx.startActivity(i)
                 }
                 Log.i("UmitCar", "CarMainActivity başlatma isteği gönderildi; API=${Build.VERSION.SDK_INT}, display=${display.displayId}")
-                // startActivity hata atmasa bile sistem isteği sessizce reddedebilir → gerçekten açıldı mı kontrol et.
-                h.removeCallbacks(verifyRun)
-                h.postDelayed(verifyRun, 2000L)
+                launchAttempts = 0
             } catch (t: Throwable) {
                 Log.e("UmitCar", "CarMainActivity başlatılamadı; API=${Build.VERSION.SDK_INT}", t)
-                retryLaunch(t.javaClass.simpleName + ": " + (t.message ?: "başlatma hatası"))
+                // SecurityException bir zamanlama sorunu değildir; tekrar tekrar denemek aynı
+                // reddi üretir. allowEmbedded/ROM kısıtı logda açıkça görünür olsun.
+                if (t !is SecurityException) {
+                    retryLaunch(t.javaClass.simpleName + ": " + (t.message ?: "başlatma hatası"))
+                }
             }
         }
     }
 
-    private val verifyRun = Runnable {
-        if (released) return@Runnable
-        val display = vd?.display
-        if (display != null && display.isValid && launchedOk(display)) {
-            launchAttempts = 0
-            setStatus(null)
-            Log.i("UmitCar", "CarMainActivity sanal ekranda çalışıyor; display=${display.displayId}")
-        } else {
-            val cur = CarMainActivity.current
-            retryLaunch("etkinlik sanal ekranda görünmedi (display=${display?.displayId}, etkinlik=${if (cur == null) "yok" else "var/ekran=" + cur.displayIdSafe()})")
-        }
-    }
-
     private fun retryLaunch(reason: String) {
-        if (released || launchPending) return
-        if (launchAttempts >= 8) {
-            Log.e("UmitCar", "CarMainActivity başlatılamadı, vazgeçildi: $reason")
-            setStatus("Araç ekranında açılamadı: $reason")
-            return
-        }
+        if (launchAttempts >= 8 || launchPending) return
         launchAttempts++
         launchPending = true
         Log.w("UmitCar", "CarMainActivity başlatma denemesi $launchAttempts/8: $reason")
-        if (launchAttempts >= 3) setStatus("Açılıyor… (deneme $launchAttempts/8) $reason")
-        h.postDelayed(launchRun, 700L)
+        h.postDelayed(launchRun, 350L)
     }
 
     override fun onSurfaceAvailable(c: SurfaceContainer) {
@@ -130,42 +94,22 @@ class CarMirror(private val ctx: CarContext, private val onStatus: (String?) -> 
             val cur = vd
             if (cur == null) {
                 val dm = ctx.getSystemService(Context.DISPLAY_SERVICE) as DisplayManager
-                val base = DisplayManager.VIRTUAL_DISPLAY_FLAG_OWN_CONTENT_ONLY or
+                val flags = DisplayManager.VIRTUAL_DISPLAY_FLAG_OWN_CONTENT_ONLY or
                     DisplayManager.VIRTUAL_DISPLAY_FLAG_PRESENTATION
-                // Özel (private) sanal ekranda etkinlik başlatma bazı sürümlerde SecurityException veriyor;
-                // önce PUBLIC dene, sistem reddederse eski özel yola dön.
-                vd = try {
-                    dm.createVirtualDisplay("UmitTV-Car", c.width, c.height, c.dpi, surface,
-                        base or DisplayManager.VIRTUAL_DISPLAY_FLAG_PUBLIC)
-                } catch (t: Throwable) {
-                    Log.w("UmitCar", "PUBLIC sanal ekran reddedildi, özel ekrana dönülüyor", t)
-                    null
-                } ?: dm.createVirtualDisplay("UmitTV-Car", c.width, c.height, c.dpi, surface, base)
+                vd = dm.createVirtualDisplay("UmitTV-Car", c.width, c.height, c.dpi, surface, flags)
                     ?: throw IllegalStateException("VirtualDisplay oluşturulamadı")
-                Log.i("UmitCar", "VirtualDisplay oluşturuldu; id=${vd?.display?.displayId}, flags=${vd?.display?.flags}")
             } else {
                 cur.surface = surface
                 cur.resize(c.width, c.height, c.dpi)
             }
             launchAttempts = 0
             h.removeCallbacks(launchRun)
-            h.removeCallbacks(verifyRun)
             launchPending = false
-            // Etkinlik kapanırsa (Çıkış/Geri/çökme) araç ekranı sessizce siyah kalmasın.
-            CarMainActivity.onGone = {
-                h.post {
-                    if (!released && vd != null && CarMainActivity.current == null) {
-                        Log.w("UmitCar", "CarMainActivity kapandı")
-                        setStatus("ÜmitTV kapandı. Yeniden açmak için Çıkış'a basıp uygulamayı tekrar başlatın.")
-                    }
-                }
-            }
             // Surface callback ile VirtualDisplay'nin gerçekten hazır olması arasında bazı
             // Android 11 cihazlarında kısa gecikme olabiliyor; başlatmayı ana kuyruğa al.
             h.post(launchRun)
         } catch (t: Throwable) {
             Log.e("UmitCar", "sanal ekran açılamadı", t)
-            setStatus("Sanal ekran açılamadı: ${t.javaClass.simpleName}: ${t.message ?: ""}".take(160))
         }
     }
 
@@ -173,7 +117,6 @@ class CarMirror(private val ctx: CarContext, private val onStatus: (String?) -> 
     override fun onSurfaceDestroyed(c: SurfaceContainer) {
         endDrag()
         h.removeCallbacks(launchRun)
-        h.removeCallbacks(verifyRun)
         launchPending = false
         try { vd?.surface = null } catch (_: Throwable) {}
     }
@@ -214,11 +157,8 @@ class CarMirror(private val ctx: CarContext, private val onStatus: (String?) -> 
     }
 
     fun release() {
-        released = true
-        CarMainActivity.onGone = null
         endDrag()
         h.removeCallbacks(launchRun)
-        h.removeCallbacks(verifyRun)
         launchPending = false
         try { vd?.release() } catch (_: Throwable) {}
         vd = null

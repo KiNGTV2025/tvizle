@@ -2162,11 +2162,7 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
     }
 
     /** Sayfa tarafı toast'u eski sayfada mesajı ezebildiği için hatayı yerel Toast ile de göster. */
-    /** Android Auto sanal ekranındaki etkinlik: PiP / arka plan durdurma / görev kapatma davranışları uygulanmaz. */
-    private val isCarScreen: Boolean get() = this is CarMainActivity
-
     private fun enterNativePip(): Boolean {
-        if (isCarScreen) { lastPipFailure = "Araç ekranında PiP kullanılamaz"; return false }
         if (onTvDevice) { lastPipFailure = "Televizyonda PiP kullanılamaz"; return false }
         if (System.currentTimeMillis() <= noPipUntil) { lastPipFailure = "PiP geçici olarak kapalı"; return false }
         val ok = enterNativePipInner()
@@ -2226,7 +2222,6 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
     @Suppress("DEPRECATION")
     override fun onUserLeaveHint() {
         super.onUserLeaveHint()
-        if (isCarScreen) return   // araç sanal ekranında PiP açılmaz (ekranı siyaha çeviriyordu)
         // Ana ekrandan/başka uygulamaya geçişte yayın küçük pencerede sürsün.
         // Uygulama içi YouTube, dosya seçici ve kurulum akışlarını PiP'ye zorlamıyoruz.
         if (inPip() || ytOpened || YouTubeActivity.alive || fileCb != null || awaitingInstallPermission) return
@@ -2268,12 +2263,6 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
     }
 
     override fun onStop() {
-        if (isCarScreen) {
-            // Araç ekranı: görevi kapatma, WebView zamanlayıcılarını (süreç geneli) durdurma.
-            android.util.Log.i("UmitCar", "CarMainActivity onStop")
-            super.onStop()
-            return
-        }
         // PiP penceresindeki sistem X düğmesi pencereyi kapattığında Activity durur.
         // Bu durumda oynatıcıları da kesin olarak bırakıp görevi görev listesinden kaldır.
         if (inPip()) {
@@ -2334,7 +2323,7 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
         if (current?.get() === this) current = null
         publishMicFg(true); unregisterMicReceiver()
         destroyRecognizer(immediate = true)
-        if (!isCarScreen && !pipLayoutActive && !(Build.VERSION.SDK_INT >= Build.VERSION_CODES.N && isInPictureInPictureMode)) {
+        if (!pipLayoutActive && !(Build.VERSION.SDK_INT >= Build.VERSION_CODES.N && isInPictureInPictureMode)) {
             // YouTube ayrı Activity olarak açıldığında ÜmitTV canlı yayını yalnızca
             // pause edilmez: tamamen durdurulur. Böylece bazı ExoPlayer/HTML medya
             // oturumlarının arka planda ses vermesi ve geri dönüşte yeniden başlaması önlenir.
@@ -2354,10 +2343,7 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
             }
             if (!enteringYouTube) { nv.onHostStop(); gv.onHostStop() }
         }
-        // Araç sanal ekranında etkinlik, telefon ekranı/odak değişince "paused" olabilir ama araçta hâlâ görünür;
-        // WebView'i dondurma, yoksa araç ekranı siyah kalır.
-        if (!isCarScreen) web.onPause()
-        super.onPause()
+        web.onPause(); super.onPause()
     }
 
     override fun onDestroy() {
