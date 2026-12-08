@@ -54,6 +54,21 @@
         <meta-data android:name="androidx.car.app.TintableAttributionIcon" android:resource="@drawable/car_attr"/>
         <meta-data android:name="com.google.android.gms.car.notification.SmallIcon" android:resource="@drawable/car_attr"/>
 
+        <!-- Fermata tarzı Android Auto Projection girişi: uygulamanın Android Auto listesinde görünmesini sağlar. -->
+        <service
+            android:name=".UmitProjectionService"
+            android:enabled="true"
+            android:exported="true"
+            android:label="ÜmitTV"
+            android:icon="@drawable/car_icon">
+            <meta-data android:name="androidx.car.app.minCarApiLevel" android:value="5" />
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="com.google.android.gms.car.category.CATEGORY_PROJECTION" />
+                <category android:name="com.google.android.gms.car.category.CATEGORY_PROJECTION_OEM" />
+            </intent-filter>
+        </service>
+
         <service
             android:name=".UmitCarService"
             android:exported="true"
@@ -72,6 +87,13 @@
         </service>
 
         <!-- Araç (Android Auto): etkinlik telefonda açılır, arayüzü araç ekranındaki sanal ekranda bir Presentation penceresinde gösterir -->
+        <activity
+            android:name=".UmitProjectionActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:launchMode="singleTop"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode|density" />
+
         <activity
             android:name=".CarMainActivity"
             android:exported="false"

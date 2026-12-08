@@ -135,3 +135,10 @@ gerçek Photon sonuçları (OSM'deki mahalle adları) farklı olabilir.
 - User-Agent ve Referer başlıkları her iki taşıma yolunda da korunur. HLS/TS tamponları ve mevcut SurfaceView/TextureView
   kurtarma mantığı değiştirilmedi.
 DOĞRULAMA: Bu çalışma ortamında Android SDK/Gradle yok; APK DERLENMEDİ ve araçta DENENMEDİ. Gerçek cihaz testi gereklidir.
+
+Projection discovery integration (LSPosed not required for app listing):
+- Added Fermata's projection-category service entry and automotive descriptor declarations.
+- Added the `aauto.aar` SDK artifact and androidx.car.app:app-projected:1.7.0.
+- Added UmitProjectionService/UmitProjectionActivity; the activity starts CarMainActivity and reparents its existing WebView/video root into the Projection host.
+- Xposed metadata and Xposed API are intentionally NOT added; they are not required just to register the Projection service.
+- This source patch has not been built or tested on a real Android Auto head unit. Projection host API compatibility and view reparenting still require device verification.
