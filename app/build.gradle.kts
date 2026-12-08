@@ -93,6 +93,9 @@ dependencies {
     implementation("androidx.media3:media3-exoplayer-hls:$media3")
     // Fermata'daki ağ taşıması: desteklenen cihazlarda Cronet, değilse ExoConfig otomatik HTTP fallback.
     implementation("androidx.media3:media3-datasource-cronet:$media3")
+    // Cronet API + Google Play Services provider (CronetUtil needs org.chromium.net types at compile time).
+    implementation("com.google.android.gms:play-services-cronet:18.0.1")
+    implementation("org.chromium.net:cronet-api:101.4951.41")
     implementation("androidx.media3:media3-exoplayer-dash:$media3")
     implementation("androidx.media3:media3-exoplayer-smoothstreaming:$media3")
     implementation("androidx.media3:media3-exoplayer-rtsp:$media3")

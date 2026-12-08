@@ -142,3 +142,13 @@ Projection discovery integration (LSPosed not required for app listing):
 - Added UmitProjectionService/UmitProjectionActivity; the activity starts CarMainActivity and reparents its existing WebView/video root into the Projection host.
 - Xposed metadata and Xposed API are intentionally NOT added; they are not required just to register the Projection service.
 - This source patch has not been built or tested on a real Android Auto head unit. Projection host API compatibility and view reparenting still require device verification.
+
+
+2026-12-08 DERLEME LOGU DÜZELTMESİ
+--------------------------------
+Kullanıcının gönderdiği logs_129982737484.zip içindeki Release Kotlin derleme hataları için:
+- ExoConfig.kt dosyasına Media3 DataSource, CronetDataSource, CronetUtil, org.chromium.net.CronetEngine ve java.util.concurrent.Executors importları eklendi.
+- app/build.gradle.kts içine Cronet API ve Google Play Services Cronet sağlayıcı bağımlılıkları eklendi (play-services-cronet 18.0.1, cronet-api 101.4951.41).
+- UmitProjectionActivity.kt içinde CarActivity taban sınıfında bulunmayan isFinishing/isDestroyed kontrolleri yerine Activity yaşam döngüsünde onDestroy ile ayarlanan projectionDestroyed bayrağı kullanıldı.
+
+Not: Bu ortamda Android SDK/Gradle derleme ortamı bulunmadığından APK derlemesi çalıştırılamadı. Bu değişiklikler gönderilen logda görünen derleyici hatalarını hedefler; yeni CI derlemesiyle doğrulanmalıdır.

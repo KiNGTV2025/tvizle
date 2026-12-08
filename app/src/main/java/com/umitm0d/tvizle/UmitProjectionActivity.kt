@@ -16,10 +16,11 @@ class UmitProjectionActivity : CarActivity() {
     private lateinit var host: FrameLayout
     private val handler = Handler(Looper.getMainLooper())
     private var tries = 0
+    @Volatile private var projectionDestroyed = false
 
     private val attachRun = object : Runnable {
         override fun run() {
-            if (isFinishing || isDestroyed) return
+            if (projectionDestroyed) return
             val main = CarMainActivity.current
             if (main != null && main.attachToProjectionHost(host)) return
             if (tries++ < 80) handler.postDelayed(this, 250L)
@@ -47,6 +48,7 @@ class UmitProjectionActivity : CarActivity() {
     }
 
     override fun onDestroy() {
+        projectionDestroyed = true
         handler.removeCallbacks(attachRun)
         runCatching { CarMainActivity.current?.detachProjectionHost() }
         super.onDestroy()
