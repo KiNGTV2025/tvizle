@@ -110,9 +110,9 @@ object ExoConfig {
                 if (low) 1000 else 1000,    // kanal geçişinde ve sarmada erken başla
                 4000                         // kopma sonrası devam: 4 sn tamponla (tekrar tekrar durmasın)
             )
-            .setTargetBufferBytes(if (low) 48 * 1024 * 1024 else 64 * 1024 * 1024)
+            .setTargetBufferBytes(if (low) 32 * 1024 * 1024 else 64 * 1024 * 1024)
             .setPrioritizeTimeOverSizeThresholds(true)
-            .setBackBuffer(if (low) 10000 else 30000, true)   // geri sarma: izlenen son saniyeler yeniden indirilmez
+            .setBackBuffer(if (low) 5000 else 30000, true)   // geri sarma: izlenen son saniyeler yeniden indirilmez
             .build()
     }
 }
