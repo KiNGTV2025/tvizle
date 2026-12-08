@@ -126,3 +126,12 @@ Yerleşik navigasyon (assets/car_nav.html) yenilendi:
 - Logcat: "UmitCar: nav: ses sonucu: ..." (ne duyulduğunu gösterir).
 DOĞRULAMA: DERLENMEDİ, araçta DENENMEDİ. Ayrıştırıcı Node ile örnek cümlelerde ve sahte geocoder verisiyle denendi;
 gerçek Photon sonuçları (OSM'deki mahalle adları) farklı olabilir.
+
+
+──────── Araç oynatma taşıması — Fermata karşılaştırması ────────
+- Fermata'nın ExoPlayer kurulumunda kullandığı Cronet veri kaynağı yaklaşımı ÜmitTV'ye eklendi.
+- Ana yerel oynatıcı, harici oynatıcı ve çoklu ekran aynı ExoConfig ağ katmanını kullanır.
+- Cronet cihazda kurulabiliyorsa kullanılır; oluşturulamazsa mevcut DefaultHttpDataSource'a otomatik geri dönüş vardır.
+- User-Agent ve Referer başlıkları her iki taşıma yolunda da korunur. HLS/TS tamponları ve mevcut SurfaceView/TextureView
+  kurtarma mantığı değiştirilmedi.
+DOĞRULAMA: Bu çalışma ortamında Android SDK/Gradle yok; APK DERLENMEDİ ve araçta DENENMEDİ. Gerçek cihaz testi gereklidir.

@@ -40,7 +40,6 @@ import androidx.media3.common.text.CueGroup
 import androidx.media3.ui.CaptionStyleCompat
 import androidx.media3.ui.SubtitleView
 import androidx.media3.datasource.DefaultDataSource
-import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
@@ -657,7 +656,7 @@ class PlayerActivity : Activity() {
 
     private fun beginPlayback(playUrl: String, ua: String, ref: String) {
         if (player != null) return
-        val http = ExoConfig.http(ua, ref)
+        val http = ExoConfig.http(this, ua, ref)
         val renderers = DecoderTweaks.renderers(this)
             .setMediaCodecSelector(DecoderTweaks.selector { false })
             .setEnableDecoderFallback(true)

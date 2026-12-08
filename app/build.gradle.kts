@@ -88,6 +88,8 @@ dependencies {
     val media3 = "1.9.0"
     implementation("androidx.media3:media3-exoplayer:$media3")
     implementation("androidx.media3:media3-exoplayer-hls:$media3")
+    // Fermata'daki ağ taşıması: desteklenen cihazlarda Cronet, değilse ExoConfig otomatik HTTP fallback.
+    implementation("androidx.media3:media3-datasource-cronet:$media3")
     implementation("androidx.media3:media3-exoplayer-dash:$media3")
     implementation("androidx.media3:media3-exoplayer-smoothstreaming:$media3")
     implementation("androidx.media3:media3-exoplayer-rtsp:$media3")

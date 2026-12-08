@@ -30,7 +30,6 @@ import androidx.media3.common.Tracks
 import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.common.VideoSize
 import androidx.media3.datasource.DefaultDataSource
-import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.datasource.HttpDataSource
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.DefaultRenderersFactory
@@ -521,7 +520,7 @@ class NativeVideo(
     }
 
     private fun buildSource(url: String, ua: String, referer: String, kind: String): androidx.media3.exoplayer.source.MediaSource {
-        val http = ExoConfig.http(ua, referer)          // harici oynatıcıyla aynı bağlantı ayarı
+        val http = ExoConfig.http(act, ua, referer)          // harici oynatıcıyla aynı bağlantı ayarı
         val extractors = ExoConfig.extractors()
         val item = MediaItem.Builder().setUri(url)
         val low = url.lowercase()
