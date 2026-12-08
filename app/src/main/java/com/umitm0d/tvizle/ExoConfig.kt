@@ -67,11 +67,12 @@ object ExoConfig {
             .setBufferDurationsMs(
                 if (low) 20000 else 15000,   // v19.12: zayıf kutuda (Hiremco) 10 sn tampon hafif takılma yapıyordu
                 if (low) 50000 else 50000,
-                if (low) 1500 else 1500,    // kanal geçişinde erken başla (zaplama hızlı kalsın)
+                if (low) 1000 else 1000,    // kanal geçişinde ve sarmada erken başla
                 4000                         // kopma sonrası devam: 4 sn tamponla (tekrar tekrar durmasın)
             )
             .setTargetBufferBytes(if (low) 48 * 1024 * 1024 else 64 * 1024 * 1024)
             .setPrioritizeTimeOverSizeThresholds(true)
+            .setBackBuffer(if (low) 10000 else 30000, true)   // geri sarma: izlenen son saniyeler yeniden indirilmez
             .build()
     }
 }

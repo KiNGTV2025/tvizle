@@ -2290,12 +2290,13 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
         if (isInPictureInPictureMode) {
             // INVISIBLE WebView'in SurfaceControl katmanı bazı cihazlarda PiP'de
             // native SurfaceView'in üstünde siyah kalabiliyor. GONE katmanı kaldırır.
+            nv.setPipMode(true)   // önce: sayfanın gizlenme bildirimi videoyu kapatmasın
             web.visibility = View.GONE
-            nv.setPipMode(true)
         } else {
-            nv.setPipMode(false)
             web.visibility = View.VISIBLE
+            nv.setPipMode(false)
             immersive()
+            uiHandler.postDelayed({ runCatching { web.evaluateJavascript("window.__umitNvKick&&window.__umitNvKick()", null) } }, 350)
         }
     }
 
@@ -2333,12 +2334,14 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
         // 16.5: pauseTimers() TÜM WebView'ler için (süreç genelinde) geçerlidir. YouTube ekranı açıkken
         // buraya gelinirse YouTube sayfasının ayrıştırma/JS'i de durup yükleme %70'te donuyordu.
         if (!YouTubeActivity.alive) runCatching { web.pauseTimers() }
+        runCatching { nv.onSurfaceLost() }   // dönüşte görüntü çözücüsü yeniden bağlanacak
         super.onStop()
     }
 
     override fun onResume() {
         super.onResume()
         setVolumeControlStream(android.media.AudioManager.STREAM_MUSIC)
+        if (::nv.isInitialized) nv.hostPaused = false
         web.onResume(); immersive(); nv.onHostStart(); gv.onHostStart()
         if (ytOpened) {
             // YouTube'dan ÜmitTV'ye dönüldü: canlı yayını ve önceki ses seviyesini sürdür.
@@ -2366,6 +2369,7 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
 
     override fun onPause() {
         if (carHosted) { super.onPause(); return }   // araç: oynatıcı ve WebView araç ekranında çalışmaya devam eder
+        if (::nv.isInitialized) nv.hostPaused = true
         stopUpdateWatch()
         mediaSession?.isActive = false           // arka plandayken müzik/navigasyon uygulamasının tuşlarını çalma
         if (btnReceiverOn) { runCatching { unregisterReceiver(mediaBtnReceiver) }; btnReceiverOn = false }

@@ -35,6 +35,7 @@ import androidx.media3.datasource.HttpDataSource
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.SeekParameters
 import androidx.media3.exoplayer.analytics.AnalyticsListener
 import androidx.media3.exoplayer.mediacodec.MediaCodecInfo
 import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
@@ -180,9 +181,16 @@ class NativeVideo(
      * Surface'i değiştirmek oynatıcıda ses devam ederken video çıkışını kaybettirebilir.
      * Yalnızca mevcut holder ve video görünümünü küçülen Activity penceresine uydur.
      */
+    private var pipOn = false
+    private var pageColor = Color.BLACK
+    /** Activity duraklatıldı/arka planda: sayfanın "videoyu gizle" bildirimi yüzeyi yok etmesin. */
+    var hostPaused = false
     fun setPipMode(enabled: Boolean) {
+        pipOn = enabled
         if (enabled) {
-            holder.visibility = if (loaded) View.VISIBLE else View.GONE
+            rectPend?.let { handler.removeCallbacks(it); rectPend = null }
+            root.setBackgroundColor(Color.BLACK)   // PiP penceresi asla saydam kalmasın
+            holder.visibility = if (loaded) View.VISIBLE else View.INVISIBLE
             // bringToFront() KALDIRILDI: PiP'den sonra video katmanı WebView'in üstünde kalıp modalları örtüyordu.
             holder.layoutParams = FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT, Gravity.CENTER)
@@ -205,7 +213,12 @@ class NativeVideo(
                     par.addView(holder, 0, lp)
                 }
             }
-            reapply()
+            root.setBackgroundColor(pageColor)
+            // PiP'te tam pencereye büyütülen video, sayfadaki eski yerine ve boyutuna dönsün (pencere yerleştikten sonra).
+            handler.postDelayed({
+                val r = lastRect
+                if (!pipOn && r != null) rect(r[0], r[1], r[2], r[3], r[4], r[5], showWanted, fitMode)
+            }, 200)
         }
     }
     private var fitMode = "contain"
@@ -374,6 +387,8 @@ class NativeVideo(
                 .setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), false) // false: audio focus'u yönetme; WebView ses/önizleme odak alınca ExoPlayer sesi %20'ye düşüp geri gelmiyordu
             .setHandleAudioBecomingNoisy(true)
             .build()
+        // Anlık sarma: hedefin ±3,5 sn içindeki anahtar kareye atla (tam kareye kadar çözmeyi beklemez).
+        p.setSeekParameters(SeekParameters(3_500_000L, 3_500_000L))
         p.addListener(object : Player.Listener {
             override fun onPlaybackStateChanged(state: Int) {
                 if (state == Player.STATE_BUFFERING) { if (stallSince == 0L) stallSince = android.os.SystemClock.elapsedRealtime() } else stallSince = 0L
@@ -417,6 +432,7 @@ class NativeVideo(
                 }
             }
             override fun onRenderedFirstFrame() {
+                frameStamp++
                 applyCarFrameRateHint()
                 firstFrame = true
                 anyFrameEver = true
@@ -888,6 +904,9 @@ class NativeVideo(
     fun rect(x: Double, y: Double, w: Double, h: Double, iw: Double, ih: Double, show: Boolean, fit: String) {
         // erken başlatma: sayfa hazır olana kadar video tam ekranda kalır; sayfanın dikdörtgeni yalnızca saklanır
         if (earlyHold) { fitMode = fit; showWanted = show; lastRect = doubleArrayOf(x, y, w, h, iw, ih); return }
+        // PiP'te yerleşimi yalnızca setPipMode yönetir; arka plandayken gelen "gizle" bildirimi de yok sayılır.
+        if (pipOn) return
+        if (hostPaused && (!show || w <= 2.0 || h <= 2.0)) return
         // donuk kare gösterilirken (kanal geçişi) sayfanın "gizle" çağrısını yok say: son kare yerinde kalsın
         if (freezeHold && (!show || w <= 2.0 || h <= 2.0)) return
         fitMode = fit
@@ -926,7 +945,7 @@ class NativeVideo(
         } else apply.run()
     }
 
-    fun background(color: Int) { root.setBackgroundColor(color) }
+    fun background(color: Int) { pageColor = color; if (!pipOn) root.setBackgroundColor(color) }
 
     // ───────────── Donarak kanal geçişi (eski hls.js oynatıcıdaki canvas karesinin yerine) ─────────────
     // Sayfa kanal değiştirirken freezeBegin() çağırır: o anki kare bitmap olarak alınıp video alanında tutulur,
@@ -1067,8 +1086,50 @@ class NativeVideo(
         resumeOnStart = loaded && p.playWhenReady
         if (resumeOnStart) p.playWhenReady = false
     }
+    // ── Arka plandan dönüş: ses var / görüntü siyah ──
+    private var videoLost = false
+    private var frameStamp = 0
+    private var rebinding = false
+    private var rebindGen = 0
+    /** Activity tamamen görünmez oldu: video yüzeyi yok edilecek. */
+    fun onSurfaceLost() { if (loaded) videoLost = true }
+
+    /** Görüntü çözücüsünü yeni yüzeyle SIFIRDAN kurar (kaynak ve konum korunur). Bazı çipler eski çözücüyü yeni
+     *  yüzeye bağlayamıyor: ses sürüyor, ekran siyah kalıyordu. */
+    private fun rebindVideo() {
+        val p = player ?: return
+        if (!loaded || !hasVideoTrack) return
+        val gen = ++rebindGen
+        val live = p.isCurrentMediaItemLive
+        handler.removeCallbacks(retryRun)
+        rebinding = true
+        try {
+            p.stop()
+            reattachSurface()
+            if (live) p.seekToDefaultPosition()
+            p.prepare()
+        } finally { rebinding = false }
+        verifyFrame(gen, frameStamp, 0)
+    }
+
+    /** Yeni kare hâlâ gelmediyse son çare: TextureView (GPU) yolu. Ağ beklemesi sürüyorsa karar ertelenir. */
+    private fun verifyFrame(gen: Int, stamp: Int, waits: Int) {
+        handler.postDelayed({
+            val p = player
+            if (p == null || gen != rebindGen || !loaded || hostPaused || frameStamp != stamp) return@postDelayed
+            if (p.playbackState == Player.STATE_BUFFERING && waits < 5) { verifyFrame(gen, stamp, waits + 1); return@postDelayed }
+            if (p.playbackState == Player.STATE_READY && !useTex && holder.visibility == View.VISIBLE) {
+                forceTex = true; setTexture(true)
+                p.seekTo(p.currentPosition)
+            }
+        }, 3000L)
+    }
+
     fun onHostStart() {
-        if (loaded) handler.postDelayed({ if (loaded && !firstFrame) reattachSurface() }, 400)   // ön plana dönüşte yüzey yeniden kurulmuş olabilir
+        if (videoLost) {
+            videoLost = false
+            handler.postDelayed({ if (loaded && !hostPaused) rebindVideo() }, 150)
+        } else if (loaded) handler.postDelayed({ if (loaded && !firstFrame) reattachSurface() }, 400)   // ön plana dönüşte yüzey yeniden kurulmuş olabilir
         if (resumeOnStart) { player?.playWhenReady = true; resumeOnStart = false }
     }
     fun release() {
@@ -1125,6 +1186,8 @@ class NativeVideo(
 
     private fun refreshVisibility() {
         updateShield()
+        // PiP'te boyut MATCH_PARENT (-1) olduğundan aşağıdaki "width > 0" koşulu videoyu gizleyip pencereyi saydam bırakıyordu.
+        if (pipOn) { holder.visibility = if (loaded) View.VISIBLE else View.INVISIBLE; return }
         val lp = holder.layoutParams
         holder.visibility = if (!gridHide && (loaded || freezeHold) && showWanted && lp.width > 0 && lp.height > 0) View.VISIBLE else View.INVISIBLE
     }
@@ -1257,6 +1320,7 @@ class NativeVideo(
     private fun pushState() {
         val p = player ?: return
         if (!loaded) return
+        if (rebinding && p.playbackState == Player.STATE_IDLE) return   // yeniden bağlama anını sayfaya "durdu" diye bildirme
         var st = when (p.playbackState) {
             Player.STATE_IDLE -> 0
             Player.STATE_BUFFERING -> 1
