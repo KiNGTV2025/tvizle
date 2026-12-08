@@ -43,7 +43,7 @@
     <application
         android:icon="@mipmap/ic_launcher"
         android:banner="@drawable/banner"
-        android:label="@string/app_name"
+        android:label="ÜmitTV"
         android:hardwareAccelerated="true"
         android:requestLegacyExternalStorage="true"
         android:allowBackup="false"
@@ -53,10 +53,11 @@
         <meta-data android:name="androidx.car.app.minCarApiLevel" android:value="5"/>
         <meta-data android:name="androidx.car.app.TintableAttributionIcon" android:resource="@drawable/car_attr"/>
         <meta-data android:name="com.google.android.gms.car.notification.SmallIcon" android:resource="@drawable/car_attr"/>
-<service
+
+        <service
             android:name=".UmitCarService"
             android:exported="true"
-            android:label="@string/app_name"
+            android:label="ÜmitTV"
             android:icon="@drawable/car_icon">
             <intent-filter>
                 <action android:name="androidx.car.app.CarAppService"/>
@@ -70,7 +71,7 @@
             </intent-filter>
         </service>
 
-
+        <!-- Araç (Android Auto): etkinlik telefonda açılır, arayüzü araç ekranındaki sanal ekranda bir Presentation penceresinde gösterir -->
         <activity
             android:name=".CarMainActivity"
             android:exported="false"
@@ -85,7 +86,6 @@
 
         <activity
             android:name=".MainActivity"
-            android:label="@string/app_name"
             android:exported="true"
             android:launchMode="singleTask"
             android:resizeableActivity="true"

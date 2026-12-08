@@ -19,6 +19,7 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.VideoSize
 import androidx.media3.datasource.DefaultDataSource
+import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
@@ -223,7 +224,12 @@ class GridVideo(
     }
 
     private fun buildSource(c: Cell, kind: String): androidx.media3.exoplayer.source.MediaSource {
-        val http = ExoConfig.http(act, c.ua, c.ref)
+        val http = DefaultHttpDataSource.Factory()
+            .setAllowCrossProtocolRedirects(true)
+            .setConnectTimeoutMs(15000)
+            .setReadTimeoutMs(20000)
+            .setUserAgent(if (c.ua.isNotBlank()) c.ua else UA)
+        if (c.ref.isNotBlank()) http.setDefaultRequestProperties(mapOf("Referer" to c.ref))
         val extractors = DefaultExtractorsFactory()
             .setTsExtractorFlags(
                 DefaultTsPayloadReaderFactory.FLAG_ALLOW_NON_IDR_KEYFRAMES or

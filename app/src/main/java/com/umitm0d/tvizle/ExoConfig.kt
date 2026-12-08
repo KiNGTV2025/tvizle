@@ -1,20 +1,14 @@
 package com.umitm0d.tvizle
 
 import androidx.media3.common.C
-import androidx.media3.common.util.UnstableApi
-import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.datasource.HttpDataSource
-import androidx.media3.datasource.cronet.CronetDataSource
-import androidx.media3.datasource.cronet.CronetUtil
 import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy
 import androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.extractor.DefaultExtractorsFactory
 import androidx.media3.extractor.ts.DefaultTsPayloadReaderFactory
 import android.content.Context
-import org.chromium.net.CronetEngine
-import java.util.concurrent.Executors
 
 /**
  * Harici (PlayerActivity) ve ana (NativeVideo) oynatıcının ORTAK ExoPlayer ayarları.
@@ -25,46 +19,12 @@ object ExoConfig {
 
     const val DEFAULT_UA = "Mozilla/5.0 (Linux; Android 11) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36"
 
-    // Fermata'daki gibi önce Cronet/QUIC tabanlı HTTP taşımasını dene; desteklenmeyen
-    // cihazlarda veya Cronet başlatılamadığında otomatik olarak Android HttpURLConnection
-    // tabanlı varsayılan taşımasına dön. Motor tüm oynatıcılar arasında paylaşılır.
-    @Volatile private var cronetEngine: CronetEngine? = null
-    private val cronetExecutor by lazy {
-        Executors.newSingleThreadExecutor { r ->
-            Thread(r, "UmitTV-Cronet").apply { isDaemon = true }
-        }
-    }
-
-    private fun cronet(context: Context): CronetEngine? {
-        cronetEngine?.let { return it }
-        return synchronized(this) {
-            cronetEngine?.let { return@synchronized it }
-            runCatching {
-                CronetUtil.buildCronetEngine(context.applicationContext, "UmitTV", true)
-            }.getOrNull()?.also { cronetEngine = it }
-        }
-    }
-
-    @OptIn(UnstableApi::class)
-    fun http(context: Context, ua: String, referer: String): DataSource.Factory {
-        val userAgent = if (ua.isNotBlank()) ua else DEFAULT_UA
-        val headers = buildMap {
-            put("User-Agent", userAgent)
-            if (referer.isNotBlank()) put("Referer", referer)
-            put("Accept", "*/*")
-        }
-        val engine = cronet(context)
-        if (engine != null) {
-            runCatching {
-                return CronetDataSource.Factory(engine, cronetExecutor)
-                    .setDefaultRequestProperties(headers)
-            }
-        }
+    fun http(ua: String, referer: String): DefaultHttpDataSource.Factory {
         val f = DefaultHttpDataSource.Factory()
             .setAllowCrossProtocolRedirects(true)
             .setConnectTimeoutMs(12000)   // kısa ağ dalgalanmalarında bağlantıyı erken kesme
             .setReadTimeoutMs(20000)      // canlı HLS segmentlerinin geç gelmesine tolerans
-            .setUserAgent(userAgent)
+            .setUserAgent(if (ua.isNotBlank()) ua else DEFAULT_UA)
         if (referer.isNotBlank()) f.setDefaultRequestProperties(mapOf("Referer" to referer))
         return f
     }

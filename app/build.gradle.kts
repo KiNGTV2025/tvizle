@@ -9,18 +9,12 @@ android {
     namespace = "com.umitm0d.tvizle"
     compileSdk = 36   // Media3 1.11.x ve güncel AndroidX bağımlılıkları için (targetSdk 30 aynen kalır)
     ndkVersion = "27.0.12077973"   // CI'daki (build.yml) sdkmanager kurulumuyla AYNI sürüm olmalı
-    flavorDimensions += "distribution"
-    productFlavors {
-        create("auto") {
-            dimension = "distribution"
-        }
-    }
     defaultConfig {
         applicationId = "com.umitm0d.tvizle"
         minSdk = 23   // Media3 1.9+ minSdk 23 (Android 6.0) istiyor
         targetSdk = 30
-        versionCode = (project.findProperty("vcode") as String?)?.toIntOrNull() ?: 2209
-        versionName = (project.findProperty("vname") as String?) ?: "22.9"
+        versionCode = (project.findProperty("vcode") as String?)?.toIntOrNull() ?: 1902
+        versionName = (project.findProperty("vname") as String?) ?: "19.2"
         // Sayfa anahtarı isteğini imzalayan gizli (CI secret'ı APP_HMAC_SECRET; kaynakta yok, APK'da XOR'lu)
         val appSec = System.getenv("APP_HMAC_SECRET") ?: ""
         val appSecEnc = Base64.getEncoder().encodeToString(
@@ -77,12 +71,9 @@ kotlin {
     compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17) }
 }
 dependencies {
-    // Fermata ile aynı: Projection SDK yalnızca auto varyantına bağlanır.
-    add("autoImplementation", "androidx.car.app:app-projected:1.7.0")
-    add("autoImplementation", files("libs/aauto.aar"))
     testImplementation("junit:junit:4.13.2")
-    // Android Auto template API (existing navigation surface)
-    implementation("androidx.car.app:app:1.7.0")
+    // Android Auto (Car App Library)
+    implementation("androidx.car.app:app:1.4.0")
     implementation("androidx.lifecycle:lifecycle-common:2.6.2")
     implementation("androidx.core:core-ktx:1.13.1")
     implementation("com.google.android.gms:play-services-code-scanner:16.1.0")   // kumanda QR tarama (WebView kamerası yerine)
@@ -97,11 +88,6 @@ dependencies {
     val media3 = "1.9.0"
     implementation("androidx.media3:media3-exoplayer:$media3")
     implementation("androidx.media3:media3-exoplayer-hls:$media3")
-    // Fermata'daki ağ taşıması: desteklenen cihazlarda Cronet, değilse ExoConfig otomatik HTTP fallback.
-    implementation("androidx.media3:media3-datasource-cronet:$media3")
-    // Cronet API + Google Play Services provider (CronetUtil needs org.chromium.net types at compile time).
-    implementation("com.google.android.gms:play-services-cronet:18.0.1")
-    implementation("org.chromium.net:cronet-api:101.4951.41")
     implementation("androidx.media3:media3-exoplayer-dash:$media3")
     implementation("androidx.media3:media3-exoplayer-smoothstreaming:$media3")
     implementation("androidx.media3:media3-exoplayer-rtsp:$media3")

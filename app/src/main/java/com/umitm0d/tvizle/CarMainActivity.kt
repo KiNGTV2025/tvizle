@@ -153,35 +153,6 @@ class CarMainActivity : MainActivity() {
         attachToDisplay(d)
     }
 
-    /** Projection hostundan gelen gerçek araç penceresine mevcut WebView/video kökünü taşır. */
-    fun attachToProjectionHost(host: FrameLayout): Boolean {
-        if (isFinishing || isDestroyed) return false
-        val r = carRoot() ?: return false
-        detaching = true
-        runCatching { presentation?.dismiss() }
-        presentation = null
-        detaching = false
-        (r.parent as? ViewGroup)?.removeView(r)
-        (navHolder.parent as? ViewGroup)?.removeView(navHolder)
-        host.removeAllViews()
-        host.addView(r, FrameLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT,
-            ViewGroup.LayoutParams.MATCH_PARENT
-        ))
-        CarKeepAliveService.start(applicationContext)
-        android.util.Log.i("UmitCar", "WebView/video kökü Projection Activity penceresine taşındı")
-        return true
-    }
-
-    /** Projection hostu kapanınca kökü telefon etkinliğine geri bırak. */
-    fun detachProjectionHost() {
-        val r = carRoot() ?: return
-        (r.parent as? ViewGroup)?.removeView(r)
-        if (!isFinishing && !isDestroyed) {
-            runCatching { setContentView(r) }
-        }
-    }
-
     /** Araç hostu görünür alanı değiştirdi (ör. navigasyonla bölünmüş ekran): pencereyi o alana sığdır. */
     fun applyVisibleArea(r: android.graphics.Rect?) { presentation?.applyArea(r) }
 

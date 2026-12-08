@@ -126,29 +126,3 @@ Yerleşik navigasyon (assets/car_nav.html) yenilendi:
 - Logcat: "UmitCar: nav: ses sonucu: ..." (ne duyulduğunu gösterir).
 DOĞRULAMA: DERLENMEDİ, araçta DENENMEDİ. Ayrıştırıcı Node ile örnek cümlelerde ve sahte geocoder verisiyle denendi;
 gerçek Photon sonuçları (OSM'deki mahalle adları) farklı olabilir.
-
-
-──────── Araç oynatma taşıması — Fermata karşılaştırması ────────
-- Fermata'nın ExoPlayer kurulumunda kullandığı Cronet veri kaynağı yaklaşımı ÜmitTV'ye eklendi.
-- Ana yerel oynatıcı, harici oynatıcı ve çoklu ekran aynı ExoConfig ağ katmanını kullanır.
-- Cronet cihazda kurulabiliyorsa kullanılır; oluşturulamazsa mevcut DefaultHttpDataSource'a otomatik geri dönüş vardır.
-- User-Agent ve Referer başlıkları her iki taşıma yolunda da korunur. HLS/TS tamponları ve mevcut SurfaceView/TextureView
-  kurtarma mantığı değiştirilmedi.
-DOĞRULAMA: Bu çalışma ortamında Android SDK/Gradle yok; APK DERLENMEDİ ve araçta DENENMEDİ. Gerçek cihaz testi gereklidir.
-
-Projection discovery integration (LSPosed not required for app listing):
-- Added Fermata's projection-category service entry and automotive descriptor declarations.
-- Added the `aauto.aar` SDK artifact and androidx.car.app:app-projected:1.7.0.
-- Added UmitProjectionService/UmitProjectionActivity; the activity starts CarMainActivity and reparents its existing WebView/video root into the Projection host.
-- Xposed metadata and Xposed API are intentionally NOT added; they are not required just to register the Projection service.
-- This source patch has not been built or tested on a real Android Auto head unit. Projection host API compatibility and view reparenting still require device verification.
-
-
-2026-12-08 DERLEME LOGU DÜZELTMESİ
---------------------------------
-Kullanıcının gönderdiği logs_129982737484.zip içindeki Release Kotlin derleme hataları için:
-- ExoConfig.kt dosyasına Media3 DataSource, CronetDataSource, CronetUtil, org.chromium.net.CronetEngine ve java.util.concurrent.Executors importları eklendi.
-- app/build.gradle.kts içine Cronet API ve Google Play Services Cronet sağlayıcı bağımlılıkları eklendi (play-services-cronet 18.0.1, cronet-api 101.4951.41).
-- UmitProjectionActivity.kt içinde CarActivity taban sınıfında bulunmayan isFinishing/isDestroyed kontrolleri yerine Activity yaşam döngüsünde onDestroy ile ayarlanan projectionDestroyed bayrağı kullanıldı.
-
-Not: Bu ortamda Android SDK/Gradle derleme ortamı bulunmadığından APK derlemesi çalıştırılamadı. Bu değişiklikler gönderilen logda görünen derleyici hatalarını hedefler; yeni CI derlemesiyle doğrulanmalıdır.
