@@ -833,6 +833,22 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
                 else -> { if (launchOk) runCatching { startActivity(Intent(Intent.ACTION_VIEW, req.url)) }; true }
             }
         }
+        @Suppress("OVERRIDE_DEPRECATION")
+        override fun onRenderProcessGone(v: WebView, detail: android.webkit.RenderProcessGoneDetail): Boolean {
+            // Düşük bellekli TV kutularında WebView renderer'ı sonlanırsa varsayılan davranış
+            // uygulama sürecini de düşürebilir. Kaybı tüket ve Activity'yi kontrollü yeniden kur.
+            slog("WebView renderer sonlandı: crashed=${detail.didCrash()}, priority=${detail.rendererPriorityAtExit()}")
+            if (v === web && !isFinishing && !isDestroyed) {
+                uiHandler.post {
+                    if (!isFinishing && !isDestroyed) {
+                        runCatching { if (::nv.isInitialized) nv.onHostStop() }
+                        runCatching { if (::gv.isInitialized) gv.onHostStop() }
+                        recreate()
+                    }
+                }
+            }
+            return true
+        }
         override fun onPageCommitVisible(v: WebView, url: String?) {
             super.onPageCommitVisible(v, url)
             injectEarlyCss()
@@ -1938,16 +1954,8 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
             return dispatchKeyEvent(KeyEvent(e.downTime, e.eventTime, e.action, navFix, e.repeatCount, e.metaState))
         }
         diagKey(e)
-        // v18.7 acil çıkış: 2 sn içinde 3 kez Geri → sayfa/oynatıcı ne durumda olursa olsun uygulamadan çık.
-        if (e.keyCode == KeyEvent.KEYCODE_BACK && e.action == KeyEvent.ACTION_DOWN && e.repeatCount == 0) {
-            val now = SystemClock.uptimeMillis()
-            backTimes[0] = backTimes[1]; backTimes[1] = backTimes[2]; backTimes[2] = now
-            if (backTimes[0] > 0L && now - backTimes[0] <= 2000L) {
-                backTimes.fill(0L)
-                exitCompletely()
-                return true
-            }
-        }
+        // TV kumandasında hızlı Geri/menü geçişleri uygulamayı kapatmamalı.
+        // Uygulamadan çıkış yalnızca sayfanın açık Çıkış komutuyla yapılır.
         if (e.action == KeyEvent.ACTION_DOWN && e.keyCode != KeyEvent.KEYCODE_UNKNOWN && userKeyAt == 0L) userKeyAt = SystemClock.uptimeMillis()
         // v19.12: Kumanda ses +/-/sessiz tuşları uygulama içi ses seviyesini yönetir (TV kutularında HDMI'da sistem sesi çalışmaz).
         if (!inPip() && (e.keyCode == KeyEvent.KEYCODE_VOLUME_UP || e.keyCode == KeyEvent.KEYCODE_VOLUME_DOWN ||
@@ -2181,13 +2189,14 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
         if (customView != null) { web.webChromeClient?.onHideCustomView(); return }
-        val js = "(function(){var o={key:'Escape',code:'Escape',keyCode:27,which:27,bubbles:true,cancelable:true};" +
+        // WebView/TV box yoğunken evaluateJavascript callback'i gecikebilir veya null dönebilir.
+        // Bu durum uygulamadan çıkma isteği değildir. Escape'i sayfaya ilet; yanıt gelmemesi
+        // halinde Activity'yi kapatma. Böylece menü geçişleri ve kısa süreli JS takılmaları
+        // uygulamayı sonlandırmaz.
+        val js = "(function(){try{var o={key:'Escape',code:'Escape',keyCode:27,which:27,bubbles:true,cancelable:true};" +
             "var t=document.activeElement||document.body;" +
-            "t.dispatchEvent(new KeyboardEvent('keydown',o));t.dispatchEvent(new KeyboardEvent('keyup',o));return 1;})()"
-        var answered = false
-        web.evaluateJavascript(js) { r -> answered = true; if (r == null || r == "null") exitCompletely() }
-        // v18.7/19.0: sayfa kilitlenmişse Geri sonsuza dek bir şey yapmıyordu → çık. Sayfa hazırsa ve yalnızca yavaşsa (zayıf TV) 12 sn bekle; hazır değilse 2,5 sn.
-        uiHandler.postDelayed({ if (!answered && !isFinishing && !isDestroyed) exitCompletely() }, if (pageIsReady) 12000L else 2500L)
+            "t.dispatchEvent(new KeyboardEvent('keydown',o));t.dispatchEvent(new KeyboardEvent('keyup',o));return 1;}catch(e){return 0;}})()"
+        runCatching { web.evaluateJavascript(js, null) }
     }
 
     @Suppress("DEPRECATION")
