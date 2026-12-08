@@ -78,7 +78,7 @@ class NativeVideo(
     private val holder = FrameLayout(act)
     private val surface = SurfaceView(act)
     // Donarak kanal geçişi: önceki kanalın son karesi bu ImageView'de tutulur (SurfaceView'in ÜSTÜNDE, WebView'in ALTINDA)
-    private val freezeImg = ImageView(act).apply { scaleType = ImageView.ScaleType.FIT_CENTER; visibility = View.GONE }
+    private val freezeImg = ImageView(act).apply { scaleType = ImageView.ScaleType.FIT_XY; visibility = View.GONE }
     // Uygulamanın İLK videosu: ilk kare gelene kadar SurfaceView bazı TV'lerde düz pembe/yeşil (başlatılmamış yüzey) gösteriyordu.
     // Bu siyah katman yüzeyin ÜSTÜNDE durur ve ilk kare çizilince kalkar (yalnızca oturumdaki ilk yayın için).
     private val shield = View(act).apply { setBackgroundColor(Color.BLACK); visibility = View.GONE }
@@ -649,7 +649,7 @@ class NativeVideo(
         altTried = false; lastUa = ua; lastRef = referer; lastKind = kind
         configureVavooProxy(kind)
         firstFrame = false; readySince = 0L; swTried = false; hwRebuilds = 0; hasVideoTrack = false; readyStableAt = 0L; frameFix = 0
-        levelRefs = emptyList(); audioRefs = emptyList(); videoRatio = 0f
+        levelRefs = emptyList(); audioRefs = emptyList()   // videoRatio bilerek SIFIRLANMAZ: yeni yayının boyutu gelene kadar son oran korunur (dikeyde gerilme/zıplama olmasın)
         loaded = true
         updateShield()
         if (vavooSrc.isNotBlank() && VavooResolver.matches(vavooSrc)) {
@@ -908,6 +908,7 @@ class NativeVideo(
         if (hostPaused && (!show || w <= 2.0 || h <= 2.0)) return
         // donuk kare gösterilirken (kanal geçişi) sayfanın "gizle" çağrısını yok say: son kare yerinde kalsın
         if (freezeHold && (!show || w <= 2.0 || h <= 2.0)) return
+        if (freezeHold && fit != fitMode) freezeClear()   // ekran modu (Orijinal/Sığdır/Uzat) değişti: eski kare yanlış oranda gerilmesin
         fitMode = fit
         showWanted = show
         lastRect = doubleArrayOf(x, y, w, h, iw, ih)
@@ -1205,15 +1206,26 @@ class NativeVideo(
             "fill" -> p.videoScalingMode = C.VIDEO_SCALING_MODE_SCALE_TO_FIT
             else -> {
                 p.videoScalingMode = C.VIDEO_SCALING_MODE_SCALE_TO_FIT
-                if (videoRatio > 0f && w > 0 && h > 0) {
-                    if (w.toFloat() / h > videoRatio) { nh = h; nw = (h * videoRatio).toInt() }
-                    else { nw = w; nh = (w / videoRatio).toInt() }
+                val vr = if (videoRatio > 0f) videoRatio else (16f / 9f)
+                if (w > 0 && h > 0) {
+                    if (w.toFloat() / h > vr) { nh = h; nw = (h * vr).toInt() }
+                    else { nw = w; nh = (w / vr).toInt() }
                 }
             }
         }
         if (sl.width != nw || sl.height != nh) {
             sl.width = nw; sl.height = nh; sl.gravity = Gravity.CENTER
             vv.layoutParams = sl
+        }
+        syncFreezeBox(nw, nh)
+    }
+
+    /** Donuk kare, canlı videoyla AYNI kutuda (aynı boyut/ortalama) durur; holder'a göre ayrıca ölçeklenip gerilmez. */
+    private fun syncFreezeBox(nw: Int, nh: Int) {
+        val fl = freezeImg.layoutParams as? FrameLayout.LayoutParams ?: return
+        if (fl.width != nw || fl.height != nh) {
+            fl.width = nw; fl.height = nh; fl.gravity = Gravity.CENTER
+            freezeImg.layoutParams = fl
         }
     }
 
