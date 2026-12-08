@@ -1,0 +1,6 @@
+ÜmitTV sürümü: 22.9
+versionCode: 2209
+versionName: 22.9
+
+GitHub Actions iş akışı version.txt dosyasından sürüm numarasını okuyarak
+Auto varyantı için APK derler.
