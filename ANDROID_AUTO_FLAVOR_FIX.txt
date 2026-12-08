@@ -1,0 +1,13 @@
+ÜmitTV Android Auto flavor düzenlemesi
+
+Fermata-Xtream kaynak kodunda Android Auto Projection entegrasyonu `auto` product flavor
+içinde tanımlanıyor; normal `mobile` flavor'dan ayrılıyor. ÜmitTV projesinde Projection
+servisi, aauto.aar ve app-projected bağımlılıkları ana uygulama varyantına karışmıştı.
+
+Bu düzenlemede tek `auto` product flavor tanımlandı ve GitHub Actions iş akışı
+`testAutoReleaseUnitTest` / `assembleAutoRelease` görevlerini ve yeni APK çıktı yolunu
+kullanacak şekilde güncellendi.
+
+Bu ZIP kaynak değişikliğidir. Android SDK/Gradle derlemesi ve gerçek Android Auto
+testi bu ortamda çalıştırılmadı. Ayrıca yüklenen kaynak ZIP sürümü 22.5; yüklenen APK
+22.7 idi. Bu nedenle değişiklikleri 22.7'nin tam kaynak ağacı olarak doğrulamak mümkün değil.

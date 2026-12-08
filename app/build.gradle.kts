@@ -9,6 +9,12 @@ android {
     namespace = "com.umitm0d.tvizle"
     compileSdk = 36   // Media3 1.11.x ve güncel AndroidX bağımlılıkları için (targetSdk 30 aynen kalır)
     ndkVersion = "27.0.12077973"   // CI'daki (build.yml) sdkmanager kurulumuyla AYNI sürüm olmalı
+    flavorDimensions += "distribution"
+    productFlavors {
+        create("auto") {
+            dimension = "distribution"
+        }
+    }
     defaultConfig {
         applicationId = "com.umitm0d.tvizle"
         minSdk = 23   // Media3 1.9+ minSdk 23 (Android 6.0) istiyor
