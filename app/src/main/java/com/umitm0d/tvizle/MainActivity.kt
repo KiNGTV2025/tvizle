@@ -77,6 +77,8 @@ open class MainActivity : Activity() {
     /** YouTube ekranı / güncelleme kurulumu açılırken otomatik PiP'e geçilmesin. */
     @Volatile private var noPipUntil = 0L
     @Volatile private var ytOpened = false
+    /** Yerleşik film/dizi oynatıcısı açılırken ana WebView/video katmanını kapatma. */
+    @Volatile private var playerLaunchPending = false
     private fun suppressPip(ms: Long = 20000L) { noPipUntil = System.currentTimeMillis() + ms }
     private var pipLayoutActive = false
     @Volatile private var lastPipFailure: String = ""
@@ -1271,7 +1273,7 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
                 for (mime in mimeTypes) {
                     val probe = Intent(Intent.ACTION_VIEW).setDataAndType(parsed, mime)
                         .addCategory(Intent.CATEGORY_DEFAULT)
-                    if (headers.size() > 0) probe.putExtra(Intent.EXTRA_HEADERS, headers)
+                    if (headers.size() > 0) probe.putExtra("com.android.browser.headers", headers)
                     val matches = runCatching { packageManager.queryIntentActivities(probe, 0) }.getOrDefault(emptyList())
                     for (match in matches) {
                         val info = match.activityInfo ?: continue
@@ -1301,10 +1303,21 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
         }
 
         private fun openBuiltinPlayer(url: String, ua: String, referer: String) {
-            startActivity(Intent(this@MainActivity, PlayerActivity::class.java)
-                .putExtra(PlayerActivity.EXTRA_URL, url)
-                .putExtra(PlayerActivity.EXTRA_UA, ua)
-                .putExtra(PlayerActivity.EXTRA_REFERER, referer))
+            if (url.isBlank() || isFinishing || isDestroyed) return
+            runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                playerLaunchPending = true
+                try {
+                    startActivity(Intent(this@MainActivity, PlayerActivity::class.java)
+                        .putExtra(PlayerActivity.EXTRA_URL, url)
+                        .putExtra(PlayerActivity.EXTRA_UA, ua)
+                        .putExtra(PlayerActivity.EXTRA_REFERER, referer))
+                } catch (t: Throwable) {
+                    playerLaunchPending = false
+                    android.util.Log.e("UmitTV", "Yerleşik oynatıcı açılamadı", t)
+                    Toast.makeText(this@MainActivity, "Oynatıcı açılamadı: ${t.javaClass.simpleName}", Toast.LENGTH_LONG).show()
+                }
+            }
         }
         /** Uygulama içi YouTube ekranını açar (UmitNative.openYoutube). */
         @JavascriptInterface
@@ -2406,13 +2419,17 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
         // tamamen askıya alıyoruz. Geri dönünce onStart bunları yeniden açar.
         // 16.5: pauseTimers() TÜM WebView'ler için (süreç genelinde) geçerlidir. YouTube ekranı açıkken
         // buraya gelinirse YouTube sayfasının ayrıştırma/JS'i de durup yükleme %70'te donuyordu.
-        if (!YouTubeActivity.alive) runCatching { web.pauseTimers() }
-        runCatching { nv.onSurfaceLost() }   // dönüşte görüntü çözücüsü yeniden bağlanacak
+        if (!playerLaunchPending) {
+            if (!YouTubeActivity.alive) runCatching { web.pauseTimers() }
+            runCatching { nv.onSurfaceLost() }   // gerçek arka plana geçişte yüzeyi bırak
+        }
         super.onStop()
     }
 
     override fun onResume() {
         super.onResume()
+        // Oynatıcıdan dönüşte normal ana ekran yaşam döngüsünü yeniden etkinleştir.
+        playerLaunchPending = false
         setVolumeControlStream(android.media.AudioManager.STREAM_MUSIC)
         if (::nv.isInitialized) nv.hostPaused = false
         web.onResume(); immersive(); nv.onHostStart(); gv.onHostStart()
@@ -2451,7 +2468,7 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
         if (current?.get() === this) current = null
         publishMicFg(true); unregisterMicReceiver()
         destroyRecognizer(immediate = true)
-        if (!pipLayoutActive && !(Build.VERSION.SDK_INT >= Build.VERSION_CODES.N && isInPictureInPictureMode)) {
+        if (!playerLaunchPending && !pipLayoutActive && !(Build.VERSION.SDK_INT >= Build.VERSION_CODES.N && isInPictureInPictureMode)) {
             // YouTube ayrı Activity olarak açıldığında ÜmitTV canlı yayını yalnızca
             // pause edilmez: tamamen durdurulur. Böylece bazı ExoPlayer/HTML medya
             // oturumlarının arka planda ses vermesi ve geri dönüşte yeniden başlaması önlenir.

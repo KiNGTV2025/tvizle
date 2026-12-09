@@ -138,6 +138,7 @@
         <activity
             android:name=".PlayerActivity"
             android:exported="false"
+            android:process=":player"
             android:screenOrientation="fullSensor"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode|density"/>
 
