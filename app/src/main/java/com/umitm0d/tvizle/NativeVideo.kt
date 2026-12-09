@@ -1154,7 +1154,7 @@ class NativeVideo(
     }
 
     // ───────────── İç işler ─────────────
-    private fun applyVolume(p: ExoPlayer) { p.volume = if (muted || appMuted) 0f else (volume * appGain).coerceIn(0f, 1f) }
+    private fun applyVolume(p: ExoPlayer) { p.volume = if (muted || appMuted) 0f else volume.coerceIn(0f, 1f) }
 
     // ───────────── Uygulama ses seviyesi (kumanda ses +/-/sessiz) + ses yükseltici ─────────────
     private val appPrefs by lazy { act.getSharedPreferences("umit_audio", android.content.Context.MODE_PRIVATE) }

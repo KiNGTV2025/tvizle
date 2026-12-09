@@ -2060,14 +2060,15 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
         // v19.12: Kumanda ses +/-/sessiz tuşları uygulama içi ses seviyesini yönetir (TV kutularında HDMI'da sistem sesi çalışmaz).
         if (!inPip() && (e.keyCode == KeyEvent.KEYCODE_VOLUME_UP || e.keyCode == KeyEvent.KEYCODE_VOLUME_DOWN ||
                 e.keyCode == KeyEvent.KEYCODE_VOLUME_MUTE || e.keyCode == 164 /*MUTE*/)) {
-            if (e.action == KeyEvent.ACTION_DOWN) {
-                val pct: Int
-                if (e.keyCode == KeyEvent.KEYCODE_VOLUME_UP) pct = nv.adjustAppVolume(0.05f)
-                else if (e.keyCode == KeyEvent.KEYCODE_VOLUME_DOWN) pct = nv.adjustAppVolume(-0.05f)
-                else { nv.toggleAppMute(); pct = nv.appVolumePct() }
-                val muted = nv.isAppMuted()
+            if (e.action == KeyEvent.ACTION_DOWN && e.repeatCount == 0) {
+                val action = when (e.keyCode) {
+                    KeyEvent.KEYCODE_VOLUME_UP -> "up"
+                    KeyEvent.KEYCODE_VOLUME_DOWN -> "down"
+                    else -> "mute"
+                }
                 runOnUiThread {
-                    runCatching { web.evaluateJavascript("window.__umitShowVolumeModal&&window.__umitShowVolumeModal($pct,$muted)", null) }
+                    val js = "if(window.__umitAdjustVolumeFromNative){window.__umitAdjustVolumeFromNative('$action');}else{window.__umitShowVolumeModal&&window.__umitShowVolumeModal(50,false);}"
+                    runCatching { web.evaluateJavascript(js, null) }
                 }
             }
             return true
