@@ -1,6 +1,7 @@
 ## ÜmitTV 24.7
 
-- Ses: seviye ayarı yayın sesinde duyulur değişiklik yapmıyordu. Sebep: ExoPlayer çıkışına doğrusal (lineer) genlik uygulanıyordu; kulak sesi logaritmik algıladığı için %72 → %50 gibi düşüşler yalnızca -3/-6 dB idi ve +4.5 dB ses yükseltici farkı daha da örtüyordu. Artık seviye algısal (kare) eğriyle uygulanır: %72 ≈ -5.7 dB, %50 ≈ -12 dB, %25 ≈ -24 dB; %0 tam sessiz, %100 tam ses.
+- Ses: seviye ayarı yayın sesinde duyulur değişiklik yapmıyordu. Sebep: ExoPlayer çıkışına doğrusal (lineer) genlik uygulanıyordu; kulak sesi logaritmik algıladığı için %72 → %50 gibi düşüşler yalnızca -3/-6 dB idi ve +4.5 dB ses yükseltici farkı daha da örtüyordu. Artık seviye algısal (kare) eğriyle uygulanır: genlik = seviye^1.5, 0'dan büyük her seviyede en az -38 dB: %5 hafif duyulur, %15 ≈ -25 dB, %50 ≈ -9 dB, %72 ≈ -4.3 dB; yalnızca %0/sessiz tam susturur (önceki kare eğri %15 altında sesi tamamen kesiyordu).
+- Ses modalı yeniden tasarlandı: tek satırlık, küçük cam kapsül (ikon/sessize al + kaydırıcı + yüzde); TV'de saydamlık efekti yok, daha büyük ve okunaklı.
 - Kumanda/telefon SES +/- tuşları basılı tutulunca kademeli (tekrarlı) değişir.
 - Çökme (Onvo TV, VOD detay penceresi): afişsiz içerikte `<img src="">`/`img.src=''` atamaları kaldırıldı (boş src sayfanın kendi adresini görsel olarak istiyordu); TV/düşük donanımda detay penceresinin 3B döndürme + uçan afiş animasyonu kapatıldı.
 - Tanılama: açılışta Android'in önceki süreç çıkış nedeni (`NATIVE_PREV_EXIT`: düşük bellek, yerel çökme, ANR…), `NATIVE_TRIM_MEMORY` ve renderer kayıpları güven denetimi olmadan `Download/onvolog.txt`'ye yazılır; kritik bellek baskısında WebView önbelleği boşaltılır.

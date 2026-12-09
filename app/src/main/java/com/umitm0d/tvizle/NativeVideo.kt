@@ -1155,12 +1155,17 @@ class NativeVideo(
 
     // ───────────── İç işler ─────────────
     /**
-     * 24.7: Ses seviyesi doğrusal (lineer) uygulanıyordu; kulak sesi logaritmik algıladığından %72 → %50 gibi düşüşler
-     * (yalnızca -3 / -6 dB) neredeyse fark edilmiyordu, üstüne sabit +4.5 dB ses yükseltici de farkı örtüyordu.
-     * Artık seviye algısal eğriyle (kare) uygulanır: %72 ≈ -5.7 dB, %50 ≈ -12 dB, %25 ≈ -24 dB. 0 = tam sessiz, 100 = tam ses.
-     * appGain (kumanda/uygulama içi seviye) de aynı çıkışa çarpan olarak katılır.
+     * 24.7: Algısal ses eğrisi. Doğrusal genlik, kulak logaritmik algıladığından seviye değişimini duyurmuyordu;
+     * düz kare eğri ise düşük seviyeleri (%15 ve altı) tamamen sustururdu. Burada genlik = seviye^1.5 uygulanır
+     * ve 0'dan büyük her seviyede en az -38 dB (≈0.012) kalır:
+     *   %5 ≈ -38 dB (hafif ama duyulur) · %15 ≈ -25 dB · %20 ≈ -21 dB · %50 ≈ -9 dB · %72 ≈ -4.3 dB · %100 = tam ses.
+     * Yalnızca %0 veya sessiz modu tam susturur. appGain (kumanda/uygulama içi seviye) aynı eğriyle çarpan olarak katılır.
      */
-    private fun curve(x: Float): Float { val c = x.coerceIn(0f, 1f); return c * c }
+    private fun curve(x: Float): Float {
+        val c = x.coerceIn(0f, 1f)
+        if (c <= 0.004f) return 0f
+        return Math.max(Math.pow(c.toDouble(), 1.5).toFloat(), 0.012f)
+    }
     private fun applyVolume(p: ExoPlayer) { p.volume = if (muted || appMuted) 0f else (curve(volume) * curve(appGain)).coerceIn(0f, 1f) }
 
     // ───────────── Uygulama ses seviyesi (kumanda ses +/-/sessiz) + ses yükseltici ─────────────
