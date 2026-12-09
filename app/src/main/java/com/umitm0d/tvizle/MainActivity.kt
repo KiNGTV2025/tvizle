@@ -566,6 +566,8 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
             useWideViewPort = true
             loadWithOverviewMode = true
             cacheMode = WebSettings.LOAD_DEFAULT
+            // 24.7: Onvo gibi düşük RAM'li TV'lerde ekran dışı ön çizim ek bellek tutuyor (düşük bellekle öldürülme logları).
+            if (Build.VERSION.SDK_INT >= 23) runCatching { @Suppress("DEPRECATION") setOffscreenPreRaster(false) }
         }
         CookieManager.getInstance().apply {
             setAcceptCookie(true)
@@ -877,11 +879,22 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
             slog("WebView renderer sonlandı: crashed=${detail.didCrash()}, priority=${detail.rendererPriorityAtExit()}")
             runCatching { companionBridge.appendVodLogRaw("NATIVE_RENDERER_GONE crashed=${detail.didCrash()} priority=${detail.rendererPriorityAtExit()} url=${v.url ?: ""}") }
             if (v === web && !isFinishing && !isDestroyed) {
+                // 24.7: recreate() yeni Activity'yi eskisi yok edilmeden kuruyor; düşük RAM'li TV'de iki WebView + iki ExoPlayer aynı anda
+                // bellekte kalıp uygulama sürecini LOW_MEMORY ile öldürüyordu (onvolog: reason=3). Önce her şeyi bırak, sonra temiz aç.
+                val relaunch = Intent(intent).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                val appCtx = applicationContext
                 uiHandler.post {
                     if (!isFinishing && !isDestroyed) {
                         runCatching { if (::nv.isInitialized) nv.onHostStop() }
                         runCatching { if (::gv.isInitialized) gv.onHostStop() }
-                        recreate()
+                        val now = SystemClock.elapsedRealtime()
+                        rendererGoneCount = if (now - rendererGoneAt < 120_000L) rendererGoneCount + 1 else 1
+                        rendererGoneAt = now
+                        val delay = if (rendererGoneCount >= 3) 6000L else 1200L   // art arda kayıpta belleğe nefes aldır
+                        finish()
+                        android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
+                            runCatching { appCtx.startActivity(relaunch) }
+                        }, delay)
                     }
                 }
             }
@@ -2541,6 +2554,7 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
         super.onTrimMemory(level)
         if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW) {
             runCatching { companionBridge.appendVodLogRaw("NATIVE_TRIM_MEMORY level=$level") }
+            runCatching { web.evaluateJavascript("window.__umitFreeMemory&&window.__umitFreeMemory($level)", null) }
             if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL) runCatching { web.clearCache(false) }
         }
     }
@@ -2754,6 +2768,8 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
     private class UpdArgs(val url: String, val ver: String, val size: Long, val notes: String, val code: Int)
     private var updArgs: UpdArgs? = null
 
+    private var rendererGoneAt = 0L
+    private var rendererGoneCount = 0
     private val uiHandler = android.os.Handler(android.os.Looper.getMainLooper())
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()

@@ -4,6 +4,9 @@
 - Ses modalı yeniden tasarlandı: tek satırlık, küçük cam kapsül (ikon/sessize al + kaydırıcı + yüzde); TV'de saydamlık efekti yok, daha büyük ve okunaklı.
 - Kumanda/telefon SES +/- tuşları basılı tutulunca kademeli (tekrarlı) değişir.
 - Çökme (Onvo TV, VOD detay penceresi): afişsiz içerikte `<img src="">`/`img.src=''` atamaları kaldırıldı (boş src sayfanın kendi adresini görsel olarak istiyordu); TV/düşük donanımda detay penceresinin 3B döndürme + uçan afiş animasyonu kapatıldı.
+- Çökme kök nedeni (Onvo onvolog.txt): `NATIVE_PREV_EXIT reason=3` = LOW_MEMORY (Android uygulamayı bellek yetersizliğinden öldürüyor), `NATIVE_RENDERER_GONE crashed=false` = WebView renderer'ı bellek baskısıyla öldürülüyor, `TRIM_MEMORY level=15` art arda. Önceki `recreate()` yeni Activity'yi eskisi yok edilmeden kurduğundan iki WebView + iki ExoPlayer aynı anda bellekte kalıyordu.
+- Düzeltme (uygulama): renderer kaybında `recreate()` yerine önce Activity kapatılıp 1,2 sn (art arda ise 6 sn) sonra temiz yeniden açılır; `setOffscreenPreRaster(false)`; `onTrimMemory`'de sayfaya `__umitFreeMemory` çağrılır.
+- Düzeltme (sayfa, TV/düşük donanım): afişler w342 → w185 (proxy 260×390 → 180×270), afiş ön yükleme (prefetch) kapalı, detay arka plan görseli kapalı, hafif mod kuralları (`vcIsWeak`) TV'de açık; bellek baskısında görünmeyen kartların görselleri boşaltılır.
 - Tanılama: açılışta Android'in önceki süreç çıkış nedeni (`NATIVE_PREV_EXIT`: düşük bellek, yerel çökme, ANR…), `NATIVE_TRIM_MEMORY` ve renderer kayıpları güven denetimi olmadan `Download/onvolog.txt`'ye yazılır; kritik bellek baskısında WebView önbelleği boşaltılır.
 - `version.txt`: 24.7 (versionCode 2407). Sayfa dosyası: `tv-izle-24_7-premium-ses-modal.html`.
 
