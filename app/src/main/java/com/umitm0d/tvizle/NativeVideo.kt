@@ -1147,6 +1147,8 @@ class NativeVideo(
         handler.removeCallbacksAndMessages(null)
         restoreDisplayMode()
         player?.release(); player = null
+        runCatching { enhancer?.release() }
+        enhancer = null
         loaded = false
         runCatching { root.removeView(holder) }
     }
@@ -1159,8 +1161,12 @@ class NativeVideo(
     private var appGain = 1f
     private var appMuted = false
     private var enhancer: android.media.audiofx.LoudnessEnhancer? = null
-    /** Yayın sesi çok kısık geliyorsa +dB: 0 = kapalı. 20.2'den beri hep kapalı. */
-    private val boostMb get() = 0   // 20.2: ses yükseltici (+7 dB) kapatıldı; yayın sesi olduğu gibi çalar
+    /**
+     * Yayın sesini kontrollü yükseltir. 4500 mB = +4.5 dB.
+     * Daha yüksek sabit kazanç bazı yayınlarda tepe noktalarını kırpıp sesi bozabileceği
+     * için ılımlı seviyede tutulur.
+     */
+    private val boostMb get() = 4500
 
     init { appGain = appPrefs.getFloat("app_gain", 1f).coerceIn(0f, 1f) }
 

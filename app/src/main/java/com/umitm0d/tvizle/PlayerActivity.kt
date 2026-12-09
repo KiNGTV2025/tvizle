@@ -62,6 +62,7 @@ class PlayerActivity : Activity() {
     }
 
     private var player: ExoPlayer? = null
+    private var audioEnhancer: android.media.audiofx.LoudnessEnhancer? = null
     private lateinit var root: FrameLayout
     private lateinit var surface: SurfaceView
     private lateinit var spinner: ProgressBar
@@ -665,11 +666,23 @@ class PlayerActivity : Activity() {
         val loadControl = ExoConfig.loadControl(this)
         val p = ExoPlayer.Builder(this, renderers)
             .setLoadControl(loadControl)
+            .setAudioAttributes(
+                androidx.media3.common.AudioAttributes.Builder()
+                    .setUsage(C.USAGE_MEDIA)
+                    .setContentType(C.AUDIO_CONTENT_TYPE_MOVIE)
+                    .build(),
+                false
+            )
+            .setHandleAudioBecomingNoisy(true)
             .setMediaSourceFactory(
                 DefaultMediaSourceFactory(DefaultDataSource.Factory(this, http), extractors)
                     .setLoadErrorHandlingPolicy(ExoConfig.loadErrorPolicy()))
             .build()
         p.addListener(object : Player.Listener {
+            override fun onAudioSessionIdChanged(audioSessionId: Int) {
+                attachAudioEnhancer(audioSessionId)
+            }
+
             override fun onPlaybackStateChanged(state: Int) {
                 spinner.visibility = if (state == Player.STATE_BUFFERING) View.VISIBLE else View.GONE
                 if (state == Player.STATE_READY) {
@@ -711,9 +724,24 @@ class PlayerActivity : Activity() {
         player = p
     }
 
+    private fun attachAudioEnhancer(sessionId: Int) {
+        runCatching { audioEnhancer?.release() }
+        audioEnhancer = null
+        if (sessionId == 0) return
+        // +4.5 dB kontrollü kazanç; aşırı yükseltme distorsiyon oluşturabilir.
+        audioEnhancer = runCatching {
+            android.media.audiofx.LoudnessEnhancer(sessionId).apply {
+                setTargetGain(4500)
+                enabled = true
+            }
+        }.getOrNull()
+    }
+
     private fun releasePlayer() {
         resolving = false
         handler.removeCallbacksAndMessages(null)
+        runCatching { audioEnhancer?.release() }
+        audioEnhancer = null
         player?.release()
         player = null
     }
