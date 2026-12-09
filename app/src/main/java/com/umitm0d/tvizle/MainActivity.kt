@@ -1591,7 +1591,7 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
                 if (!heard && !gotAny && (e == SpeechRecognizer.ERROR_NO_MATCH || e == SpeechRecognizer.ERROR_SPEECH_TIMEOUT ||
                             e == SpeechRecognizer.ERROR_AUDIO || e == SpeechRecognizer.ERROR_RECOGNIZER_BUSY)) {
                     silentFails++
-                    if (silentFails == 2) toast("Mikrofon sesi gelmiyor (kod $e) – ${micDiag()}")
+                    if (silentFails == 2) toast("Mikrofon sesi gelmiyor (kod $e) – ${micDiag()} tetik=" + (if (SystemClock.uptimeMillis() - lastMicSourceAt < 20_000L) lastMicSource else "sayfa"))
                     if (silentFails >= 2) uiHandler.postDelayed({ exportSpeechLog() }, 20_000L)
                 } else if (heard || gotAny) silentFails = 0
                 val code = when (e) {
@@ -1849,7 +1849,10 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
     // hem de MicAccessibility üzerinden gelir. İki ayrı toggle çağrısı sesli paneli
     // anında açıp kapatabiliyordu. Her iki giriş tek bir kısa zaman penceresinde birleştirilir.
     private var lastMicKeyTriggerAt = 0L
+    private var lastMicSource = ""
+    private var lastMicSourceAt = 0L
     private fun triggerInAppVoiceFromKey(source: String) {
+        lastMicSource = source; lastMicSourceAt = SystemClock.uptimeMillis()
         val now = SystemClock.uptimeMillis()
         if (now - lastMicKeyTriggerAt in 0L..650L) {
             slog("yinelenen mikrofon olayı atlandı: $source")
@@ -1890,7 +1893,7 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
     }
 
     override fun onSearchRequested(): Boolean {
-        if (onTvDevice) { triggerInAppVoice(); return true }
+        if (onTvDevice) { lastMicSource = "onSearchRequested"; lastMicSourceAt = SystemClock.uptimeMillis(); triggerInAppVoice(); return true }
         return super.onSearchRequested()
     }
 
@@ -1978,7 +1981,7 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
         }
         // Kullanıcının kumandada uygulama sesli komutuna atadığı medya tuşu (MediaPlayPause / 179).
         // Sistem/Google Asistan'a veya sayfanın oynat/duraklat kısayoluna ulaşmadan uygulama içinde yakala.
-        if (onTvDevice && !inPip() && e.keyCode == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE) {
+        if (onTvDevice && !inPip() && e.keyCode == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE && !MicAccessibility.isTypingKey(e)) {
             if (e.action == KeyEvent.ACTION_DOWN && e.repeatCount == 0) {
                 triggerInAppVoiceFromKey("MediaPlayPause/179")
             } else if (e.action == KeyEvent.ACTION_UP && keyAt > 0L && SystemClock.uptimeMillis() - keyAt > 600L) {
