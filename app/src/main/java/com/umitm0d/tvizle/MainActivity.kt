@@ -2060,7 +2060,8 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
         // v19.12: Kumanda ses +/-/sessiz tuşları uygulama içi ses seviyesini yönetir (TV kutularında HDMI'da sistem sesi çalışmaz).
         if (!inPip() && (e.keyCode == KeyEvent.KEYCODE_VOLUME_UP || e.keyCode == KeyEvent.KEYCODE_VOLUME_DOWN ||
                 e.keyCode == KeyEvent.KEYCODE_VOLUME_MUTE || e.keyCode == 164 /*MUTE*/)) {
-            if (e.action == KeyEvent.ACTION_DOWN && e.repeatCount == 0) {
+            val isMuteKey = e.keyCode != KeyEvent.KEYCODE_VOLUME_UP && e.keyCode != KeyEvent.KEYCODE_VOLUME_DOWN
+            if (e.action == KeyEvent.ACTION_DOWN && (e.repeatCount == 0 || !isMuteKey)) {   // 24.7: +/- basılı tutulunca ses kademeli değişir
                 val action = when (e.keyCode) {
                     KeyEvent.KEYCODE_VOLUME_UP -> "up"
                     KeyEvent.KEYCODE_VOLUME_DOWN -> "down"

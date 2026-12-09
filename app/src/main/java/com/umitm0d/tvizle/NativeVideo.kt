@@ -1154,7 +1154,14 @@ class NativeVideo(
     }
 
     // ───────────── İç işler ─────────────
-    private fun applyVolume(p: ExoPlayer) { p.volume = if (muted || appMuted) 0f else volume.coerceIn(0f, 1f) }
+    /**
+     * 24.7: Ses seviyesi doğrusal (lineer) uygulanıyordu; kulak sesi logaritmik algıladığından %72 → %50 gibi düşüşler
+     * (yalnızca -3 / -6 dB) neredeyse fark edilmiyordu, üstüne sabit +4.5 dB ses yükseltici de farkı örtüyordu.
+     * Artık seviye algısal eğriyle (kare) uygulanır: %72 ≈ -5.7 dB, %50 ≈ -12 dB, %25 ≈ -24 dB. 0 = tam sessiz, 100 = tam ses.
+     * appGain (kumanda/uygulama içi seviye) de aynı çıkışa çarpan olarak katılır.
+     */
+    private fun curve(x: Float): Float { val c = x.coerceIn(0f, 1f); return c * c }
+    private fun applyVolume(p: ExoPlayer) { p.volume = if (muted || appMuted) 0f else (curve(volume) * curve(appGain)).coerceIn(0f, 1f) }
 
     // ───────────── Uygulama ses seviyesi (kumanda ses +/-/sessiz) + ses yükseltici ─────────────
     private val appPrefs by lazy { act.getSharedPreferences("umit_audio", android.content.Context.MODE_PRIVATE) }

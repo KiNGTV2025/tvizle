@@ -1,3 +1,9 @@
+## ÜmitTV 24.7
+
+- Ses: seviye ayarı yayın sesinde duyulur değişiklik yapmıyordu. Sebep: ExoPlayer çıkışına doğrusal (lineer) genlik uygulanıyordu; kulak sesi logaritmik algıladığı için %72 → %50 gibi düşüşler yalnızca -3/-6 dB idi ve +4.5 dB ses yükseltici farkı daha da örtüyordu. Artık seviye algısal (kare) eğriyle uygulanır: %72 ≈ -5.7 dB, %50 ≈ -12 dB, %25 ≈ -24 dB; %0 tam sessiz, %100 tam ses.
+- Kumanda/telefon SES +/- tuşları basılı tutulunca kademeli (tekrarlı) değişir.
+- `version.txt`: 24.7 (versionCode 2407). Sayfa dosyası: `tv-izle-24_7-premium-ses-modal.html`.
+
 ## ÜmitTV 20.3
 
 - Sesli komut: mikrofon tuşuna basınca ses günlüğünü dışa aktarma (dosya okuma, İndirilenler'e yazma, 60 KB JS aktarımı) ana iş parçacığını bloke edip tanımayı geciktiriyordu. Artık önce dinleme başlıyor, dışa aktarma 20 sn sonraya ertelendi.
