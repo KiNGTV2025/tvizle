@@ -36,6 +36,9 @@
     <!-- Android 11+: cihazdaki ses tanıma servisini görebilmek için -->
     <queries>
         <intent><action android:name="android.speech.RecognitionService"/></intent>
+        <!-- Android 11+: harici video oynatıcılarını (VLC, MX Player, Wuffy vb.) sorgulamak için -->
+        <intent><action android:name="android.intent.action.VIEW"/><data android:scheme="https" android:mimeType="*/*"/></intent>
+        <intent><action android:name="android.intent.action.VIEW"/><data android:scheme="http" android:mimeType="*/*"/></intent>
         <intent><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent>
         <intent><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LEANBACK_LAUNCHER"/></intent>
     </queries>

@@ -1240,17 +1240,71 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
                 startQrScan()
             }
         }
+        /** "Desteklenmeyen Format > Cihazda Aç": Android'in kurulu harici oynatıcılarını seçtirir.
+         *  Uyumlu uygulama bulunamazsa ÜmitTV'nin Media3 oynatıcısına geri döner. */
         @JavascriptInterface
         fun playNative(url: String, ua: String, referer: String) {
             runOnUiThread {
-                val u = web.url
-                if (u == null || !u.startsWith(REMOTE_URL)) return@runOnUiThread
-                if (!(url.startsWith("http://") || url.startsWith("https://"))) return@runOnUiThread
-                startActivity(Intent(this@MainActivity, PlayerActivity::class.java)
-                    .putExtra(PlayerActivity.EXTRA_URL, url)
-                    .putExtra(PlayerActivity.EXTRA_UA, ua)
-                    .putExtra(PlayerActivity.EXTRA_REFERER, referer))
+                val page = web.url
+                if (page == null || !page.startsWith(REMOTE_URL)) return@runOnUiThread
+                val parsed = runCatching { Uri.parse(url) }.getOrNull() ?: return@runOnUiThread
+                if (parsed.scheme !in setOf("http", "https") || parsed.host.isNullOrBlank()) return@runOnUiThread
+                val headers = android.os.Bundle().apply {
+                    if (ua.isNotBlank()) putString("User-Agent", ua.take(512))
+                    if (referer.isNotBlank()) putString("Referer", referer.take(2048))
+                }
+                val path = (parsed.lastPathSegment ?: "").substringAfterLast('.', "").lowercase()
+                val preferredMime = when (path) {
+                    "m3u8", "m3u" -> "application/vnd.apple.mpegurl"
+                    "mpd" -> "application/dash+xml"
+                    "mp4", "m4v" -> "video/mp4"
+                    "mkv" -> "video/x-matroska"
+                    "webm" -> "video/webm"
+                    "avi" -> "video/x-msvideo"
+                    "mov" -> "video/quicktime"
+                    "ts", "m2ts" -> "video/mp2t"
+                    else -> "video/*"
+                }
+                val mimeTypes = listOf(preferredMime, "video/*", "application/vnd.apple.mpegurl",
+                    "application/x-mpegURL", "application/dash+xml", "application/octet-stream", "*/*").distinct()
+                val targets = linkedMapOf<String, Intent>()
+                for (mime in mimeTypes) {
+                    val probe = Intent(Intent.ACTION_VIEW).setDataAndType(parsed, mime)
+                        .addCategory(Intent.CATEGORY_DEFAULT)
+                    if (headers.size() > 0) probe.putExtra(Intent.EXTRA_HEADERS, headers)
+                    val matches = runCatching { packageManager.queryIntentActivities(probe, 0) }.getOrDefault(emptyList())
+                    for (match in matches) {
+                        val info = match.activityInfo ?: continue
+                        if (info.packageName == packageName) continue
+                        if (!targets.containsKey(info.packageName)) {
+                            targets[info.packageName] = Intent(probe)
+                                .setClassName(info.packageName, info.name)
+                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        }
+                    }
+                }
+                if (targets.isNotEmpty()) {
+                    val choices = targets.values.toList()
+                    val chooser = Intent.createChooser(choices.first(), "Videoyu hangi uygulamada açmak istiyorsunuz?")
+                    if (choices.size > 1) {
+                        chooser.putExtra(Intent.EXTRA_INITIAL_INTENTS, choices.drop(1).take(8).toTypedArray())
+                    }
+                    runCatching { startActivity(chooser) }.onFailure {
+                        toast("Harici oynatıcı açılamadı; ÜmitTV oynatıcısı kullanılıyor")
+                        openBuiltinPlayer(url, ua, referer)
+                    }
+                } else {
+                    toast("Uyumlu harici oynatıcı bulunamadı; ÜmitTV oynatıcısı açılıyor")
+                    openBuiltinPlayer(url, ua, referer)
+                }
             }
+        }
+
+        private fun openBuiltinPlayer(url: String, ua: String, referer: String) {
+            startActivity(Intent(this@MainActivity, PlayerActivity::class.java)
+                .putExtra(PlayerActivity.EXTRA_URL, url)
+                .putExtra(PlayerActivity.EXTRA_UA, ua)
+                .putExtra(PlayerActivity.EXTRA_REFERER, referer))
         }
         /** Uygulama içi YouTube ekranını açar (UmitNative.openYoutube). */
         @JavascriptInterface
