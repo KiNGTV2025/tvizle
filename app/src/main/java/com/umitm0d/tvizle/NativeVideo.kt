@@ -1173,20 +1173,28 @@ class NativeVideo(
     fun appVolumePct(): Int = if (appMuted) 0 else Math.round(appGain * 100f)
     fun isAppMuted(): Boolean = appMuted
 
-    /** Kumanda ses +/-: %5'lik adım. Yeni yüzdeyi döndürür. */
-    fun adjustAppVolume(delta: Float): Int {
-        appMuted = false
-        appGain = (appGain + delta).coerceIn(0f, 1f)
+    /** Tek ses kontrolünün ortak değeri: ExoPlayer çıkışına uygulanır ve kalıcı saklanır. */
+    fun setAppVolume(percent: Int, muted: Boolean = percent <= 0): Int {
+        val pct = percent.coerceIn(0, 100)
+        if (pct > 0) appGain = pct / 100f
+        appMuted = muted || pct <= 0
         appPrefs.edit().putFloat("app_gain", appGain).apply()
         player?.let { applyVolume(it) }
         return appVolumePct()
     }
 
-    fun toggleAppMute(): Boolean {
-        appMuted = !appMuted
+    /** Kumanda ses +/-: %5'lik adım. */
+    fun adjustAppVolume(delta: Float): Int = setAppVolume(
+        Math.round((appGain + delta) * 100f).coerceIn(0, 100), false
+    )
+
+    fun setAppMuted(muted: Boolean): Boolean {
+        appMuted = muted
         player?.let { applyVolume(it) }
         return appMuted
     }
+
+    fun toggleAppMute(): Boolean = setAppMuted(!appMuted)
 
     private fun attachEnhancer(sessionId: Int) {
         runCatching { enhancer?.release() }

@@ -1168,6 +1168,17 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
         }
         @JavascriptInterface fun seek(ms: Double) = ui { nv.seek(ms.toLong()) }
         @JavascriptInterface fun volume(v: Double, muted: Boolean) = ui { nv.volume(v, muted) }
+        @JavascriptInterface fun appVolumePct(): Int = nv.appVolumePct()
+        @JavascriptInterface fun appMuted(): Boolean = nv.isAppMuted()
+        @JavascriptInterface fun setAppVolume(percent: Int, muted: Boolean) = ui {
+            val pct = nv.setAppVolume(percent, muted)
+            runCatching { web.evaluateJavascript("window.__umitVolumeSync&&window.__umitVolumeSync($pct,${nv.isAppMuted()})", null) }
+        }
+        @JavascriptInterface fun setAppMuted(muted: Boolean) = ui {
+            nv.setAppMuted(muted)
+            val pct = nv.appVolumePct()
+            runCatching { web.evaluateJavascript("window.__umitVolumeSync&&window.__umitVolumeSync($pct,${nv.isAppMuted()})", null) }
+        }
         @JavascriptInterface fun rate(r: Double) = ui { nv.rate(r) }
         @JavascriptInterface fun stop() = ui { nv.stop() }
         // Donarak kanal geçişi ve ambient ışık (sayfa tarafı: umit-native-video betiği)
@@ -2054,7 +2065,10 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
                 if (e.keyCode == KeyEvent.KEYCODE_VOLUME_UP) pct = nv.adjustAppVolume(0.05f)
                 else if (e.keyCode == KeyEvent.KEYCODE_VOLUME_DOWN) pct = nv.adjustAppVolume(-0.05f)
                 else { nv.toggleAppMute(); pct = nv.appVolumePct() }
-                showVolToast(if (nv.isAppMuted()) "Ses kapalı" else "Ses: %$pct")
+                val muted = nv.isAppMuted()
+                runOnUiThread {
+                    runCatching { web.evaluateJavascript("window.__umitShowVolumeModal&&window.__umitShowVolumeModal($pct,$muted)", null) }
+                }
             }
             return true
         }
