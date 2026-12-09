@@ -128,6 +128,11 @@ class NativeCompanionBridge(
 
     fun appendVodLog(line: String): Boolean {
         if (!allowed()) return false
+        return appendVodLogRaw(line)
+    }
+
+    /** 24.7: yerel (güvenilir) olaylar için güven denetimsiz yazım: açılışta önceki çıkış nedeni, düşük bellek vb. */
+    fun appendVodLogRaw(line: String): Boolean {
         val safe = line.replace(Regex("[\\r\\n\\u0000]"), " ").take(3000)
         val entry = "${java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss.SSS", java.util.Locale.US).format(java.util.Date())} $safe\n"
         return runCatching {

@@ -581,8 +581,25 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
         runCatching {
             val previous = Thread.getDefaultUncaughtExceptionHandler()
             Thread.setDefaultUncaughtExceptionHandler { thread, error ->
-                runCatching { companionBridge.appendVodLog("NATIVE_UNCAUGHT thread=${thread.name} error=${error.javaClass.name}: ${error.message} stack=${error.stackTraceToString().take(1800)}") }
+                runCatching { companionBridge.appendVodLogRaw("NATIVE_UNCAUGHT thread=${thread.name} error=${error.javaClass.name}: ${error.message} stack=${error.stackTraceToString().take(1800)}") }
                 previous?.uncaughtException(thread, error)
+            }
+        }
+        // 24.7: Süreç sistem tarafından öldürüldüyse (düşük bellek, yerel çökme, ANR) uygulama istisna yakalayamaz;
+        // bir sonraki açılışta Android'in kaydettiği önceki çıkış nedenini onvolog.txt'ye yaz.
+        runCatching {
+            if (Build.VERSION.SDK_INT >= 30) {
+                val am = getSystemService(android.app.ActivityManager::class.java)
+                val prefs = getSharedPreferences("umit_diag", MODE_PRIVATE)
+                val lastTs = prefs.getLong("exit_ts", 0L)
+                var maxTs = lastTs
+                am.getHistoricalProcessExitReasons(packageName, 0, 5).sortedBy { it.timestamp }.forEach { r ->
+                    if (r.timestamp > lastTs) {
+                        companionBridge.appendVodLogRaw("NATIVE_PREV_EXIT reason=${r.reason} status=${r.status} importance=${r.importance} pssKb=${r.pss} rssKb=${r.rss} desc=${r.description} at=${r.timestamp}")
+                        if (r.timestamp > maxTs) maxTs = r.timestamp
+                    }
+                }
+                prefs.edit().putLong("exit_ts", maxTs).apply()
             }
         }
         // sayfadaki <video>/hls.js/mpegts.js çağrılarını ExoPlayer'a çeviren köprü (umit_native_video.js kullanır)
@@ -858,7 +875,7 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
             // Düşük bellekli TV kutularında WebView renderer'ı sonlanırsa varsayılan davranış
             // uygulama sürecini de düşürebilir. Kaybı tüket ve Activity'yi kontrollü yeniden kur.
             slog("WebView renderer sonlandı: crashed=${detail.didCrash()}, priority=${detail.rendererPriorityAtExit()}")
-            runCatching { companionBridge.appendVodLog("NATIVE_RENDERER_GONE crashed=${detail.didCrash()} priority=${detail.rendererPriorityAtExit()} url=${v.url ?: ""}") }
+            runCatching { companionBridge.appendVodLogRaw("NATIVE_RENDERER_GONE crashed=${detail.didCrash()} priority=${detail.rendererPriorityAtExit()} url=${v.url ?: ""}") }
             if (v === web && !isFinishing && !isDestroyed) {
                 uiHandler.post {
                     if (!isFinishing && !isDestroyed) {
@@ -2517,6 +2534,15 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
             if (!enteringYouTube) { nv.onHostStop(); gv.onHostStop() }
         }
         web.onPause(); super.onPause()
+    }
+
+    // 24.7: Düşük bellekli TV'lerde çökme öncesi bellek baskısını kaydet ve WebView/Glide önbelleklerini boşalt.
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW) {
+            runCatching { companionBridge.appendVodLogRaw("NATIVE_TRIM_MEMORY level=$level") }
+            if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL) runCatching { web.clearCache(false) }
+        }
     }
 
     override fun onDestroy() {
