@@ -72,6 +72,8 @@ import javax.crypto.spec.SecretKeySpec
 /** ÜmitTV – REMOTE_URL'deki sayfayı tam ekran WebView'de açar (sayfa APK'nın içinde gömülü değil).
  *  v1.1: mikrofon (sesli komut), dosya ekleme, direksiyon tuşlarıyla kanal değiştirme. */
 open class MainActivity : Activity() {
+    private lateinit var companionBridge: NativeCompanionBridge
+
     // PiP: sayfa düğmesi ve Android ana ekrana geçişi aynı yerel oynatıcıyı kullanır.
     @Volatile private var autoPipEnabled = true
     /** YouTube ekranı / güncelleme kurulumu açılırken otomatik PiP'e geçilmesin. */
@@ -573,7 +575,16 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
         // sayfadaki webkitSpeechRecognition → yerel SpeechRecognizer köprüsü (umit_native.js kullanır)
         web.addJavascriptInterface(SpeechBridge(), "UmitNative")
         // Mert Stream benzeri modüller için yerel güvenli depolama, indirme ve TV cihaz bilgisi.
-        web.addJavascriptInterface(NativeCompanionBridge(this, { trustedForBridge() }, { onTvDevice }), "UmitCompanion")
+        companionBridge = NativeCompanionBridge(this, { trustedForBridge() }, { onTvDevice })
+        web.addJavascriptInterface(companionBridge, "UmitCompanion")
+        // Uygulama süreci beklenmedik biçimde çökerse son hata da Download/onvolog.txt dosyasına yazılır.
+        runCatching {
+            val previous = Thread.getDefaultUncaughtExceptionHandler()
+            Thread.setDefaultUncaughtExceptionHandler { thread, error ->
+                runCatching { companionBridge.appendVodLog("NATIVE_UNCAUGHT thread=${thread.name} error=${error.javaClass.name}: ${error.message} stack=${error.stackTraceToString().take(1800)}") }
+                previous?.uncaughtException(thread, error)
+            }
+        }
         // sayfadaki <video>/hls.js/mpegts.js çağrılarını ExoPlayer'a çeviren köprü (umit_native_video.js kullanır)
         web.addJavascriptInterface(VideoBridge(), "UmitVideo")
         web.webViewClient = object : WebViewClient() {
@@ -847,6 +858,7 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
             // Düşük bellekli TV kutularında WebView renderer'ı sonlanırsa varsayılan davranış
             // uygulama sürecini de düşürebilir. Kaybı tüket ve Activity'yi kontrollü yeniden kur.
             slog("WebView renderer sonlandı: crashed=${detail.didCrash()}, priority=${detail.rendererPriorityAtExit()}")
+            runCatching { companionBridge.appendVodLog("NATIVE_RENDERER_GONE crashed=${detail.didCrash()} priority=${detail.rendererPriorityAtExit()} url=${v.url ?: ""}") }
             if (v === web && !isFinishing && !isDestroyed) {
                 uiHandler.post {
                     if (!isFinishing && !isDestroyed) {

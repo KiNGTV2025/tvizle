@@ -4,6 +4,11 @@ import android.app.DownloadManager
 import android.content.Context
 import android.net.Uri
 import android.os.Environment
+import android.provider.MediaStore
+import android.content.ContentValues
+import android.os.Build
+import java.io.File
+import java.io.FileOutputStream
 import android.webkit.JavascriptInterface
 import android.util.Base64
 import android.security.keystore.KeyGenParameterSpec
@@ -115,6 +120,40 @@ class NativeCompanionBridge(
         } catch (e: Exception) {
             JSONObject().put("ok", false).put("error", (e.message ?: "Bağlantı hatası").take(240)).toString()
         } finally { conn?.disconnect() }
+    }
+
+
+    /** Crash/diagnostic log: append-only, bounded input, stored in public Download/onvolog.txt. */
+    @JavascriptInterface fun writeVodLog(line: String): Boolean = appendVodLog(line)
+
+    fun appendVodLog(line: String): Boolean {
+        if (!allowed()) return false
+        val safe = line.replace(Regex("[\\r\\n\\u0000]"), " ").take(3000)
+        val entry = "${java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss.SSS", java.util.Locale.US).format(java.util.Date())} $safe\n"
+        return runCatching {
+            if (Build.VERSION.SDK_INT >= 29) {
+                val resolver = context.contentResolver
+                val collection = MediaStore.Downloads.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+                val selection = "${MediaStore.MediaColumns.DISPLAY_NAME}=? AND ${MediaStore.MediaColumns.RELATIVE_PATH}=?"
+                val args = arrayOf("onvolog.txt", Environment.DIRECTORY_DOWNLOADS + "/")
+                val uri = resolver.query(collection, arrayOf(MediaStore.MediaColumns._ID), selection, args, null)?.use { c ->
+                    if (c.moveToFirst()) Uri.withAppendedPath(collection, c.getLong(0).toString()) else null
+                } ?: resolver.insert(collection, ContentValues().apply {
+                    put(MediaStore.MediaColumns.DISPLAY_NAME, "onvolog.txt")
+                    put(MediaStore.MediaColumns.MIME_TYPE, "text/plain")
+                    put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/")
+                }) ?: return false
+                resolver.openFileDescriptor(uri, "wa")?.use { pfd ->
+                    FileOutputStream(pfd.fileDescriptor).use { it.write(entry.toByteArray(Charsets.UTF_8)); it.flush() }
+                } ?: false
+                true
+            } else {
+                val dir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
+                if (!dir.exists()) dir.mkdirs()
+                File(dir, "onvolog.txt").appendText(entry, Charsets.UTF_8)
+                true
+            }
+        }.getOrDefault(false)
     }
 
     @JavascriptInterface fun nativeInfo(): String {
