@@ -1,0 +1,19 @@
+﻿2026-12-09T19:41:50.7417196Z ##[group]Run VN=$(tr -d ' \r\n' < version.txt)
+2026-12-09T19:41:50.7417483Z [36;1mVN=$(tr -d ' \r\n' < version.txt)[0m
+2026-12-09T19:41:50.7417833Z [36;1mif ! [[ "$VN" =~ ^[0-9]+\.[0-9]{1,2}$ ]]; then echo "version.txt biçimi hatalı: '$VN' (örnek: 1.7 ya da 1.10)"; exit 1; fi[0m
+2026-12-09T19:41:50.7418186Z [36;1mV=$(( ${VN%.*} * 100 + 10#${VN#*.} ))[0m
+2026-12-09T19:41:50.7418403Z [36;1mecho "vcode=$V" >> "$GITHUB_OUTPUT"[0m
+2026-12-09T19:41:50.7418620Z [36;1mecho "vname=$VN" >> "$GITHUB_OUTPUT"[0m
+2026-12-09T19:41:50.7445790Z shell: /usr/bin/bash -e {0}
+2026-12-09T19:41:50.7445979Z env:
+2026-12-09T19:41:50.7446140Z   REL_REPO: KiNGTV2025/tvizle-releases
+2026-12-09T19:41:50.7446526Z   JAVA_HOME: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/17.0.21-2/x64
+2026-12-09T19:41:50.7446887Z   JAVA_HOME_17_X64: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/17.0.21-2/x64
+2026-12-09T19:41:50.7447164Z   GRADLE_ACTION_ID: gradle/actions/setup-gradle
+2026-12-09T19:41:50.7447377Z   GRADLE_USER_HOME: /home/runner/.gradle
+2026-12-09T19:41:50.7447630Z   GRADLE_BUILD_ACTION_SETUP_COMPLETED: true
+2026-12-09T19:41:50.7447842Z   GRADLE_BUILD_ACTION_CACHE_RESTORED: true
+2026-12-09T19:41:50.7448132Z   DEVELOCITY_INJECTION_INIT_SCRIPT_NAME: gradle-actions.inject-develocity.init.gradle
+2026-12-09T19:41:50.7448432Z   DEVELOCITY_INJECTION_CUSTOM_VALUE: gradle-actions
+2026-12-09T19:41:50.7448662Z   GITHUB_DEPENDENCY_GRAPH_ENABLED: false
+2026-12-09T19:41:50.7448852Z ##[endgroup]
