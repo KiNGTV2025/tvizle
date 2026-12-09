@@ -163,6 +163,9 @@ class NativeVideo(
     private var loaded = false           // bir kaynak yüklü mü (sayfa şeffaflığı / yüzey görünürlüğü için)
     private var everReady = false
     private var retries = 0
+    // Akıllı yayın motoru: bant genişliği/tampon ölçümü ve sınırlı canlı yayın kurtarması.
+    private val adaptiveEngine = AdaptivePlaybackEngine()
+    private var lastAdaptiveReportAt = 0L
     @Volatile private var curUrl = ""
     /** Kayıt için: oynatıcının şu an kullandığı (çözülmüş) adres ve başlıkları. */
     fun recSource(): Array<String> = arrayOf(curUrl, lastUa, lastRef, vavooSrc)
@@ -390,6 +393,7 @@ class NativeVideo(
         p.setSeekParameters(SeekParameters(3_500_000L, 3_500_000L))
         p.addListener(object : Player.Listener {
             override fun onPlaybackStateChanged(state: Int) {
+                adaptiveEngine.onPlaybackState(state)
                 if (state == Player.STATE_BUFFERING) { if (stallSince == 0L) stallSince = android.os.SystemClock.elapsedRealtime() } else stallSince = 0L
                 if (state == Player.STATE_READY) { everReady = true; playedOk = true; retries = 0; resolveTries = 0; if (readyStableAt == 0L) readyStableAt = android.os.SystemClock.elapsedRealtime() } else if (state != Player.STATE_BUFFERING) readyStableAt = 0L
                 pushState()
@@ -452,6 +456,7 @@ class NativeVideo(
         p.addAnalyticsListener(object : AnalyticsListener {
             // Gerçek indirme hızı: ExoPlayer'ın her ölçüm penceresinde (yükleme süresi / bayt) gerçekten indirdiği veri; Wi-Fi, mobil ve kablolu için aynı.
             override fun onBandwidthEstimate(eventTime: AnalyticsListener.EventTime, totalLoadTimeMs: Int, totalBytesLoaded: Long, bitrateEstimate: Long) {
+                adaptiveEngine.onBandwidth(totalLoadTimeMs, totalBytesLoaded, bitrateEstimate)
                 if (totalLoadTimeMs > 0 && totalBytesLoaded > 0L) {
                     val inst = totalBytesLoaded * 8000.0 / totalLoadTimeMs
                     val old = measuredBps
@@ -645,6 +650,8 @@ class NativeVideo(
             return
         }
         val p = ensurePlayer()
+        adaptiveEngine.beginSession()
+        lastAdaptiveReportAt = 0L
         curUrl = url; everReady = false; retries = 0; dropped = 0; droppedAt4k = 0; capped4k = false
         altTried = false; lastUa = ua; lastRef = referer; lastKind = kind
         configureVavooProxy(kind)
@@ -1235,8 +1242,36 @@ class NativeVideo(
             pushState()
             checkFirstFrame()
             guard4k()
+            adaptiveWatchdog()
             if ((vavooMidRetries > 0 || vavooRetried) && readyStableAt != 0L && android.os.SystemClock.elapsedRealtime() - readyStableAt > 30000L) { vavooMidRetries = 0; vavooRetried = false }
             handler.postDelayed(this, statusTickMs)
+        }
+    }
+
+    /** Uzun süren canlı tamponlamada tek ve kontrollü kurtarma; menü/WebView yaşam döngüsüne dokunmaz. */
+    private fun adaptiveWatchdog() {
+        val p = player ?: return
+        if (adaptiveEngine.shouldRecoverStall(
+                p.playbackState == Player.STATE_BUFFERING && p.playWhenReady,
+                firstFrame,
+                p.isCurrentMediaItemLive
+            )) {
+            send(JSONObject().put("t", "dbg").put("m", "Akıllı yayın motoru: uzun tamponlama algılandı, canlı akış güvenli biçimde yenileniyor"))
+            p.seekToDefaultPosition()
+            p.prepare()
+            p.playWhenReady = true
+        }
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (firstFrame && now - lastAdaptiveReportAt > 60_000L) {
+            lastAdaptiveReportAt = now
+            val a = adaptiveEngine.snapshot()
+            val grade = when (a.grade) {
+                AdaptivePlaybackEngine.NetworkGrade.WEAK -> "Zayıf"
+                AdaptivePlaybackEngine.NetworkGrade.FAIR -> "Orta"
+                AdaptivePlaybackEngine.NetworkGrade.GOOD -> "İyi"
+                else -> "Ölçülüyor"
+            }
+            send(JSONObject().put("t", "dbg").put("m", "Akıllı yayın motoru: ağ $grade, açılış ${if (a.startupMs >= 0) a.startupMs else 0} ms, tampon ${a.bufferingMs / 1000} sn / ${a.bufferEvents} olay"))
         }
     }
 
@@ -1439,7 +1474,8 @@ class NativeVideo(
                 retries++
                 send(JSONObject().put("t", "dbg").put("m", "Yayın koptu ($diag): yeniden bağlanılıyor"))
                 handler.removeCallbacks(retryRun)
-                handler.postDelayed(retryRun, 800)
+                val delay = adaptiveEngine.retryDelayMs(hc0, e.errorCode)
+                handler.postDelayed(retryRun, delay.coerceAtLeast(500L))
                 return
             }
             // 2) Vavoo: token/adres bayatlamış olabilir → sessizce yeniden çözdür
@@ -1460,7 +1496,8 @@ class NativeVideo(
             if (retries < MAX_SILENT_RETRIES) {
                 retries++
                 handler.removeCallbacks(retryRun)
-                handler.postDelayed(retryRun, (1000L * retries).coerceAtMost(4000L))
+                val delay = adaptiveEngine.retryDelayMs(hc0, e.errorCode)
+                handler.postDelayed(retryRun, delay.coerceAtLeast((1000L * retries).coerceAtMost(4000L)))
                 return
             }
         } else if (vavooSrc.isNotEmpty() && !vavooRetried) {   // hiç açılmadı: adres bayatlamış olabilir, bir kez yeniden çözdür
