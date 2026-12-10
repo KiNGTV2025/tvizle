@@ -579,10 +579,14 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
         // Mert Stream benzeri modüller için yerel güvenli depolama, indirme ve TV cihaz bilgisi.
         companionBridge = NativeCompanionBridge(this, { trustedForBridge() }, { onTvDevice })
         web.addJavascriptInterface(companionBridge, "UmitCompanion")
-        // Uygulama süreci beklenmedik biçimde çökerse son hata da Download/onvolog.txt dosyasına yazılır.
+        // Otomatik çökme raporu: önceki oturum beklenmedik bittiyse raporu kuyruğa alıp arka planda gönder.
+        CrashReporter.begin(this)
+        CrashReporter.event(this, "activity_on_create", "MainActivity oluşturuldu")
+        // Uygulama süreci beklenmedik biçimde çökerse ayrıntılı raporu uygulama özel alanına senkron kaydet.
         runCatching {
             val previous = Thread.getDefaultUncaughtExceptionHandler()
             Thread.setDefaultUncaughtExceptionHandler { thread, error ->
+                runCatching { CrashReporter.fatal(this, thread, error) }
                 runCatching { companionBridge.appendVodLogRaw("NATIVE_UNCAUGHT thread=${thread.name} error=${error.javaClass.name}: ${error.message} stack=${error.stackTraceToString().take(1800)}") }
                 previous?.uncaughtException(thread, error)
             }
@@ -625,10 +629,12 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
             override fun onConsoleMessage(m: android.webkit.ConsoleMessage): Boolean {
                 // v19.0: sayfadaki JS hatalarını tanı ekranı için sakla (yalnızca ERROR, son 8)
                 if (m.messageLevel() == android.webkit.ConsoleMessage.MessageLevel.ERROR) {
+                    val jsLine = (m.message() ?: "").take(500) + " @" + (m.sourceId() ?: "").takeLast(120) + ":" + m.lineNumber()
                     synchronized(jsErrors) {
-                        jsErrors.add((m.message() ?: "").take(160) + " @" + (m.sourceId() ?: "").substringAfterLast('/').take(30) + ":" + m.lineNumber())
+                        jsErrors.add(jsLine.take(220))
                         while (jsErrors.size > 8) jsErrors.removeAt(0)
                     }
+                    runCatching { CrashReporter.javascriptError(this@MainActivity, jsLine) }
                 }
                 return true
             }
@@ -821,6 +827,7 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
     private fun bootPerf(stage: String, detail: String = "") {
         val elapsed = SystemClock.elapsedRealtime() - launchAt
         runCatching { companionBridge.appendVodLogRaw("BOOT_PERF stage=$stage elapsedMs=$elapsed $detail") }
+        runCatching { CrashReporter.event(this, stage, "elapsedMs=$elapsed $detail") }
     }
 
     /** HTML içindeki font URL'leri aynı origin altında kalır; istekler APK asset'lerinden karşılanır. */
@@ -902,6 +909,7 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
             // uygulama sürecini de düşürebilir. Kaybı tüket ve Activity'yi kontrollü yeniden kur.
             slog("WebView renderer sonlandı: crashed=${detail.didCrash()}, priority=${detail.rendererPriorityAtExit()}")
             runCatching { companionBridge.appendVodLogRaw("NATIVE_RENDERER_GONE crashed=${detail.didCrash()} priority=${detail.rendererPriorityAtExit()} url=${v.url ?: ""}") }
+            runCatching { CrashReporter.rendererGone(this@MainActivity, detail.didCrash(), detail.rendererPriorityAtExit(), v.url) }
             if (v === web && !isFinishing && !isDestroyed) {
                 // 24.7: recreate() yeni Activity'yi eskisi yok edilmeden kuruyor; düşük RAM'li TV'de iki WebView + iki ExoPlayer aynı anda
                 // bellekte kalıp uygulama sürecini LOW_MEMORY ile öldürüyordu (onvolog: reason=3). Önce her şeyi bırak, sonra temiz aç.
@@ -2704,6 +2712,7 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
     }
 
     override fun onDestroy() {
+        if (isFinishing) runCatching { CrashReporter.markClean(this) }
         publishMicFg(true); unregisterMicReceiver()
         destroyRecognizer(immediate = true)
         destroyParked("onDestroy")

@@ -1,0 +1,182 @@
+package com.umitm0d.tvizle
+
+import android.app.ActivityManager
+import android.content.Context
+import android.os.Build
+import android.os.Environment
+import android.content.ContentValues
+import android.provider.MediaStore
+import android.webkit.WebView
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+import java.net.HttpURLConnection
+import java.net.URL
+
+/** Persists crash breadcrumbs in app-private storage and uploads pending reports on next launch. */
+object CrashReporter {
+    private const val ENDPOINT = "https://sorun.umittv.workers.dev/report"
+    private const val SESSION = "umit_crash_session.json"
+    private const val PENDING = "umit_crash_pending.json"
+    private const val MAX_EVENTS = 180
+    private val lock = Any()
+
+    private fun file(ctx: Context, name: String) = File(ctx.filesDir, name)
+
+    /** Save a human-readable copy in public Download/Ümittv without broad storage permission on Android 10+. */
+    private fun savePublicReport(ctx: Context, report: JSONObject) {
+        runCatching {
+            val stamp = java.text.SimpleDateFormat("yyyyMMdd-HHmmss", java.util.Locale.US)
+                .format(java.util.Date(report.optLong("detectedAt", System.currentTimeMillis())))
+            val name = "umit-crash-$stamp.txt"
+            val body = buildString {
+                appendLine("ÜMİT TV - OTOMATİK HATA RAPORU")
+                appendLine("Oluşturulma: $stamp")
+                appendLine("----------------------------------------")
+                append(report.toString(2))
+                appendLine()
+            }
+            if (Build.VERSION.SDK_INT >= 29) {
+                val resolver = ctx.contentResolver
+                val values = ContentValues().apply {
+                    put(MediaStore.MediaColumns.DISPLAY_NAME, name)
+                    put(MediaStore.MediaColumns.MIME_TYPE, "text/plain")
+                    put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/Ümittv")
+                    put(MediaStore.MediaColumns.IS_PENDING, 1)
+                }
+                val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+                    ?: throw IllegalStateException("MediaStore rapor dosyası oluşturulamadı")
+                resolver.openOutputStream(uri, "w")!!.bufferedWriter(Charsets.UTF_8).use { it.write(body) }
+                val done = ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }
+                resolver.update(uri, done, null, null)
+            } else {
+                val dir = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "Ümittv")
+                if (!dir.exists() && !dir.mkdirs()) throw IllegalStateException("Download/Ümittv oluşturulamadı")
+                File(dir, name).writeText(body, Charsets.UTF_8)
+            }
+        }
+    }
+
+    fun begin(ctx: Context) {
+        synchronized(lock) {
+            runCatching {
+                val old = file(ctx, SESSION)
+                if (old.exists()) {
+                    val previous = JSONObject(old.readText())
+                    if (previous.optString("state") == "running" && !file(ctx, PENDING).exists()) {
+                        previous.put("error", "Uygulama önceki oturumda beklenmedik şekilde kapandı veya sistem tarafından sonlandırıldı")
+                        previous.put("failureType", "unexpected_process_exit")
+                        previous.put("detectedAt", System.currentTimeMillis())
+                        previous.put("detectedAt", System.currentTimeMillis())
+                        file(ctx, PENDING).writeText(previous.toString())
+                        savePublicReport(ctx, previous)
+                    }
+                }
+                val pkg = ctx.packageManager.getPackageInfo(ctx.packageName, 0)
+                val wv = runCatching { if (Build.VERSION.SDK_INT >= 26) WebView.getCurrentWebViewPackage()?.versionName ?: "?" else "?" }.getOrDefault("?")
+                val am = ctx.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
+                val mi = ActivityManager.MemoryInfo(); am.getMemoryInfo(mi)
+                val session = JSONObject()
+                    .put("appName", "ÜMİT TV")
+                    .put("appVersion", pkg.versionName ?: "?")
+                    .put("deviceModel", Build.MODEL ?: "?")
+                    .put("manufacturer", Build.MANUFACTURER ?: "?")
+                    .put("androidVersion", "${Build.VERSION.RELEASE} (SDK ${Build.VERSION.SDK_INT})")
+                    .put("webViewVersion", wv)
+                    .put("ram", "boş ${mi.availMem / 1048576} MB / toplam ${mi.totalMem / 1048576} MB")
+                    .put("startedAt", System.currentTimeMillis())
+                    .put("stage", "application_start")
+                    .put("events", JSONArray())
+                    .put("state", "running")
+                old.writeText(session.toString())
+            }
+        }
+        uploadPending(ctx)
+    }
+
+    fun event(ctx: Context, stage: String, detail: String = "") {
+        synchronized(lock) {
+            runCatching {
+                val f = file(ctx, SESSION)
+                val j = if (f.exists()) JSONObject(f.readText()) else JSONObject()
+                j.put("stage", stage)
+                val events = j.optJSONArray("events") ?: JSONArray()
+                events.put("${System.currentTimeMillis()} $stage ${detail.take(700)}")
+                while (events.length() > MAX_EVENTS) events.remove(0)
+                j.put("events", events)
+                f.writeText(j.toString())
+            }
+        }
+    }
+
+    fun javascriptError(ctx: Context, message: String) = event(ctx, "javascript_error", message)
+    fun rendererGone(ctx: Context, crashed: Boolean, priority: Int, url: String?) {
+        synchronized(lock) {
+            runCatching {
+                val f = file(ctx, SESSION)
+                val j = if (f.exists()) JSONObject(f.readText()) else JSONObject()
+                j.put("stage", "webview_renderer_gone")
+                j.put("error", "WebView renderer sonlandı; crashed=$crashed priority=$priority url=${url.orEmpty().take(250)}")
+                j.put("failureType", "webview_renderer_gone")
+                val events = j.optJSONArray("events") ?: JSONArray()
+                events.put("${System.currentTimeMillis()} webview_renderer_gone")
+                j.put("events", events)
+                file(ctx, PENDING).writeText(j.toString())
+                savePublicReport(ctx, j)
+            }
+        }
+        uploadPending(ctx)
+    }
+
+    fun fatal(ctx: Context, thread: Thread, error: Throwable) {
+        synchronized(lock) {
+            runCatching {
+                val f = file(ctx, SESSION)
+                val j = if (f.exists()) JSONObject(f.readText()) else JSONObject()
+                j.put("stage", "native_uncaught_exception")
+                j.put("failureType", "native_crash")
+                j.put("error", "${error.javaClass.name}: ${error.message}\nThread: ${thread.name}\n${error.stackTraceToString().take(9000)}")
+                j.put("detectedAt", System.currentTimeMillis())
+                file(ctx, PENDING).writeText(j.toString())
+                savePublicReport(ctx, j)
+            }
+        }
+    }
+
+    fun markClean(ctx: Context) {
+        synchronized(lock) {
+            runCatching {
+                val f = file(ctx, SESSION)
+                if (f.exists()) {
+                    val j = JSONObject(f.readText()).put("state", "clean")
+                    f.writeText(j.toString())
+                }
+            }
+        }
+    }
+
+    private fun uploadPending(ctx: Context) {
+        val pending = file(ctx, PENDING)
+        if (!pending.exists()) return
+        Thread {
+            var conn: HttpURLConnection? = null
+            try {
+                val payload = pending.readText()
+                conn = (URL(ENDPOINT).openConnection() as HttpURLConnection).apply {
+                    requestMethod = "POST"
+                    connectTimeout = 8000
+                    readTimeout = 12000
+                    doOutput = true
+                    setRequestProperty("Content-Type", "application/json; charset=utf-8")
+                    setFixedLengthStreamingMode(payload.toByteArray(Charsets.UTF_8).size)
+                }
+                conn.outputStream.use { it.write(payload.toByteArray(Charsets.UTF_8)) }
+                val code = conn.responseCode
+                val response = (if (code in 200..299) conn.inputStream else conn.errorStream)?.bufferedReader()?.use { it.readText() }.orEmpty()
+                if (code in 200..299 && JSONObject(response).optBoolean("ok")) pending.delete()
+            } catch (_: Exception) {
+                // Keep the report for the next launch; diagnostics must never block app startup.
+            } finally { conn?.disconnect() }
+        }.apply { name = "UmitCrashReportUpload"; isDaemon = true }.start()
+    }
+}
