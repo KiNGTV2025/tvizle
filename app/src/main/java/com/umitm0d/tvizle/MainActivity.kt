@@ -1093,6 +1093,114 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
             runOnUiThread { try { res.set(pageTrusted()) } catch (_: Exception) {} finally { latch.countDown() } }
             return try { latch.await(1500, java.util.concurrent.TimeUnit.MILLISECONDS) && res.get() } catch (_: Exception) { false }
         }
+        // ── Yerel HTTP köprüsü: liste (M3U/EPG) adreslerini CORS/proxy olmadan doğrudan cihazdan çeker ──
+        // Sayfa httpFetch(id, url, ua, referer, timeoutMs) çağırır; sonuç hazır olunca window.__umitNF(id, status, len, err) tetiklenir,
+        // ardından gövde httpFetchChunk ile parça parça okunur ve httpFetchFree ile bellekten silinir.
+        private val nfStore = java.util.concurrent.ConcurrentHashMap<String, String>()
+        private val NF_MAX_CHARS = 48 * 1024 * 1024
+
+        private fun nfGet(url0: String, ua: String, referer: String, timeoutMs: Int): Pair<Int, String> {
+            var url = url0
+            var hops = 0
+            while (true) {
+                val conn = (URL(url).openConnection() as HttpURLConnection)
+                try {
+                    conn.connectTimeout = timeoutMs
+                    conn.readTimeout = timeoutMs
+                    conn.instanceFollowRedirects = false
+                    conn.requestMethod = "GET"
+                    conn.setRequestProperty("User-Agent",
+                        if (ua.isNotBlank()) ua
+                        else "Mozilla/5.0 (Linux; Android 13; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Mobile Safari/537.36")
+                    conn.setRequestProperty("Accept", "*/*")
+                    if (referer.isNotBlank()) conn.setRequestProperty("Referer", referer)
+                    val code = conn.responseCode
+                    if (code in 301..308 && code != 304 && code != 306) {
+                        val loc = conn.getHeaderField("Location")
+                        if (loc.isNullOrBlank()) return Pair(code, "")
+                        if (++hops > 8) throw java.io.IOException("Çok fazla yönlendirme")
+                        url = URL(URL(url), loc).toString()
+                        if (!(url.startsWith("http://") || url.startsWith("https://"))) throw java.io.IOException("Geçersiz yönlendirme")
+                        continue
+                    }
+                    val stream = if (code >= 400) conn.errorStream else conn.inputStream
+                    val bos = java.io.ByteArrayOutputStream()
+                    if (stream != null) stream.use { ins ->
+                        val buf = ByteArray(64 * 1024)
+                        while (true) {
+                            val n = ins.read(buf)
+                            if (n < 0) break
+                            bos.write(buf, 0, n)
+                            if (bos.size() > NF_MAX_CHARS) throw java.io.IOException("Yanıt çok büyük")
+                        }
+                    }
+                    var raw = bos.toByteArray()
+                    // .xml.gz / .m3u.gz gibi sıkıştırılmış dosyalar (Content-Encoding olmadan) burada açılır
+                    if (raw.size > 2 && raw[0] == 0x1f.toByte() && raw[1] == 0x8b.toByte()) {
+                        val out = java.io.ByteArrayOutputStream()
+                        java.util.zip.GZIPInputStream(java.io.ByteArrayInputStream(raw)).use { gz ->
+                            val b2 = ByteArray(64 * 1024)
+                            while (true) {
+                                val n = gz.read(b2)
+                                if (n < 0) break
+                                out.write(b2, 0, n)
+                                if (out.size() > NF_MAX_CHARS) throw java.io.IOException("Açılmış yanıt çok büyük")
+                            }
+                        }
+                        raw = out.toByteArray()
+                    }
+                    var text = String(raw, Charsets.UTF_8)
+                    if (text.isNotEmpty() && text[0] == '\uFEFF') text = text.substring(1)
+                    return Pair(code, text)
+                } finally {
+                    try { conn.disconnect() } catch (_: Throwable) {}
+                }
+            }
+        }
+
+        @JavascriptInterface
+        fun httpFetch(id: String, url: String, ua: String, referer: String, timeoutMs: Int): Boolean {
+            if (!recOk()) return false
+            if (id.isEmpty() || id.length > 64) return false
+            if (!(url.startsWith("http://") || url.startsWith("https://"))) return false
+            val to = timeoutMs.coerceIn(3000, 60000)
+            val t = Thread {
+                var status = 0
+                var err: String? = null
+                var text = ""
+                try {
+                    val r = nfGet(url, ua, referer, to)
+                    status = r.first
+                    text = r.second
+                } catch (e: Throwable) {
+                    err = ((e.javaClass.simpleName) + ": " + (e.message ?: "")).take(200)
+                }
+                if (err == null) {
+                    while (nfStore.size >= 6) { val k = nfStore.keys.firstOrNull() ?: break; nfStore.remove(k) }
+                    nfStore[id] = text
+                }
+                val len = text.length
+                val errJs = if (err == null) "null" else JSONObject.quote(err)
+                val js = "window.__umitNF&&window.__umitNF(" + JSONObject.quote(id) + "," + status + "," + len + "," + errJs + ")"
+                runOnUiThread { try { web.evaluateJavascript(js, null) } catch (_: Throwable) {} }
+            }
+            t.name = "umit-nf"
+            t.isDaemon = true
+            t.start()
+            return true
+        }
+
+        @JavascriptInterface
+        fun httpFetchChunk(id: String, off: Int, len: Int): String {
+            if (!recOk()) return ""
+            val t = nfStore[id] ?: return ""
+            if (off < 0 || off >= t.length) return ""
+            return t.substring(off, minOf(t.length, off + len.coerceIn(1, 1 shl 20)))
+        }
+
+        @JavascriptInterface
+        fun httpFetchFree(id: String) { nfStore.remove(id) }
+
         @JavascriptInterface fun recSupported(): Boolean = true
         /** Başladıysa dosya adı, değilse boş metin döner. */
         @JavascriptInterface
