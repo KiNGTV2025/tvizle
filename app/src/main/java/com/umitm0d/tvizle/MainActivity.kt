@@ -1367,8 +1367,6 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
         @JavascriptInterface fun openYoutube(): Boolean = openYoutubeScreen()
         /** HTML player shim: gerçek ExoPlayer durumunu döndürür. */
         @JavascriptInterface fun isPlaying(): Boolean = nv.isPlayingForPip
-        /** Canlı yayın ve VOD için NativeVideo üzerinde aktif medya olup olmadığını bildirir. */
-        @JavascriptInterface fun hasMedia(): Boolean = nv.hasMediaForPip
         @JavascriptInterface fun play() = ui { nv.play() }
         /** Kullanıcı arayüzünden gelen pause komutu; açılış korumasına takılmaz. */
         @JavascriptInterface fun pauseUser() = ui { nv.pause() }
