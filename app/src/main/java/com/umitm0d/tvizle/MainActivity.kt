@@ -579,6 +579,19 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
         // Mert Stream benzeri modüller için yerel güvenli depolama, indirme ve TV cihaz bilgisi.
         companionBridge = NativeCompanionBridge(this, { trustedForBridge() }, { onTvDevice })
         web.addJavascriptInterface(companionBridge, "UmitCompanion")
+        // Üyelik sayfasından yalnızca kimlik/üyelik etiketi alınır; parola ve Firebase token'ı köprüye hiç verilmez.
+        web.addJavascriptInterface(object {
+            @JavascriptInterface
+            fun setMemberIdentity(uid: String, username: String, memberPackage: String, status: String) {
+                if (!trustedForBridge()) return
+                runCatching { CrashReporter.setMemberIdentity(this@MainActivity, uid, username, memberPackage, status) }
+            }
+            @JavascriptInterface
+            fun clearMemberIdentity() {
+                if (!trustedForBridge()) return
+                runCatching { CrashReporter.clearMemberIdentity(this@MainActivity) }
+            }
+        }, "UmitCrash")
         // Otomatik çökme raporu: önceki oturum beklenmedik bittiyse raporu kuyruğa alıp arka planda gönder.
         CrashReporter.begin(this)
         CrashReporter.event(this, "activity_on_create", "MainActivity oluşturuldu")

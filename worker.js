@@ -44,6 +44,10 @@ function reportText(data, receivedAt) {
     `Android: ${clean(data.androidVersion, 80)}`,
     `WebView: ${clean(data.webViewVersion, 120)}`,
     `RAM: ${clean(data.ram, 160)}`,
+    `Üye UID: ${clean(data.member?.uid, 128)}`,
+    `Kullanıcı adı: ${clean(data.member?.username, 100)}`,
+    `Üyelik paketi: ${clean(data.member?.package, 100)}`,
+    `Üyelik durumu: ${clean(data.member?.status, 60)}`,
     `Hata türü: ${clean(data.failureType, 120)}`,
     `Hata zamanı: ${clean(data.detectedAt, 80)}`,
     `Oturum başlangıcı: ${clean(data.startedAt, 80)}`,
@@ -106,6 +110,10 @@ export default {
       `🤖 Android: ${clean(data.androidVersion, 50)}`,
       `🌐 WebView: ${clean(data.webViewVersion, 80)}`,
       `🧠 RAM: ${clean(data.ram, 100)}`,
+      `👤 Üye UID: ${clean(data.member?.uid, 80)}`,
+      `🙍 Kullanıcı: ${clean(data.member?.username, 80)}`,
+      `🎫 Paket: ${clean(data.member?.package, 80)}`,
+      `🔐 Üyelik: ${clean(data.member?.status, 60)}`,
       `📍 Aşama: ${clean(data.stage, 100)}`,
       `🧩 Tür: ${clean(data.failureType, 80)}`,
       `⚠️ Hata: ${issue}`,
@@ -131,7 +139,7 @@ export default {
       const fileResult = await fileRes.json();
       if (!fileRes.ok || !fileResult.ok) throw new Error(fileResult.description || "Rapor dosyası gönderilemedi");
 
-      return json({ ok: true, message: "Rapor Telegram'a iletildi" }, 200, origin);
+      return json({ ok: true, message: "Rapor Telegram'a iletildi", sentAt: receivedAt }, 200, origin);
     } catch (error) {
       return json({ ok: false, error: clean(error?.message || "Telegram gönderim hatası", 300) }, 502, origin);
     }

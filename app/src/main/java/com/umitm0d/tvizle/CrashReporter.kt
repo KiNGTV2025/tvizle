@@ -19,7 +19,53 @@ object CrashReporter {
     private const val SESSION = "umit_crash_session.json"
     private const val PENDING = "umit_crash_pending.json"
     private const val MAX_EVENTS = 180
+    private const val MEMBER_PREFS = "umit_crash_member"
     private val lock = Any()
+
+    private fun cleanMember(value: String?, max: Int): String =
+        (value ?: "").replace(Regex("[\\u0000-\\u001F]"), " ").trim().take(max)
+
+    private fun savedMember(ctx: Context): JSONObject? {
+        val p = ctx.getSharedPreferences(MEMBER_PREFS, Context.MODE_PRIVATE)
+        val uid = p.getString("uid", "").orEmpty()
+        if (uid.isBlank()) return null
+        return JSONObject()
+            .put("uid", uid)
+            .put("username", p.getString("username", "-") ?: "-")
+            .put("package", p.getString("package", "-") ?: "-")
+            .put("status", p.getString("status", "Bilinmiyor") ?: "Bilinmiyor")
+    }
+
+    /** Called only by the trusted membership page; credentials/tokens are never accepted. */
+    fun setMemberIdentity(ctx: Context, uid: String, username: String, memberPackage: String, status: String) {
+        val safeUid = cleanMember(uid, 128)
+        if (safeUid.isBlank()) return
+        val safeName = cleanMember(username, 100).ifBlank { "-" }
+        val safePackage = cleanMember(memberPackage, 100).ifBlank { "-" }
+        val safeStatus = cleanMember(status, 60).ifBlank { "Bilinmiyor" }
+        synchronized(lock) {
+            runCatching {
+                ctx.getSharedPreferences(MEMBER_PREFS, Context.MODE_PRIVATE).edit()
+                    .putString("uid", safeUid).putString("username", safeName)
+                    .putString("package", safePackage).putString("status", safeStatus).apply()
+                val f = file(ctx, SESSION)
+                if (f.exists()) {
+                    val j = JSONObject(f.readText()).put("member", savedMember(ctx))
+                    f.writeText(j.toString())
+                }
+            }
+        }
+    }
+
+    fun clearMemberIdentity(ctx: Context) {
+        synchronized(lock) {
+            runCatching {
+                ctx.getSharedPreferences(MEMBER_PREFS, Context.MODE_PRIVATE).edit().clear().apply()
+                val f = file(ctx, SESSION)
+                if (f.exists()) f.writeText(JSONObject(f.readText()).put("member", JSONObject.NULL).toString())
+            }
+        }
+    }
 
     private fun file(ctx: Context, name: String) = File(ctx.filesDir, name)
 
@@ -67,7 +113,9 @@ object CrashReporter {
                         previous.put("error", "Uygulama önceki oturumda beklenmedik şekilde kapandı veya sistem tarafından sonlandırıldı")
                         previous.put("failureType", "unexpected_process_exit")
                         previous.put("detectedAt", System.currentTimeMillis())
-                        previous.put("detectedAt", System.currentTimeMillis())
+                        if (!previous.has("member") || previous.isNull("member")) {
+                            savedMember(ctx)?.let { previous.put("member", it) }
+                        }
                         file(ctx, PENDING).writeText(previous.toString())
                         savePublicReport(ctx, previous)
                     }
@@ -86,6 +134,7 @@ object CrashReporter {
                     .put("ram", "boş ${mi.availMem / 1048576} MB / toplam ${mi.totalMem / 1048576} MB")
                     .put("startedAt", System.currentTimeMillis())
                     .put("stage", "application_start")
+                    .put("member", savedMember(ctx) ?: JSONObject.NULL)
                     .put("events", JSONArray())
                     .put("state", "running")
                 old.writeText(session.toString())
