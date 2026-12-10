@@ -1,0 +1,22 @@
+ÜMİT TV — UID crash-report kalıcılık düzeltmesi
+
+Değişen dosya:
+app/src/main/java/com/umitm0d/tvizle/CrashReporter.kt
+
+Değişiklikler:
+- Üyelik kimliği SharedPreferences'a apply() yerine commit() ile senkron kaydedilir.
+- UID/username/package/status ayrıca uygulamanın özel alanında umit_crash_member.json dosyasına yazılır.
+- CrashReporter.begin() önceki oturum raporunu oluştururken eksik/boş member alanını kayıtlı kimlikten tamamlar.
+- Hiç kimlik kaydedilmemişse memberIdentityState alanı ile bunun bilinçli olarak ayrıştırılması sağlanır.
+- Çıkış yapıldığında hem SharedPreferences hem yan dosya temizlenir.
+
+Güvenlik:
+- Yalnızca mevcut trustedForBridge() kontrolünden geçen WebView sayfası kimlik yazabilir.
+- Parola, refresh token veya Firebase ID token rapora yazılmaz.
+- UID, username, paket ve üyelik durumu dışında kimlik bilgisi alınmaz.
+
+Önemli sınır:
+İlk kurulumda kullanıcı henüz giriş yapmamışsa veya WebView hiç çalışmadan uygulama ilk kez kapanırsa native tarafta bilinmeyen UID üretilemez. Bu durumda rapor kimliğin henüz kaydedilmediğini belirtir. Kullanıcı bir kez giriş yapıp UID senkronize olduktan sonra sonraki açılış öncesi çökmelerde kayıtlı UID eklenebilir.
+
+Test:
+Kaynak üzerinde değişiklik ve statik kontroller yapıldı. Bu ortamda Android Gradle derlemesi veya gerçek cihaz testi yapılmadı.
