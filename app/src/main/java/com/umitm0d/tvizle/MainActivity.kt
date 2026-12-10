@@ -1352,13 +1352,13 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
 
         @JavascriptInterface fun openYoutube(): Boolean = openYoutubeScreen()
         @JavascriptInterface fun play() = ui { nv.play() }
-        @JavascriptInterface fun pause() = ui {
-            // Sayfa erken başlatılan yayını devralırken (autoplay kapatma / ön tampon) otomatik pause gönderir:
-            // yayın duruyor, ekran siyah kalıyor ve "Duraklatıldı" çıkıyordu. Kullanıcı tuşa basmadıkça ilk 10 sn'de yok say.
-            if (earlyAdoptAt != 0L && !earlyUserKey && android.os.SystemClock.elapsedRealtime() - earlyAdoptAt < 10000L) return@ui
-            // v19.12: Açılışta (kullanıcı henüz hiçbir tuşa basmadıysa) sayfadan gelen otomatik pause'u 30 sn yok say:
-            // yayın duruyor, ekran siyah kalıyor ve sol üstte "duraklatıldı" çıkıyordu (Hiremco Matrix Pro 4K).
-            if (userKeyAt == 0L && android.os.SystemClock.elapsedRealtime() - launchAt < 30000L) { nv.play(); return@ui }
+        @JavascriptInterface fun pause(userInitiated: Boolean) = ui {
+            // Gerçek kullanıcı dokunuşu/tuşu daima duraklatır. Açılış koruması yalnızca
+            // sayfanın otomatik autoplay/ön tampon pause çağrılarını engeller.
+            if (!userInitiated) {
+                if (earlyAdoptAt != 0L && !earlyUserKey && android.os.SystemClock.elapsedRealtime() - earlyAdoptAt < 10000L) return@ui
+                if (userKeyAt == 0L && android.os.SystemClock.elapsedRealtime() - launchAt < 30000L) { nv.play(); return@ui }
+            }
             nv.pause()
         }
         @JavascriptInterface fun seek(ms: Double) = ui { nv.seek(ms.toLong()) }
