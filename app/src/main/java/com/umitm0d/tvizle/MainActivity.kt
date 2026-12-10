@@ -529,7 +529,11 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
             web.overScrollMode = View.OVER_SCROLL_NEVER
             web.isVerticalScrollBarEnabled = false
             web.isHorizontalScrollBarEnabled = false
-            if (Build.VERSION.SDK_INT >= 26) web.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, false)
+            if (Build.VERSION.SDK_INT >= 26) {
+                // Renderer görünür değilken (ör. TV menüsü/overlay sırasında) önemini düşür;
+                // düşük RAM'li ONVO cihazlarda arka planda gereksiz renderer belleği tutulmasın.
+                web.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, true)
+            }
         }
         root.addView(web, match)
         nv = NativeVideo(this, root, web) { js -> web.evaluateJavascript(js, null) }   // WebView'in ALTINA video katmanı
