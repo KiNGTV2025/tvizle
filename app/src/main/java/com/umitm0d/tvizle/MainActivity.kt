@@ -1041,6 +1041,15 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
             e.apply()
         }
 
+        /** Android TV ana ekranı "Devam et" satırı (Watch Next). kind: "vod" | "live". Ağır iş arka planda; hata uygulamayı etkilemez. */
+        @JavascriptInterface
+        fun watchNext(kind: String, title: String, subtitle: String, posterUrl: String, posMs: Double, durMs: Double) = ui {
+            val ctx = applicationContext
+            Thread {
+                runCatching { WatchNext.publish(ctx, kind, title, subtitle, posterUrl, posMs.toLong(), durMs.toLong()) }
+            }.start()
+        }
+
         /** Uygulama sürümü (ör. "13.6"); sayfa küçük bir sürüm etiketi göstermek için sorar. */
         @JavascriptInterface
         fun appVersion(): String = currentVersionName()
