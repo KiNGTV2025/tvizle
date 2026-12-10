@@ -529,11 +529,7 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
             web.overScrollMode = View.OVER_SCROLL_NEVER
             web.isVerticalScrollBarEnabled = false
             web.isHorizontalScrollBarEnabled = false
-            if (Build.VERSION.SDK_INT >= 26) {
-                // Renderer görünür değilken (ör. TV menüsü/overlay sırasında) önemini düşür;
-                // düşük RAM'li ONVO cihazlarda arka planda gereksiz renderer belleği tutulmasın.
-                web.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, true)
-            }
+            if (Build.VERSION.SDK_INT >= 26) web.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, false)
         }
         root.addView(web, match)
         nv = NativeVideo(this, root, web) { js -> web.evaluateJavascript(js, null) }   // WebView'in ALTINA video katmanı
@@ -2499,15 +2495,14 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
         }
     }
 
-    /** Geri tuşunu sayfaya Escape olarak ilet; çıkışı sayfa kendisi (çift geri) yönetir. */
+    /** TV geri tuşunu önce sayfanın ortak geri yöneticisine, yoksa Escape'e ilet. */
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
         if (customView != null) { web.webChromeClient?.onHideCustomView(); return }
-        // WebView/TV box yoğunken evaluateJavascript callback'i gecikebilir veya null dönebilir.
-        // Bu durum uygulamadan çıkma isteği değildir. Escape'i sayfaya ilet; yanıt gelmemesi
-        // halinde Activity'yi kapatma. Böylece menü geçişleri ve kısa süreli JS takılmaları
-        // uygulamayı sonlandırmaz.
-        val js = "(function(){try{var o={key:'Escape',code:'Escape',keyCode:27,which:27,bubbles:true,cancelable:true};" +
+        // Dizi/film ayrıntısı ve oynatıcı ekranları yalnızca Escape dinlemiyor;
+        // ortak geri işleyicisi bunları doğrudan kapatır. Eski sayfa sürümünde Escape yedeği korunur.
+        val js = "(function(){try{if(typeof window.__umitHandleBack==='function'){window.__umitHandleBack();return 1;}" +
+            "var o={key:'Escape',code:'Escape',keyCode:27,which:27,bubbles:true,cancelable:true};" +
             "var t=document.activeElement||document.body;" +
             "t.dispatchEvent(new KeyboardEvent('keydown',o));t.dispatchEvent(new KeyboardEvent('keyup',o));return 1;}catch(e){return 0;}})()"
         runCatching { web.evaluateJavascript(js, null) }
