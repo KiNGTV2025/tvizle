@@ -664,31 +664,8 @@ class NativeVideo(
             handler.removeCallbacks(proactiveVavooRefresh)
             handler.postDelayed(proactiveVavooRefresh, VAVOO_REFRESH_MS)
         }
-
-        /*
-         * LIVE <-> VOD geçişinde bazı Android TV SoC'leri eski MediaCodec video
-         * çıkışını SurfaceView/TextureView üzerinde tutuyor: ExoPlayer'ın sesi yeni
-         * MediaSource'a geçiyor fakat yeni video karesi aynı yüzeye ulaşmıyor.
-         *
-         * Aynı ExoPlayer'ı koruyoruz (gereksiz release/rebuild ve ses kesintisi yok);
-         * yalnızca video çıkışını kontrollü biçimde ayırıp yeniden bağlıyoruz ve
-         * önceki kaynağa ait kalite override'larını temizliyoruz.
-         */
         handler.removeCallbacks(retryRun)
-        p.playWhenReady = false
-        runCatching { p.clearVideoSurface() }
-        runCatching {
-            p.trackSelectionParameters = p.trackSelectionParameters.buildUpon()
-                .clearOverridesOfType(C.TRACK_TYPE_VIDEO)
-                .setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, false)
-                .build()
-        }
         p.setMediaSource(buildSource(playbackUrl(kind), ua, referer, kind))
-        // Kaynak değişirken Surface nesnesi korunur; yeni decoder'a açıkça tekrar bağla.
-        runCatching {
-            if (useTex && tex != null) p.setVideoTextureView(tex)
-            else p.setVideoSurfaceView(surface)
-        }
         if (startMs > 0) p.seekTo(startMs)
         p.playWhenReady = autoplay
         p.prepare()

@@ -17,6 +17,9 @@
 -keepclassmembers class * {
     @android.webkit.JavascriptInterface <methods>;
 }
+-keep class com.umitm0d.tvizle.MainActivity$VideoBridge { *; }
+# GMS Car host resolves this legacy support class reflectively.
+-keep class android.support.v4.** { *; }
 
 # ── Android Auto / Car App Library — servis ve şablonlar framework tarafından
 #    isimle (manifest + reflection) bulunuyor; kütüphane kendi consumer-rules

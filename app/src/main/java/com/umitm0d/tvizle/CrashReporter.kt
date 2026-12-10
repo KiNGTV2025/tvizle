@@ -204,6 +204,16 @@ object CrashReporter {
         }
     }
 
+    /** Consume the timestamp of the last report confirmed by the Worker, for the in-app success modal. */
+    fun consumeLastSentAt(ctx: Context): Long {
+        val prefs = ctx.getSharedPreferences("umit_crash_report_ui", Context.MODE_PRIVATE)
+        val sentAt = prefs.getLong("sent_at", 0L)
+        if (sentAt > 0L) prefs.edit().remove("sent_at").apply()
+        return sentAt
+    }
+
+    fun hasPendingReport(ctx: Context): Boolean = file(ctx, PENDING).exists()
+
     private fun uploadPending(ctx: Context) {
         val pending = file(ctx, PENDING)
         if (!pending.exists()) return
@@ -222,7 +232,12 @@ object CrashReporter {
                 conn.outputStream.use { it.write(payload.toByteArray(Charsets.UTF_8)) }
                 val code = conn.responseCode
                 val response = (if (code in 200..299) conn.inputStream else conn.errorStream)?.bufferedReader()?.use { it.readText() }.orEmpty()
-                if (code in 200..299 && JSONObject(response).optBoolean("ok")) pending.delete()
+                if (code in 200..299 && JSONObject(response).optBoolean("ok")) {
+                    pending.delete()
+                    // Persist until the WebView page is ready; upload runs on a background thread.
+                    ctx.getSharedPreferences("umit_crash_report_ui", Context.MODE_PRIVATE)
+                        .edit().putLong("sent_at", System.currentTimeMillis()).apply()
+                }
             } catch (_: Exception) {
                 // Keep the report for the next launch; diagnostics must never block app startup.
             } finally { conn?.disconnect() }

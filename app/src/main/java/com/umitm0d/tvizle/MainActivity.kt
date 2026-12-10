@@ -969,6 +969,20 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
                 v.evaluateJavascript("(function(){window.__umitLowEnd=true;document.documentElement.classList.add('umit-lowend-tv','perf-lite','umit-vidlean','umit-hd-lean');})();", null)
             }
             if (NATIVE_MAIN_PLAYER && url != null && url.startsWith(REMOTE_URL)) v.evaluateJavascript(HOOK_JS, null)
+            if (url != null && url.startsWith(REMOTE_URL)) {
+                // Native upload may finish before OR after page load. Poll only while a report is queued.
+                fun deliverNativeReport(attempt: Int) {
+                    runCatching {
+                        val sentAt = CrashReporter.consumeLastSentAt(this@MainActivity)
+                        if (sentAt > 0L) {
+                            v.evaluateJavascript("(function(){var t=$sentAt;if(window.umitShowIssueSentModal){window.umitShowIssueSentModal(t);}else{window.__umitPendingIssueSentAt=t;}})();", null)
+                        } else if (attempt < 60 && CrashReporter.hasPendingReport(this@MainActivity) && !isFinishing && !isDestroyed) {
+                            uiHandler.postDelayed({ deliverNativeReport(attempt + 1) }, 1000L)
+                        }
+                    }
+                }
+                deliverNativeReport(0)
+            }
         }
         override fun onPageStarted(v: WebView, url: String?, favicon: android.graphics.Bitmap?) {
             super.onPageStarted(v, url, favicon)
@@ -1351,16 +1365,12 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
         }
 
         @JavascriptInterface fun openYoutube(): Boolean = openYoutubeScreen()
+        /** HTML player shim: gerçek ExoPlayer durumunu döndürür. */
+        @JavascriptInterface fun isPlaying(): Boolean = nv.isPlayingForPip
         @JavascriptInterface fun play() = ui { nv.play() }
-        @JavascriptInterface fun pause(userInitiated: Boolean) = ui {
-            // Gerçek kullanıcı dokunuşu/tuşu daima duraklatır. Açılış koruması yalnızca
-            // sayfanın otomatik autoplay/ön tampon pause çağrılarını engeller.
-            if (!userInitiated) {
-                if (earlyAdoptAt != 0L && !earlyUserKey && android.os.SystemClock.elapsedRealtime() - earlyAdoptAt < 10000L) return@ui
-                if (userKeyAt == 0L && android.os.SystemClock.elapsedRealtime() - launchAt < 30000L) { nv.play(); return@ui }
-            }
-            nv.pause()
-        }
+        /** Kullanıcı arayüzünden gelen pause komutu; açılış korumasına takılmaz. */
+        @JavascriptInterface fun pauseUser() = ui { nv.pause() }
+        @JavascriptInterface fun pause() = ui { nv.pause() }
         @JavascriptInterface fun seek(ms: Double) = ui { nv.seek(ms.toLong()) }
         @JavascriptInterface fun volume(v: Double, muted: Boolean) = ui { nv.volume(v, muted) }
         @JavascriptInterface fun appVolumePct(): Int = nv.appVolumePct()

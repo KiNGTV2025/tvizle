@@ -32,17 +32,6 @@ function clean(value, max = 2000) {
   return String(value).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, "").slice(0, max);
 }
 
-
-function memberValue(data, key) {
-  const m = data && (data.member || data.user || data.memberInfo) || {};
-  const aliases = { uid: ["uid", "userId", "memberUid"], username: ["username", "userName", "displayName", "name"], package: ["package", "packageName", "plan", "planName"], status: ["status", "membershipStatus", "state"] };
-  for (const k of aliases[key] || [key]) {
-    const v = m[k] ?? data?.[k] ?? data?.["member" + k[0].toUpperCase() + k.slice(1)];
-    if (v !== undefined && v !== null && String(v).trim() && String(v).trim() !== "-") return clean(v, 160);
-  }
-  return key === "uid" ? "Kimlik rapora eklenmemiş" : "Bilgi alınamadı / rapora eklenmemiş";
-}
-
 function reportText(data, receivedAt) {
   const lines = [
     "ÜMİT TV - SORUN BİLDİRİMİ",
@@ -55,10 +44,10 @@ function reportText(data, receivedAt) {
     `Android: ${clean(data.androidVersion, 80)}`,
     `WebView: ${clean(data.webViewVersion, 120)}`,
     `RAM: ${clean(data.ram, 160)}`,
-    `Üye UID: ${memberValue(data, "uid")}`,
-    `Kullanıcı adı: ${memberValue(data, "username")}`,
-    `Üyelik paketi: ${memberValue(data, "package")}`,
-    `Üyelik durumu: ${memberValue(data, "status")}`,
+    `Üye UID: ${clean(data.member?.uid, 128)}`,
+    `Kullanıcı adı: ${clean(data.member?.username, 100)}`,
+    `Üyelik paketi: ${clean(data.member?.package, 100)}`,
+    `Üyelik durumu: ${clean(data.member?.status, 60)}`,
     `Hata türü: ${clean(data.failureType, 120)}`,
     `Hata zamanı: ${clean(data.detectedAt, 80)}`,
     `Oturum başlangıcı: ${clean(data.startedAt, 80)}`,
@@ -124,7 +113,7 @@ export default {
       `👤 Üye UID: ${clean(data.member?.uid, 80)}`,
       `🙍 Kullanıcı: ${clean(data.member?.username, 80)}`,
       `🎫 Paket: ${clean(data.member?.package, 80)}`,
-      `🔐 Üyelik: ${memberValue(data, "status")}`,
+      `🔐 Üyelik: ${clean(data.member?.status, 60)}`,
       `📍 Aşama: ${clean(data.stage, 100)}`,
       `🧩 Tür: ${clean(data.failureType, 80)}`,
       `⚠️ Hata: ${issue}`,
