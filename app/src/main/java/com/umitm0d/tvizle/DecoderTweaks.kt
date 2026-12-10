@@ -78,6 +78,10 @@ object DecoderTweaks {
     fun renderers(ctx: Context): DefaultRenderersFactory =
         DefaultRenderersFactory(ctx).forceDisableMediaCodecAsynchronousQueueing()
 
+    /**
+     * TV cihazlarında 1080p'ye izin ver. Donma azaltma; donanım dekoderi, tampon ve ağ
+     * ayarlarıyla yapılır. Codec/cihazın desteklemediği format zorlanmaz.
+     */
     fun cap(ctx: Context, b: TrackSelectionParameters.Builder): TrackSelectionParameters.Builder =
         if (isTv(ctx)) b.setMaxVideoSize(Int.MAX_VALUE, 1088) else b
 }
