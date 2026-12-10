@@ -53,12 +53,15 @@ object SecurePage {
 
     /** Yalnızca yerel veriyle (ağ yok): önbellekteki blob + Keystore ile sarılı anahtar. */
     private fun loadCached(ctx: Context): ByteArray? {
+        val started = android.os.SystemClock.elapsedRealtime()
         val blob = File(ctx.filesDir, ".pg").takeIf { it.exists() }?.readBytes() ?: return null
         if (blob.size < 4 + 16 + 12 + 16 || String(blob, 0, 4, Charsets.US_ASCII) != "UTV1") return null
         val keyFile = File(ctx.filesDir, ".pk_" + hex(blob.copyOfRange(4, 20)))
         if (!keyFile.exists()) return null
         val key = unwrap(keyFile.readBytes())
-        return decrypt(blob, key)
+        val html = decrypt(blob, key)
+        android.util.Log.i("UmitBootPerf", "cache_load_ms=${android.os.SystemClock.elapsedRealtime() - started} blob_bytes=${blob.size} html_bytes=${html.size}")
+        return html
     }
 
     private fun loadNet(ctx: Context, blobUrl: String, keyUrls: List<String>, appSecret: String, certSha: String): ByteArray? {
@@ -104,12 +107,17 @@ object SecurePage {
     }
 
     private fun decrypt(blob: ByteArray, key: ByteArray): ByteArray {
+        val started = android.os.SystemClock.elapsedRealtime()
         val iv = blob.copyOfRange(20, 32)
         val ct = blob.copyOfRange(32, blob.size)           // şifreli veri + 16 bayt tag (JCE tag'i sonda bekler)
         val c = Cipher.getInstance("AES/GCM/NoPadding")
         c.init(Cipher.DECRYPT_MODE, SecretKeySpec(key, "AES"), GCMParameterSpec(128, iv))
         val gz = c.doFinal(ct)
-        return GZIPInputStream(ByteArrayInputStream(gz)).use { it.readBytes() }
+        val aesDone = android.os.SystemClock.elapsedRealtime()
+        val html = GZIPInputStream(ByteArrayInputStream(gz)).use { it.readBytes() }
+        val done = android.os.SystemClock.elapsedRealtime()
+        android.util.Log.i("UmitBootPerf", "decrypt_aes_ms=${aesDone - started} inflate_ms=${done - aesDone} html_bytes=${html.size}")
+        return html
     }
 
     // ───────────── Android Keystore ile anahtar sarma ─────────────

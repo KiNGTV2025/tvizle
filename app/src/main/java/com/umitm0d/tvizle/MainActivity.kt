@@ -817,11 +817,35 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
         return FutureTask<ByteArray?> { SecurePage.load(app, BLOB_URL, KEY_URLS, APP_SEC, sig, PAGE_CACHE_FIRST) }.also { Thread(it).start() }
     }
 
+    /** Soğuk açılışın yerel zaman çizelgesi; kayıt onvolog.txt'ye gider. */
+    private fun bootPerf(stage: String, detail: String = "") {
+        val elapsed = SystemClock.elapsedRealtime() - launchAt
+        runCatching { companionBridge.appendVodLogRaw("BOOT_PERF stage=$stage elapsedMs=$elapsed $detail") }
+    }
+
+    /** HTML içindeki font URL'leri aynı origin altında kalır; istekler APK asset'lerinden karşılanır. */
+    private fun serveBundledFont(req: WebResourceRequest): WebResourceResponse? {
+        val uri = req.url
+        if (uri.host != Uri.parse(REMOTE_URL).host) return null
+        val name = uri.path?.removePrefix("/.umit-fonts/") ?: return null
+        if (!Regex("font-0[1-7]\\.woff").matches(name)) return null
+        return runCatching {
+            val stream = assets.open("umit-fonts/$name")
+            WebResourceResponse(
+                "font/woff", null, 200, "OK",
+                mapOf("Cache-Control" to "public, max-age=31536000", "Access-Control-Allow-Origin" to "*"),
+                stream
+            )
+        }.getOrNull()
+    }
+
     /** REMOTE_URL (ana sayfa) isteğini ağa göndermeden, çözülmüş HTML ile bellekten yanıtlar. */
     private fun servePage(): WebResourceResponse {
         val t = pageTask ?: newPageTask()
         pageTask = null
+        val waitStarted = SystemClock.elapsedRealtime()
         val bytes = try { t.get(30, TimeUnit.SECONDS) } catch (e: Exception) { null }
+        bootPerf("page_response", "waitMs=${SystemClock.elapsedRealtime() - waitStarted} htmlBytes=${bytes?.size ?: 0}")
         val hdr = mapOf("Cache-Control" to "no-store")
         return if (bytes != null)
             WebResourceResponse("text/html", "UTF-8", 200, "OK", hdr, ByteArrayInputStream(withSpeechShim(bytes)))
@@ -855,7 +879,7 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
     private fun remoteClient(): WebViewClient = object : WebViewClient() {
         private var phase = 0 // 0: normal, 1: önbellekten deniyor, 2: çevrimdışı sayfası açık
         override fun shouldInterceptRequest(v: WebView, req: WebResourceRequest): WebResourceResponse? {
-            if (!req.isForMainFrame) return null
+            if (!req.isForMainFrame) return serveBundledFont(req)
             val clean = req.url.buildUpon().clearQuery().fragment(null).build().toString().trimEnd('/')
             return if (clean == REMOTE_URL) servePage() else null
         }
@@ -902,11 +926,13 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
         }
         override fun onPageCommitVisible(v: WebView, url: String?) {
             super.onPageCommitVisible(v, url)
+            bootPerf("first_commit_visible", "url=${url ?: ""}")
             injectEarlyCss()
             hideLaunchSplash()
         }
         override fun onPageFinished(v: WebView, url: String?) {
             super.onPageFinished(v, url)
+            bootPerf("page_finished", "url=${url ?: ""}")
             injectEarlyCss()
             // Eskiden burada 2,5 sn sonra arayüz zorla açılıyordu: sayfa kanal listesini hâlâ hazırlarken
             // "YÜKLENİYOR" ekranı yayının üstüne çıkıyor ve TV box kasıyordu. Artık yalnızca sayfa pageReady
@@ -925,6 +951,7 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
         }
         override fun onPageStarted(v: WebView, url: String?, favicon: android.graphics.Bitmap?) {
             super.onPageStarted(v, url, favicon)
+            bootPerf("page_started", "url=${url ?: ""}")
             injectEarlyCss()
             if (!onTvDevice) v.evaluateJavascript(PIP_SHIM_JS, null)   // TV'de PiP yok; güven denetimi enterPip() içinde yapılır
             if (NATIVE_MAIN_PLAYER && url != null && url.startsWith(REMOTE_URL)) v.evaluateJavascript(HOOK_JS, null)
