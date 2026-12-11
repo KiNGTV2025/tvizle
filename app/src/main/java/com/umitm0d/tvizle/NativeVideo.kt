@@ -1174,11 +1174,11 @@ class NativeVideo(
     private var appMuted = false
     private var enhancer: android.media.audiofx.LoudnessEnhancer? = null
     /**
-     * Yayın sesini kontrollü yükseltir. 4500 mB = +4.5 dB.
-     * Daha yüksek sabit kazanç bazı yayınlarda tepe noktalarını kırpıp sesi bozabileceği
-     * için ılımlı seviyede tutulur.
+     * v26.9 DÜZELTME: Eski değer 4500 mB idi = +45 dB (yorum +4.5 dB sanıyordu; 1 dB = 100 mB).
+     * Bu, ses seviyesi %1'deyken bile sinyali kırpıp çızırtı ve aşırı yüksek ses üretiyordu.
+     * Yükseltici varsayılan olarak kapalı (0). İsterseniz 300-450 mB (+3/+4.5 dB) yazabilirsiniz.
      */
-    private val boostMb get() = 4500
+    private val boostMb get() = 0
 
     init { appGain = appPrefs.getFloat("app_gain", 1f).coerceIn(0f, 1f) }
 
@@ -1288,7 +1288,7 @@ class NativeVideo(
             p.playWhenReady = true
         }
         val now = android.os.SystemClock.elapsedRealtime()
-        if (firstFrame && now - lastAdaptiveReportAt > 60_000L) {
+        if (firstFrame && now - lastAdaptiveReportAt > 4_000L) {
             lastAdaptiveReportAt = now
             val a = adaptiveEngine.snapshot()
             val grade = when (a.grade) {

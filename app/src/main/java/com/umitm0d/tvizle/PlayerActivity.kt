@@ -728,10 +728,13 @@ class PlayerActivity : Activity() {
         runCatching { audioEnhancer?.release() }
         audioEnhancer = null
         if (sessionId == 0) return
-        // +4.5 dB kontrollü kazanç; aşırı yükseltme distorsiyon oluşturabilir.
+        // v26.9: Eski 4500 mB = +45 dB idi (çızırtı + aşırı ses). Yükseltici kapatıldı.
+        // İstenirse 300-450 mB (+3/+4.5 dB) ile açılabilir.
+        val boostMb = 0
+        if (boostMb <= 0) return
         audioEnhancer = runCatching {
             android.media.audiofx.LoudnessEnhancer(sessionId).apply {
-                setTargetGain(4500)
+                setTargetGain(boostMb)
                 enabled = true
             }
         }.getOrNull()
