@@ -661,7 +661,7 @@ class PlayerActivity : Activity() {
         val renderers = DecoderTweaks.renderers(this)
             .setMediaCodecSelector(DecoderTweaks.selector { false })
             .setEnableDecoderFallback(true)
-            .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_PREFER)
+            .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON) // v26.9: PREFER her sesi yazılımla (FFmpeg) çözüp TV box CPU'sunu yoruyor, ses kaymasına yol açıyordu; ON = önce donanım, FFmpeg yalnız desteklenmeyen biçimde (AC3/DTS vb.)
         val extractors = ExoConfig.extractors()
         val loadControl = ExoConfig.loadControl(this)
         val p = ExoPlayer.Builder(this, renderers)

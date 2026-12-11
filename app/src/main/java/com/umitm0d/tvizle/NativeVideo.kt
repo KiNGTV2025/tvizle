@@ -381,7 +381,7 @@ class NativeVideo(
         val renderers = DecoderTweaks.renderers(act)
             .setMediaCodecSelector(codecSelector)
             .setEnableDecoderFallback(true)
-            .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_PREFER)
+            .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON) // v26.9: PREFER her sesi yazılımla (FFmpeg) çözüp TV box CPU'sunu yoruyor, ses kaymasına yol açıyordu; ON = önce donanım, FFmpeg yalnız desteklenmeyen biçimde (AC3/DTS vb.)
         val loadControl = ExoConfig.loadControl(act)   // harici oynatıcıyla aynı tampon ayarı
         val p = ExoPlayer.Builder(act, renderers)
             .setLoadControl(loadControl)
