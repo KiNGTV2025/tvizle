@@ -1,0 +1,1 @@
+GitHub Actions, derlenen ÜmitTV APK'sını bu klasöre app.apk adıyla otomatik kopyalar.

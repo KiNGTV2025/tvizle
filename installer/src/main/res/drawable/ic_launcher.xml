@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Mor zemin üzerinde indirme oku -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item>
+        <shape android:shape="oval">
+            <gradient android:startColor="#FF3D1780" android:endColor="#FF8B5CF6" android:angle="315" />
+        </shape>
+    </item>
+    <item android:drawable="@drawable/ic_arrow" android:top="14dp" android:bottom="14dp" android:left="14dp" android:right="14dp" />
+</layer-list>

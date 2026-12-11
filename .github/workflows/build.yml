@@ -13,7 +13,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Eski/kaldırılmış dosyaları temizle (zip depoya üstüne kopyalanınca silinenler kalmasın)
+      - name: Eski/kaldırılmış dosyaları temizle
         run: |
           cd app/src/main
           rm -rf java/com/umitm0d/tvizle/dpi java/io jniLibs res/xml/umit_mic_access.xml assets/umitdpi_sites.list assets/umitdpi_strategies.list
@@ -27,7 +27,7 @@ jobs:
         run: |
           yes | "$ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null || true
           "$ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" --install "ndk;27.0.12077973" "cmake;3.22.1"
-      - name: Sürümü version.txt'den oku (örn. 1.7 -> kod 107, 5.10 -> 510)
+      - name: Sürümü version.txt'den oku
         id: ver
         run: |
           VN=$(tr -d ' \r\n' < version.txt)
@@ -39,8 +39,8 @@ jobs:
         run: gradle testAutoReleaseUnitTest
       - name: Keystore'u hazırla
         run: echo "${{ secrets.KEYSTORE_BASE64 }}" | base64 -d > "$RUNNER_TEMP/release.jks"
-      - name: Derle ve imzala
-        run: gradle assembleAutoRelease -Pvcode=${{ steps.ver.outputs.vcode }} -Pvname=${{ steps.ver.outputs.vname }}
+      - name: ÜmitTV ve ÜmitTV Kurulum APK'larını derle ve imzala
+        run: gradle assembleAutoRelease :installer:assembleRelease -Pvcode=${{ steps.ver.outputs.vcode }} -Pvname=${{ steps.ver.outputs.vname }}
         env:
           KEYSTORE_FILE: ${{ runner.temp }}/release.jks
           APP_HMAC_SECRET: ${{ secrets.APP_HMAC_SECRET }}
@@ -50,13 +50,15 @@ jobs:
       - uses: actions/upload-artifact@v4
         id: upload
         with:
-          name: UmitTV-apk
-          path: app/build/outputs/apk/auto/release/app-auto-release.apk
+          name: UmitTV-ve-Kurulum-${{ steps.ver.outputs.vname }}
+          path: |
+            app/build/outputs/apk/auto/release/app-auto-release.apk
+            installer/build/outputs/apk/release/installer-release.apk
       - name: Özete indirme linkini yaz
         run: |
-          echo "### 📦 APK hazır" >> "$GITHUB_STEP_SUMMARY"
-          echo "" >> "$GITHUB_STEP_SUMMARY"
-          echo "[⬇️ UmitTV APK'yı indir](${{ steps.upload.outputs.artifact-url }})" >> "$GITHUB_STEP_SUMMARY"
+          echo "### 📦 APK'lar hazır" >> "$GITHUB_STEP_SUMMARY"
+          echo "ÜmitTV ve ÜmitTV Kurulum APK'ları tek pakette eklendi." >> "$GITHUB_STEP_SUMMARY"
+          echo "[⬇️ İki APK'yı indir](${{ steps.upload.outputs.artifact-url }})" >> "$GITHUB_STEP_SUMMARY"
       - name: Release olarak yayınla (uygulama buradan otomatik günceller)
         env:
           GH_TOKEN: ${{ secrets.RELEASE_TOKEN }}
@@ -67,4 +69,5 @@ jobs:
             exit 0
           fi
           cp app/build/outputs/apk/auto/release/app-auto-release.apk UmitTV.apk
-          gh release create "$TAG" UmitTV.apk --repo "$REL_REPO" --title "${{ steps.ver.outputs.vname }}" --notes "ÜmitTV ${{ steps.ver.outputs.vname }}" --latest
+          cp installer/build/outputs/apk/release/installer-release.apk UmitTV-Kurulum.apk
+          gh release create "$TAG" UmitTV.apk UmitTV-Kurulum.apk --repo "$REL_REPO" --title "ÜmitTV ${{ steps.ver.outputs.vname }}" --notes "ÜmitTV ${{ steps.ver.outputs.vname }} ve ÜmitTV Kurulum" --latest
