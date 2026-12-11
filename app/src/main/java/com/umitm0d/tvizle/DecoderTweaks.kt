@@ -94,7 +94,6 @@ object DecoderTweaks {
                 return DefaultAudioSink.Builder(context)
                     .setEnableFloatOutput(enableFloatOutput)
                     .setEnableAudioOutputPlaybackParameters(enableAudioOutputPlaybackParameters)
-                    .setOffloadMode(DefaultAudioSink.OFFLOAD_MODE_DISABLED)
                     .setAudioProcessors(arrayOf(PhoneAudioBoostProcessor()))
                     .build()
             }

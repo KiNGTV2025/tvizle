@@ -235,6 +235,11 @@ class GridVideo(
             kind == "hls" || low.contains(".m3u8") -> item.setMimeType(MimeTypes.APPLICATION_M3U8)
             low.contains(".mpd") -> item.setMimeType(MimeTypes.APPLICATION_MPD)
         }
+        if (kind == "hls" || low.contains(".m3u8") || low.contains(".mpd")) {
+            item.setLiveConfiguration(MediaItem.LiveConfiguration.Builder()
+                .setTargetOffsetMs(12000).setMinOffsetMs(8000).setMaxOffsetMs(30000)
+                .setMinPlaybackSpeed(0.97f).setMaxPlaybackSpeed(1.03f).build())
+        }
         return DefaultMediaSourceFactory(DefaultDataSource.Factory(act, http), extractors)
             .setLoadErrorHandlingPolicy(ExoConfig.loadErrorPolicy())
             .createMediaSource(item.build())
