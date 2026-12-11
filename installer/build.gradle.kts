@@ -7,7 +7,7 @@ plugins {
 
 android {
     namespace = "tr.hizli.kurulum"
-    compileSdk = 37
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "com.umitm0d.tvizle.installer"
@@ -71,5 +71,5 @@ dependencies {
     implementation("androidx.core:core-ktx:1.13.1")
     implementation("dev.rikka.shizuku:api:13.1.5")
     implementation("dev.rikka.shizuku:provider:13.1.5")
-    implementation("org.lsposed.hiddenapibypass:hiddenapibypass:6.2")
+    implementation("org.lsposed.hiddenapibypass:hiddenapibypass:6.1")
 }
