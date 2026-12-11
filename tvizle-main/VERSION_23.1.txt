@@ -1,8 +1,0 @@
-ÜmitTV sürümü: 23.1
-versionCode: 2310
-versionName: 23.1
-
-TV kutusu kapanma düzeltmeleri:
-- Hızlı geri tuşu artık uygulamayı zorla kapatmaz.
-- WebView Escape yanıtı gecikince/null olunca uygulamadan çıkılmaz.
-- WebView renderer sonlanırsa kontrollü Activity yeniden oluşturma uygulanır.

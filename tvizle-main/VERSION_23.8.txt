@@ -1,7 +1,0 @@
-ÜmitTV 23.8 — Global Arama tüm kayıtlı listeler düzeltmesi
-
-- version.txt 23.8 olarak güncellendi.
-- Global Arama HTML kaynağı web-source/index.html içine eklendi.
-- MainActivity, uygulama arayüzünü REMOTE_URL üzerinden yüklediği için bu HTML ayrıca mevcut web barındırma alanındaki ana sayfa dosyasına yayımlanmalıdır.
-- Bu ZIP, Android APK derlemesi veya cihaz testi içermez.
-- Arama motoru kayıtlı M3U/Xtream listelerini arka planda yükleyip bellekte önbelleğe alır; aktif listeyi değiştirmeden arar.
