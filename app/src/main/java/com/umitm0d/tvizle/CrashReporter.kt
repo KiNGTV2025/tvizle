@@ -83,6 +83,44 @@ object CrashReporter {
 
     private fun file(ctx: Context, name: String) = File(ctx.filesDir, name)
 
+    /** Her alan bağımsız okunur; tek bir metadata hatası raporun tamamını boş bırakmaz. */
+    private fun baseSession(ctx: Context): JSONObject {
+        val now = System.currentTimeMillis()
+        val appVersion = runCatching { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName ?: "?" }.getOrDefault("?")
+        val webViewVersion = runCatching {
+            if (Build.VERSION.SDK_INT >= 26) WebView.getCurrentWebViewPackage()?.versionName ?: "?" else "?"
+        }.getOrDefault("?")
+        val ram = runCatching {
+            val am = ctx.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
+            val mi = ActivityManager.MemoryInfo(); am.getMemoryInfo(mi)
+            "boş ${mi.availMem / 1048576} MB / toplam ${mi.totalMem / 1048576} MB"
+        }.getOrDefault("bilgi alınamadı")
+        return JSONObject()
+            .put("appName", "ÜMİT TV")
+            .put("appVersion", appVersion)
+            .put("deviceModel", runCatching { Build.MODEL }.getOrDefault("?").ifBlank { "?" })
+            .put("manufacturer", runCatching { Build.MANUFACTURER }.getOrDefault("?").ifBlank { "?" })
+            .put("androidVersion", runCatching { "${Build.VERSION.RELEASE} (SDK ${Build.VERSION.SDK_INT})" }.getOrDefault("?"))
+            .put("webViewVersion", webViewVersion)
+            .put("ram", ram)
+            .put("startedAt", now)
+            .put("stage", "application_start")
+            .put("member", runCatching { savedMember(ctx) }.getOrNull() ?: JSONObject.NULL)
+            .put("memberIdentityState", if (runCatching { savedMember(ctx)?.optString("uid").orEmpty().isNotBlank() }.getOrDefault(false)) "saved_identity_available" else "waiting_for_web_membership_sync")
+            .put("events", JSONArray())
+            .put("state", "running")
+    }
+
+    private fun writeJson(ctx: Context, name: String, json: JSONObject) {
+        val target = file(ctx, name)
+        val temp = File(ctx.filesDir, "$name.tmp")
+        temp.writeText(json.toString(), Charsets.UTF_8)
+        if (!temp.renameTo(target)) {
+            target.writeText(json.toString(), Charsets.UTF_8)
+            temp.delete()
+        }
+    }
+
     /** Save a human-readable copy in public Download/Ümittv without broad storage permission on Android 10+. */
     private fun savePublicReport(ctx: Context, report: JSONObject) {
         runCatching {
@@ -119,46 +157,25 @@ object CrashReporter {
 
     fun begin(ctx: Context) {
         synchronized(lock) {
+            // Önce minimum oturum kaydını diske yaz; sonraki metadata okumaları ayrı ayrı korumalıdır.
             runCatching {
                 val old = file(ctx, SESSION)
                 if (old.exists()) {
-                    val previous = JSONObject(old.readText())
-                    if (previous.optString("state") == "running" && !file(ctx, PENDING).exists()) {
+                    val previous = runCatching { JSONObject(old.readText()) }.getOrNull()
+                    if (previous != null && previous.optString("state") == "running" && !file(ctx, PENDING).exists()) {
                         previous.put("error", "Uygulama önceki oturumda beklenmedik şekilde kapandı veya sistem tarafından sonlandırıldı")
                         previous.put("failureType", "unexpected_process_exit")
                         previous.put("detectedAt", System.currentTimeMillis())
-                        val priorMember = savedMember(ctx)
+                        val priorMember = runCatching { savedMember(ctx) }.getOrNull()
                         val reportMember = previous.optJSONObject("member")
-                        if ((reportMember == null || reportMember.optString("uid").isBlank()) && priorMember != null) {
-                            previous.put("member", priorMember)
-                        }
-                        previous.put("memberIdentityState",
-                            if (previous.optJSONObject("member")?.optString("uid").orEmpty().isNotBlank())
-                                "saved_identity_attached"
-                            else "no_identity_was_saved_before_this_startup")
-                        file(ctx, PENDING).writeText(previous.toString())
+                        if ((reportMember == null || reportMember.optString("uid").isBlank()) && priorMember != null) previous.put("member", priorMember)
+                        previous.put("memberIdentityState", if (previous.optJSONObject("member")?.optString("uid").orEmpty().isNotBlank()) "saved_identity_attached" else "no_identity_was_saved_before_this_startup")
+                        writeJson(ctx, PENDING, previous)
                         savePublicReport(ctx, previous)
                     }
                 }
-                val pkg = ctx.packageManager.getPackageInfo(ctx.packageName, 0)
-                val wv = runCatching { if (Build.VERSION.SDK_INT >= 26) WebView.getCurrentWebViewPackage()?.versionName ?: "?" else "?" }.getOrDefault("?")
-                val am = ctx.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
-                val mi = ActivityManager.MemoryInfo(); am.getMemoryInfo(mi)
-                val session = JSONObject()
-                    .put("appName", "ÜMİT TV")
-                    .put("appVersion", pkg.versionName ?: "?")
-                    .put("deviceModel", Build.MODEL ?: "?")
-                    .put("manufacturer", Build.MANUFACTURER ?: "?")
-                    .put("androidVersion", "${Build.VERSION.RELEASE} (SDK ${Build.VERSION.SDK_INT})")
-                    .put("webViewVersion", wv)
-                    .put("ram", "boş ${mi.availMem / 1048576} MB / toplam ${mi.totalMem / 1048576} MB")
-                    .put("startedAt", System.currentTimeMillis())
-                    .put("stage", "application_start")
-                    .put("member", savedMember(ctx) ?: JSONObject.NULL)
-                    .put("memberIdentityState", if (savedMember(ctx) != null) "saved_identity_available" else "waiting_for_web_membership_sync")
-                    .put("events", JSONArray())
-                    .put("state", "running")
-                old.writeText(session.toString())
+                val session = baseSession(ctx)
+                writeJson(ctx, SESSION, session)
             }
         }
         uploadPending(ctx)
@@ -168,7 +185,7 @@ object CrashReporter {
         synchronized(lock) {
             runCatching {
                 val f = file(ctx, SESSION)
-                val j = if (f.exists()) JSONObject(f.readText()) else JSONObject()
+                val j = if (f.exists()) runCatching { JSONObject(f.readText()) }.getOrNull() ?: baseSession(ctx) else baseSession(ctx)
                 j.put("stage", stage)
                 val events = j.optJSONArray("events") ?: JSONArray()
                 events.put("${System.currentTimeMillis()} $stage ${detail.take(700)}")
@@ -184,7 +201,7 @@ object CrashReporter {
         synchronized(lock) {
             runCatching {
                 val f = file(ctx, SESSION)
-                val j = if (f.exists()) JSONObject(f.readText()) else JSONObject()
+                val j = if (f.exists()) runCatching { JSONObject(f.readText()) }.getOrNull() ?: baseSession(ctx) else baseSession(ctx)
                 j.put("stage", "webview_renderer_gone")
                 j.put("error", "WebView renderer sonlandı; crashed=$crashed priority=$priority url=${url.orEmpty().take(250)}")
                 j.put("failureType", "webview_renderer_gone")
@@ -202,7 +219,7 @@ object CrashReporter {
         synchronized(lock) {
             runCatching {
                 val f = file(ctx, SESSION)
-                val j = if (f.exists()) JSONObject(f.readText()) else JSONObject()
+                val j = if (f.exists()) runCatching { JSONObject(f.readText()) }.getOrNull() ?: baseSession(ctx) else baseSession(ctx)
                 j.put("stage", "native_uncaught_exception")
                 j.put("failureType", "native_crash")
                 j.put("error", "${error.javaClass.name}: ${error.message}\nThread: ${thread.name}\n${error.stackTraceToString().take(9000)}")
