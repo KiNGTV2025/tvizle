@@ -1,0 +1,17 @@
+ÜMİT TV – AÇILIŞTA SİYAH EKRAN / 3 DAKİKA BEKLEME DÜZELTMESİ
+
+Uygulanan değişiklikler:
+- Son izlenen kanalın WebView arayüzünden önce native olarak başlatılması kapatıldı.
+  Bu erken oynatma bazı cihazlarda HLS/DRM/bağlantı beklerken ana arayüzü gizli tutabiliyordu.
+- Ana WebView ilk görünür içeriği çizene kadar açılış ekranı korunuyor; 6 saniyede
+  zorla kaldırılıp siyah WebView bırakılmıyor.
+- 20 saniye içinde sayfa hâlâ görünür hale gelmezse yükleme durdurulup çevrimdışı
+  ve Tekrar Dene ekranı gösteriliyor.
+- Önceki UID raporlama, boş rapor metadata koruması, geri tuşu, renderer yönetimi
+  ve hızlı liste/token yenileme güncellemeleri kaynak pakette korunmuştur.
+
+Notlar:
+- Bu kaynak ZIP'idir; APK değildir.
+- Otomatik son kanal oynatımı açılışta devre dışı bırakıldı. Ana arayüz açıldıktan
+  sonra kullanıcı kanalı seçerek normal oynatımı başlatır.
+- Gerçek Android TV üzerinde test edilmelidir. Derleme burada çalıştırılmadı.

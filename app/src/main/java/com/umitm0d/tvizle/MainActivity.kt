@@ -331,30 +331,47 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
     private var earlySafetyPosted = false
     private var earlyUrl = ""
     private fun earlyStart() {
+        // Uydu alıcısı davranışı: son canlı kanal native oynatıcıda hemen başlatılır.
+        // WebView aynı anda yüklenir; kanal açılmazsa arayüz en geç 8 sn içinde görünür.
         try {
             if (this::class != MainActivity::class || !onTvDevice) return
             if (extractExternalQuery(intent) != null) return
             val sp = getSharedPreferences("umittv", MODE_PRIVATE)
-            // v18.7 güvenli açılış: önceki açılışta sayfa hiç "hazırım" demeden kapandıysa (donma/çökme) ya da son yayın
-            // zayıf cihaz için ağırsa (4K/8K) yayını sayfadan ÖNCE başlatma; arayüz önce açılsın, kanalı kullanıcı seçsin.
-            val prevBootOk = sp.getBoolean("boot_ok", true)
-            sp.edit().putBoolean("boot_ok", false).apply()
-            val heavy = sp.getBoolean("el_heavy", false) && DevicePerformance.isLowEnd(this)
-            if (!prevBootOk || heavy) { sp.edit().remove("el_url").apply(); return }
             val url = sp.getString("el_url", "") ?: ""
-            if (!(url.startsWith("http://") || url.startsWith("https://"))) return
+            if (!(url.startsWith("http://") || url.startsWith("https://"))) {
+                earlyActive = false
+                earlyRevealed = true
+                runCatching { web.alpha = 1f }
+                runCatching { web.requestFocus() }
+                return
+            }
             earlyUrl = url
             earlyActive = true
-            // WebView alpha=0 ile gizlenirse Android onu hiç çizmez: sayfa kare/animasyon üretemez, hazır olunca birikmiş iş yüzünden kasar.
-            // Bunun yerine WebView normal çizilir; sayfa şeffaf ve içeriği görünmez yapılır (injectEarlyCss), video arkadan görünür.
-            nv.onFirstFrameCb = { hideLaunchSplash(true) }  // ilk kare gelince logo kalksın
+            earlyAdopted = false
+            earlyRevealed = false
+            earlySafetyPosted = true
+            earlyCssOn = false
+            // WebView'i gizlemek yerine native yayın arkada hazırlanır; ilk kare gelince
+            // splash kalkar. Sayfa aynı URL'yi isterse VideoBridge mevcut player'ı devralır.
+            nv.onFirstFrameCb = {
+                uiHandler.post {
+                    if (earlyActive && !earlyRevealed) earlyReveal()
+                    hideLaunchSplash(true)
+                }
+            }
             nv.load(url, sp.getString("el_ua", "") ?: "", sp.getString("el_ref", "") ?: "", 0L, true, sp.getString("el_kind", "") ?: "")
             nv.earlyShow()
-            runCatching { web.requestFocus() }   // tuşlar en baştan sayfaya gitsin
-            uiHandler.postDelayed({ earlyReveal() }, 30000)  // her durumda sayfayı aç (sayfa hiç hazır demezse)
+            runCatching { web.requestFocus() }
+            // Yayın/çözüm sunucusu yanıt vermiyorsa uygulamayı karartma: 8 sn sonra
+            // arayüzü göster, native yükleme arkada devam etsin.
+            uiHandler.postDelayed({
+                if (earlyActive && !earlyRevealed && !isFinishing && !isDestroyed) earlyReveal()
+            }, 8_000L)
         } catch (e: Exception) {
             earlyActive = false
+            earlyRevealed = true
             runCatching { web.alpha = 1f }
+            runCatching { web.requestFocus() }
         }
     }
     @Volatile private var earlyCssOn = false
@@ -549,9 +566,16 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
                 scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
             }, FrameLayout.LayoutParams(sz, sz, Gravity.CENTER))
         }.also { root.addView(it, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)) }
-        // Güvenlik ağı: sayfa hiç çizilmezse bile en geç 6 sn sonra kaldır.
-        uiHandler.postDelayed({ hideLaunchSplash(true) }, 6000)
-        // Erken başlatma: sayfa yüklenmeden son canlı kanalı hemen aç (sayfa hazır olunca üstüne yumuşakça açılır)
+        // Ana sayfa ilk görünür içeriği çizene kadar açılış ekranını koru.
+        // 6 saniyede splash'i kaldırmak, WebView hâlâ boşken siyah ekran bırakıyordu.
+        // 20 saniyede hâlâ içerik yoksa WebView'i çevrimdışı/yeniden dene ekranına al.
+        uiHandler.postDelayed({
+            if (launchSplash != null && !pageIsReady && !isFinishing && !isDestroyed) {
+                runCatching { web.stopLoading() }
+                runCatching { web.loadDataWithBaseURL(null, OFFLINE_HTML, "text/html", "UTF-8", null) }
+            }
+        }, 20_000L)
+        // Arayüzü gizleyen erken kanal oynatımı devre dışı; ana sayfa önce açılır.
         uiHandler.post { earlyStart() }
 
         with(web.settings) {
