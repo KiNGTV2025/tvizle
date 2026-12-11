@@ -728,9 +728,12 @@ class PlayerActivity : Activity() {
         runCatching { audioEnhancer?.release() }
         audioEnhancer = null
         if (sessionId == 0) return
-        // v26.9: Eski 4500 mB = +45 dB idi (çızırtı + aşırı ses). Yükseltici kapatıldı.
-        // İstenirse 300-450 mB (+3/+4.5 dB) ile açılabilir.
-        val boostMb = 0
+        // Telefonlarda +4.5 dB ses kazancı; Android TV / TV Box'ta mevcut seviye korunur.
+        // 450 mB = +4.5 dB. Eski hatalı 4500 mB (+45 dB) değeri kesinlikle kullanılmaz.
+        val uiMode = resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_TYPE_MASK
+        val isTv = uiMode == android.content.res.Configuration.UI_MODE_TYPE_TELEVISION ||
+            packageManager.hasSystemFeature("android.software.leanback")
+        val boostMb = if (isTv) 0 else 450
         if (boostMb <= 0) return
         audioEnhancer = runCatching {
             android.media.audiofx.LoudnessEnhancer(sessionId).apply {

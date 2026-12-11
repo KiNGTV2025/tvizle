@@ -1174,11 +1174,18 @@ class NativeVideo(
     private var appMuted = false
     private var enhancer: android.media.audiofx.LoudnessEnhancer? = null
     /**
-     * v26.9 DÜZELTME: Eski değer 4500 mB idi = +45 dB (yorum +4.5 dB sanıyordu; 1 dB = 100 mB).
-     * Bu, ses seviyesi %1'deyken bile sinyali kırpıp çızırtı ve aşırı yüksek ses üretiyordu.
-     * Yükseltici varsayılan olarak kapalı (0). İsterseniz 300-450 mB (+3/+4.5 dB) yazabilirsiniz.
+     * Telefonlarda düşük duyulan yayın sesini makul ölçüde yükselt.
+     * LoudnessEnhancer birimi millibel'dir: 450 mB = +4.5 dB (yaklaşık 1.68x).
+     * Android TV / TV Box cihazlarında kazanç uygulanmaz; mevcut TV ses seviyesi korunur.
+     * Efekt desteklenmiyorsa runCatching nedeniyle oynatma normal sesle devam eder.
      */
-    private val boostMb get() = 0
+    private val boostMb: Int
+        get() {
+            val uiMode = act.resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_TYPE_MASK
+            val isTv = uiMode == android.content.res.Configuration.UI_MODE_TYPE_TELEVISION ||
+                act.packageManager.hasSystemFeature("android.software.leanback")
+            return if (isTv) 0 else 450
+        }
 
     init { appGain = appPrefs.getFloat("app_gain", 1f).coerceIn(0f, 1f) }
 
