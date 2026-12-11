@@ -1222,12 +1222,10 @@ class NativeVideo(
     fun toggleAppMute(): Boolean = setAppMuted(!appMuted)
 
     private fun attachEnhancer(sessionId: Int) {
+        // Ses yükseltme artık telefonlarda ExoPlayer PCM işlemcisinden yapılır.
+        // OEM LoudnessEnhancer'ı burada kapatıp çift kazanç/cızırtı riskini önle.
         runCatching { enhancer?.release() }
         enhancer = null
-        if (sessionId == 0 || boostMb <= 0) return
-        enhancer = runCatching {
-            android.media.audiofx.LoudnessEnhancer(sessionId).apply { setTargetGain(boostMb); enabled = true }
-        }.getOrNull()
     }
 
     private fun refreshVisibility() {

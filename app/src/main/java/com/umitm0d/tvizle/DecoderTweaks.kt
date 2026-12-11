@@ -5,6 +5,9 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.content.res.Configuration
 import androidx.media3.exoplayer.DefaultRenderersFactory
+import androidx.media3.exoplayer.audio.AudioSink
+import androidx.media3.exoplayer.audio.DefaultAudioSink
+import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.mediacodec.MediaCodecInfo
 import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
 import androidx.media3.common.TrackSelectionParameters
@@ -75,8 +78,27 @@ object DecoderTweaks {
 
     fun isSwName(name: String): Boolean = name.startsWith("c2.android.") || name.startsWith("OMX.google.")
 
+    @OptIn(UnstableApi::class)
     fun renderers(ctx: Context): DefaultRenderersFactory =
-        DefaultRenderersFactory(ctx).forceDisableMediaCodecAsynchronousQueueing()
+        object : DefaultRenderersFactory(ctx) {
+            override fun buildAudioSink(
+                context: Context,
+                enableFloatOutput: Boolean,
+                enableAudioOutputPlaybackParameters: Boolean
+            ): AudioSink? {
+                // TV/Box ses yolunu değiştirme. Telefonlarda LoudnessEnhancer OEM'e göre
+                // etkisiz kalabildiği için PCM seviyesinde kontrollü yükseltme kullan.
+                if (isTv(context)) return super.buildAudioSink(
+                    context, enableFloatOutput, enableAudioOutputPlaybackParameters
+                )
+                return DefaultAudioSink.Builder(context)
+                    .setEnableFloatOutput(enableFloatOutput)
+                    .setEnableAudioOutputPlaybackParameters(enableAudioOutputPlaybackParameters)
+                    .setOffloadMode(DefaultAudioSink.OFFLOAD_MODE_DISABLED)
+                    .setAudioProcessors(arrayOf(PhoneAudioBoostProcessor()))
+                    .build()
+            }
+        }.forceDisableMediaCodecAsynchronousQueueing()
 
     /**
      * TV cihazlarında 1080p'ye izin ver. Donma azaltma; donanım dekoderi, tampon ve ağ

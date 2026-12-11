@@ -727,22 +727,9 @@ class PlayerActivity : Activity() {
     }
 
     private fun attachAudioEnhancer(sessionId: Int) {
+        // Telefon ses seviyesi DecoderTweaks içindeki PCM işlemcisiyle yükseltilir.
         runCatching { audioEnhancer?.release() }
         audioEnhancer = null
-        if (sessionId == 0) return
-        // Telefonlarda +8 dB ses kazancı; Android TV / TV Box'ta mevcut seviye korunur.
-        // 800 mB = +8 dB; aşırı kazançla cızırtı oluşturmamak için kontrollü yükseltme.
-        val uiMode = resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_TYPE_MASK
-        val isTv = uiMode == android.content.res.Configuration.UI_MODE_TYPE_TELEVISION ||
-            packageManager.hasSystemFeature("android.software.leanback")
-        val boostMb = if (isTv) 0 else 800
-        if (boostMb <= 0) return
-        audioEnhancer = runCatching {
-            android.media.audiofx.LoudnessEnhancer(sessionId).apply {
-                setTargetGain(boostMb)
-                enabled = true
-            }
-        }.getOrNull()
     }
 
     private fun releasePlayer() {
