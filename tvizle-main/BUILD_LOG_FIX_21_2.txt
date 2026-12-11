@@ -1,0 +1,12 @@
+ÜmitTV 21.2 – CI derleme düzeltmesi
+
+Gönderilen GitHub Actions kaydındaki tek Kotlin derleme hatası:
+CarMirror.kt:55:51 Unresolved reference: isActivityStartAllowedOnDisplay
+
+Bu metot Android SDK'nin uygulama geliştiricilerine açık public API'si değildir.
+CarMirror.kt içindeki ActivityManager importu ve bu metoda yapılan çağrı kaldırıldı.
+Başlatma hataları mevcut try/catch bloğunda SecurityException dahil loglanır.
+
+Not: Bu kaynak düzeltmesi söz konusu derleme hatasını giderir; Android Auto cihazında
+Activity'nin sanal ekranda başlatılmasının başarılı olacağını tek başına kanıtlamaz.
+Yeni CI derlemesi ve araç testi gereklidir.

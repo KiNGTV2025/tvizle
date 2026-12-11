@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">ÜmitTV</string>
+    <!-- v18.9: erişilebilirlik servisi kaldırıldı; bu metin kullanılmıyor. Eski umit_mic_access.xml depoda kalmışsa
+         "resource not found" ile derleme kırılmasın diye (R8 shrinkResources APK'ya koymaz) bırakıldı. -->
+    <string name="umit_mic_desc">Kullanılmıyor</string>
+</resources>

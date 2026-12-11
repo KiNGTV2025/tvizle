@@ -1,0 +1,9 @@
+﻿2026-12-09T19:41:16.2103891Z ##[group]Run cd app/src/main
+2026-12-09T19:41:16.2104187Z [36;1mcd app/src/main[0m
+2026-12-09T19:41:16.2104677Z [36;1mrm -rf java/com/umitm0d/tvizle/dpi java/io jniLibs res/xml/umit_mic_access.xml assets/umitdpi_sites.list assets/umitdpi_strategies.list[0m
+2026-12-09T19:41:16.2105143Z [36;1m# Projection sınıfları auto varyantına taşındı; depoda kalan eski main kopyalarını sil.[0m
+2026-12-09T19:41:16.2105546Z [36;1mrm -f java/com/umitm0d/tvizle/UmitProjectionActivity.kt java/com/umitm0d/tvizle/UmitProjectionService.kt[0m
+2026-12-09T19:41:16.2134817Z shell: /usr/bin/bash -e {0}
+2026-12-09T19:41:16.2135010Z env:
+2026-12-09T19:41:16.2135144Z   REL_REPO: KiNGTV2025/tvizle-releases
+2026-12-09T19:41:16.2135301Z ##[endgroup]

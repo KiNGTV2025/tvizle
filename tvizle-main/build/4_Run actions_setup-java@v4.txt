@@ -1,0 +1,32 @@
+﻿2026-12-09T19:41:16.2289638Z ##[group]Run actions/setup-java@v4
+2026-12-09T19:41:16.2289834Z with:
+2026-12-09T19:41:16.2289960Z   distribution: temurin
+2026-12-09T19:41:16.2290100Z   java-version: 17
+2026-12-09T19:41:16.2290224Z   java-package: jdk
+2026-12-09T19:41:16.2290348Z   check-latest: false
+2026-12-09T19:41:16.2290513Z   server-id: github
+2026-12-09T19:41:16.2290682Z   server-username: GITHUB_ACTOR
+2026-12-09T19:41:16.2290859Z   server-password: GITHUB_TOKEN
+2026-12-09T19:41:16.2291016Z   overwrite-settings: true
+2026-12-09T19:41:16.2291165Z   job-status: success
+2026-12-09T19:41:16.2292618Z   token: ***
+2026-12-09T19:41:16.2292735Z env:
+2026-12-09T19:41:16.2292858Z   REL_REPO: KiNGTV2025/tvizle-releases
+2026-12-09T19:41:16.2293015Z ##[endgroup]
+2026-12-09T19:41:16.3484445Z ##[warning]setup-java v4 is deprecated and will no longer receive updates. Please migrate to actions/setup-java@v5.
+2026-12-09T19:41:16.3490029Z ##[group]Installed distributions
+2026-12-09T19:41:16.3510148Z Resolved Java 17.0.21+2 from tool-cache
+2026-12-09T19:41:16.3510535Z Setting Java 17.0.21+2 as the default
+2026-12-09T19:41:16.3516704Z (node:2184) [DEP0040] DeprecationWarning: The `punycode` module is deprecated. Please use a userland alternative instead.
+2026-12-09T19:41:16.3517398Z (Use `node --trace-deprecation ...` to show where the warning was created)
+2026-12-09T19:41:16.3519162Z Creating toolchains.xml for JDK version 17 from temurin
+2026-12-09T19:41:16.3576679Z Writing to /home/runner/.m2/toolchains.xml
+2026-12-09T19:41:16.3577157Z 
+2026-12-09T19:41:16.3577361Z Java configuration:
+2026-12-09T19:41:16.3577602Z   Distribution: temurin
+2026-12-09T19:41:16.3577829Z   Version: 17.0.21+2
+2026-12-09T19:41:16.3582829Z   Path: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/17.0.21-2/x64
+2026-12-09T19:41:16.3598779Z 
+2026-12-09T19:41:16.3599700Z ##[endgroup]
+2026-12-09T19:41:16.3615155Z Creating settings.xml with server-id: github
+2026-12-09T19:41:16.3615445Z Writing to /home/runner/.m2/settings.xml

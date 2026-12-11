@@ -1,0 +1,92 @@
+﻿2026-12-09T19:41:16.4200684Z ##[group]Run gradle/actions/setup-gradle@v4
+2026-12-09T19:41:16.4200912Z with:
+2026-12-09T19:41:16.4201041Z   gradle-version: 8.13
+2026-12-09T19:41:16.4201190Z   cache-disabled: false
+2026-12-09T19:41:16.4201329Z   cache-read-only: false
+2026-12-09T19:41:16.4201471Z   cache-write-only: false
+2026-12-09T19:41:16.4201626Z   cache-overwrite-existing: false
+2026-12-09T19:41:16.4201788Z   cache-cleanup: on-success
+2026-12-09T19:41:16.4201986Z   gradle-home-cache-includes: caches
+notifications
+
+2026-12-09T19:41:16.4202185Z   add-job-summary: always
+2026-12-09T19:41:16.4202337Z   add-job-summary-as-pr-comment: never
+2026-12-09T19:41:16.4202516Z   dependency-graph: disabled
+2026-12-09T19:41:16.4202697Z   dependency-graph-report-dir: dependency-graph-reports
+2026-12-09T19:41:16.4202911Z   dependency-graph-continue-on-failure: true
+2026-12-09T19:41:16.4203096Z   build-scan-publish: false
+2026-12-09T19:41:16.4203243Z   validate-wrappers: true
+2026-12-09T19:41:16.4203398Z   allow-snapshot-wrappers: false
+2026-12-09T19:41:16.4203604Z   gradle-home-cache-strict-match: false
+2026-12-09T19:41:16.4203950Z   workflow-job-context: null
+2026-12-09T19:41:16.4225477Z   github-token: ***
+2026-12-09T19:41:16.4225670Z env:
+2026-12-09T19:41:16.4225817Z   REL_REPO: KiNGTV2025/tvizle-releases
+2026-12-09T19:41:16.4226045Z   JAVA_HOME: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/17.0.21-2/x64
+2026-12-09T19:41:16.4226698Z   JAVA_HOME_17_X64: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/17.0.21-2/x64
+2026-12-09T19:41:16.4226921Z ##[endgroup]
+2026-12-09T19:41:17.6190053Z Merged default JDK locations into /home/runner/.m2/toolchains.xml
+2026-12-09T19:41:17.6190687Z Preparing cache for cleanup.
+2026-12-09T19:41:17.6192901Z ##[group]Restore Gradle state from cache
+2026-12-09T19:41:17.8604717Z Cache hit for restore-key: gradle-home-v1|Linux-X64|build[620c74083efa5b88ef904c2356f72d31]-b192cd082a5d0cdb84860b0ba178eb38f5cc6e78
+2026-12-09T19:41:18.8766598Z Received 3282823 of 3282823 (100.0%), 4.1 MBs/sec
+2026-12-09T19:41:18.8767258Z Cache Size: ~3 MB (3282823 B)
+2026-12-09T19:41:18.8786780Z [command]/usr/bin/tar -xf /home/runner/work/_temp/8c036a08-b7a6-4034-bc0a-e9e8b1c45bfc/cache.tzst -P -C /home/runner/work/tvizle/tvizle --use-compress-program unzstd
+2026-12-09T19:41:18.9484095Z Cache restored successfully
+2026-12-09T19:41:18.9489306Z Restored cache entry with key gradle-home-v1|Linux-X64|build[620c74083efa5b88ef904c2356f72d31]-4855f8585e79089aa445de1148b4e4912b2183d2 to /home/runner/.gradle/caches,/home/runner/.gradle/notifications,/home/runner/.gradle/.setup-gradle in 1328ms
+2026-12-09T19:41:19.1832812Z Cache hit for: gradle-instrumented-jars-v1-4cde4d5bf627e9030f14f8945bd1e9d0
+2026-12-09T19:41:19.1856548Z Cache hit for: gradle-dependencies-v1-947804d4b2e7a9c70077d755813ab527
+2026-12-09T19:41:19.1876847Z Cache hit for: gradle-generated-gradle-jars-v1-697f81ec8d80712ce7da03f513960371
+2026-12-09T19:41:19.1905937Z Cache hit for: gradle-transforms-v1-cff5617019c568d1986a56e10c34db27
+2026-12-09T19:41:19.2019346Z Cache hit for: gradle-kotlin-dsl-v1-7d5b76b9db8022a0886ecf55dad83e8c
+2026-12-09T19:41:19.2074384Z Cache hit for: gradle-groovy-dsl-v1-d285d36df021e2b42e0734f7918be83d
+2026-12-09T19:41:19.6282881Z Received 118874 of 118874 (100.0%), 0.6 MBs/sec
+2026-12-09T19:41:19.6283296Z Cache Size: ~0 MB (118874 B)
+2026-12-09T19:41:19.6290631Z Received 76533 of 76533 (100.0%), 0.4 MBs/sec
+2026-12-09T19:41:19.6290961Z Cache Size: ~0 MB (76533 B)
+2026-12-09T19:41:19.6341097Z [command]/usr/bin/tar -xf /home/runner/work/_temp/70c42360-1952-436e-829c-b5a1f51973f9/cache.tzst -P -C /home/runner/work/tvizle/tvizle --use-compress-program unzstd
+2026-12-09T19:41:19.6389897Z [command]/usr/bin/tar -xf /home/runner/work/_temp/9a114ace-aa19-40cb-a001-a4f8a92c4e5c/cache.tzst -P -C /home/runner/work/tvizle/tvizle --use-compress-program unzstd
+2026-12-09T19:41:19.6540904Z Cache restored successfully
+2026-12-09T19:41:19.6541454Z Cache restored successfully
+2026-12-09T19:41:19.6543729Z Restored cache entry with key gradle-groovy-dsl-v1-d285d36df021e2b42e0734f7918be83d to /home/runner/.gradle/caches/*/groovy-dsl/*/ in 704ms
+2026-12-09T19:41:19.6544855Z Restored cache entry with key gradle-instrumented-jars-v1-4cde4d5bf627e9030f14f8945bd1e9d0 to /home/runner/.gradle/caches/jars-*/*/ in 705ms
+2026-12-09T19:41:19.9830984Z Received 190091 of 190091 (100.0%), 0.3 MBs/sec
+2026-12-09T19:41:19.9831445Z Cache Size: ~0 MB (190091 B)
+2026-12-09T19:41:19.9843811Z [command]/usr/bin/tar -xf /home/runner/work/_temp/f04cc1f0-6406-40cb-904d-1b900b7807c3/cache.tzst -P -C /home/runner/work/tvizle/tvizle --use-compress-program unzstd
+2026-12-09T19:41:20.0386662Z Cache restored successfully
+2026-12-09T19:41:20.0388243Z Restored cache entry with key gradle-kotlin-dsl-v1-7d5b76b9db8022a0886ecf55dad83e8c to /home/runner/.gradle/caches/*/kotlin-dsl/accessors/*/,/home/runner/.gradle/caches/*/kotlin-dsl/scripts/*/ in 1089ms
+2026-12-09T19:41:20.4291901Z Received 46137344 of 196275625 (23.5%), 44.0 MBs/sec
+2026-12-09T19:41:20.4388892Z Received 29360128 of 40868782 (71.8%), 27.9 MBs/sec
+2026-12-09T19:41:20.4498815Z Received 25165824 of 101441277 (24.8%), 24.0 MBs/sec
+2026-12-09T19:41:20.5998946Z Received 40868782 of 40868782 (100.0%), 33.5 MBs/sec
+2026-12-09T19:41:20.5999513Z Cache Size: ~39 MB (40868782 B)
+2026-12-09T19:41:20.6328330Z [command]/usr/bin/tar -xf /home/runner/work/_temp/0f674132-b260-48e6-8f38-481228d7efa3/cache.tzst -P -C /home/runner/work/tvizle/tvizle --use-compress-program unzstd
+2026-12-09T19:41:20.8837750Z Received 101441277 of 101441277 (100.0%), 67.3 MBs/sec
+2026-12-09T19:41:20.8838255Z Cache Size: ~97 MB (101441277 B)
+2026-12-09T19:41:20.8872283Z Cache restored successfully
+2026-12-09T19:41:20.8957984Z Restored cache entry with key gradle-generated-gradle-jars-v1-697f81ec8d80712ce7da03f513960371 to /home/runner/.gradle/caches/8.13/generated-gradle-jars/gradle-api-8.13.jar in 1941ms
+2026-12-09T19:41:20.9027215Z [command]/usr/bin/tar -xf /home/runner/work/_temp/6dd3a297-7007-482f-92c4-fd3b64eacfeb/cache.tzst -P -C /home/runner/work/tvizle/tvizle --use-compress-program unzstd
+2026-12-09T19:41:21.4297269Z Received 184549376 of 196275625 (94.0%), 88.0 MBs/sec
+2026-12-09T19:41:21.5000934Z Received 196275625 of 196275625 (100.0%), 90.4 MBs/sec
+2026-12-09T19:41:21.5007351Z Cache Size: ~187 MB (196275625 B)
+2026-12-09T19:41:21.5069847Z [command]/usr/bin/tar -xf /home/runner/work/_temp/ed8ddc26-38c1-4c05-a158-33d17151ed11/cache.tzst -P -C /home/runner/work/tvizle/tvizle --use-compress-program unzstd
+2026-12-09T19:41:21.7773664Z Cache restored successfully
+2026-12-09T19:41:21.7823445Z Restored cache entry with key gradle-transforms-v1-cff5617019c568d1986a56e10c34db27 to /home/runner/.gradle/caches/transforms-4/*/,/home/runner/.gradle/caches/*/transforms/*/ in 2832ms
+2026-12-09T19:41:21.8157274Z Cache restored successfully
+2026-12-09T19:41:21.8233615Z Restored cache entry with key gradle-dependencies-v1-947804d4b2e7a9c70077d755813ab527 to /home/runner/.gradle/caches/modules-*/files-*/*/*/*/* in 2874ms
+2026-12-09T19:41:21.8278546Z ##[endgroup]
+2026-12-09T19:41:21.8319042Z ##[group]All Gradle Wrapper jars are valid
+2026-12-09T19:41:21.8319548Z 
+2026-12-09T19:41:21.8319780Z ##[endgroup]
+2026-12-09T19:41:21.9273726Z ##[group]Provision Gradle 8.13
+2026-12-09T19:41:24.9344329Z Cache hit for: gradle-8.13
+2026-12-09T19:41:26.0017475Z Received 125829120 of 136904052 (91.9%), 119.9 MBs/sec
+2026-12-09T19:41:26.9613501Z Received 136904052 of 136904052 (100.0%), 66.4 MBs/sec
+2026-12-09T19:41:26.9615278Z Cache Size: ~131 MB (136904052 B)
+2026-12-09T19:41:26.9630974Z [command]/usr/bin/tar -xf /home/runner/work/_temp/e60a7008-bc2c-4a1a-8a94-1fddd0e412e7/cache.tzst -P -C /home/runner/work/tvizle/tvizle --use-compress-program unzstd
+2026-12-09T19:41:27.0977460Z Cache restored successfully
+2026-12-09T19:41:27.1033828Z Restored Gradle distribution gradle-8.13 from cache to /home/runner/work/_temp/.gradle-actions/gradle-installations/downloads/gradle-8.13-bin.zip
+2026-12-09T19:41:27.1045501Z [command]/usr/bin/unzip -o -q /home/runner/work/_temp/.gradle-actions/gradle-installations/downloads/gradle-8.13-bin.zip
+2026-12-09T19:41:27.7986145Z Extracted Gradle 8.13 to /home/runner/work/_temp/.gradle-actions/gradle-installations/installs/gradle-8.13
+2026-12-09T19:41:27.7987746Z Provisioned Gradle executable /home/runner/work/_temp/.gradle-actions/gradle-installations/installs/gradle-8.13/bin/gradle
+2026-12-09T19:41:27.7988755Z ##[endgroup]

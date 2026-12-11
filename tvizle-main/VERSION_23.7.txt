@@ -1,0 +1,12 @@
+ÜmitTV sürümü: 23.7
+versionCode: 2307
+versionName: 23.7
+
+Akıllı Arama:
+- Tüm kayıtlı M3U/M3U8 ve yerel M3U listelerinde kanal araması.
+- Xtream listelerinde canlı kanal adları da aranır.
+- Kanal adı, kategori, TVG ID ve kanal numarasına göre eşleşme.
+- Liste bazlı ilerleme ve sonuç kaynağı gösterimi.
+- Sonuç seçildiğinde ilgili listeye geçip kanalı açma.
+- Arama sırasında yayın bağlantılarına sağlık kontrolü/probe isteği gönderilmez.
+- Tarama sıralı yapılır; TV Box üzerinde ani ağ ve işlemci yükü oluşturmaz.
