@@ -7,7 +7,7 @@ plugins {
 
 android {
     namespace = "tr.hizli.kurulum"
-    compileSdk = 36
+    compileSdk = 37
 
     defaultConfig {
         applicationId = "com.umitm0d.tvizle.installer"
