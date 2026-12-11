@@ -105,14 +105,14 @@ object ExoConfig {
             // (16 MB tavan) idi: 1080p/4K canlı akışta tampon birkaç saniyede doluyor, her ufak ağ dalgalanmasında
             // yayın duruyor ve 2 sn'lik tamponla hemen tekrar duruyordu (kasma/donma).
             .setBufferDurationsMs(
-                if (low) 20000 else 15000,   // v19.12: zayıf kutuda (Hiremco) 10 sn tampon hafif takılma yapıyordu
-                if (low) 50000 else 50000,
-                if (low) 1000 else 1000,    // kanal geçişinde ve sarmada erken başla
-                4000                         // kopma sonrası devam: 4 sn tamponla (tekrar tekrar durmasın)
+                if (low) 20000 else 20000,   // zayıf kutuda yeterli tampon; güçlü telefonda daha uzun ağ dalgalanması toleransı
+                if (low) 50000 else 70000,
+                if (low) 1000 else 1200,     // kanal geçişini gereksiz bekletmeden başlat
+                4000                         // kısa kopmalarda tekrar tekrar durmayı azalt
             )
-            .setTargetBufferBytes(if (low) 32 * 1024 * 1024 else 64 * 1024 * 1024)
+            .setTargetBufferBytes(if (low) 32 * 1024 * 1024 else 96 * 1024 * 1024)
             .setPrioritizeTimeOverSizeThresholds(true)
-            .setBackBuffer(if (low) 5000 else 30000, true)   // geri sarma: izlenen son saniyeler yeniden indirilmez
+            .setBackBuffer(if (low) 5000 else 15000, true)   // geri sarma: izlenen son saniyeler yeniden indirilmez
             .build()
     }
 }

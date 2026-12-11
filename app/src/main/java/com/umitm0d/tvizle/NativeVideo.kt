@@ -537,11 +537,17 @@ class NativeVideo(
         // (Eski satır-içi politika sonsuz yeniden denemeye yol açabiliyordu; ortak, sınırlı politika ExoConfig'de.)
         val policy = ExoConfig.loadErrorPolicy()
         val isHls = low.contains(".m3u8") || kind == "hls"
-        if (isHls) {
-            // Vavoo_Stream 1.3.8 ile aynı: özel canlı gecikme hedefi YOK (ExoPlayer playlist'e göre seçer) ve canlı hız
-            // ayarı kapalı (1.0x). Eskiden 25 sn hedef / 0.97-1.03x hız vardı.
+        val isDash = low.contains(".mpd")
+        if (isHls || isDash) {
+            // Canlı yayın kenarına yaklaş: 5 sn hedef, ağ kötüleşirse 3-15 sn aralığında esne.
+            // 0.98-1.05 hız düzeltmesi, geride kalındığında kontrollü biçimde canlıya yetiştirir.
             item.setLiveConfiguration(MediaItem.LiveConfiguration.Builder()
-                .setMinPlaybackSpeed(1f).setMaxPlaybackSpeed(1f).build())
+                .setTargetOffsetMs(5_000)
+                .setMinOffsetMs(3_000)
+                .setMaxOffsetMs(15_000)
+                .setMinPlaybackSpeed(0.98f)
+                .setMaxPlaybackSpeed(1.05f)
+                .build())
         }
         if (isHls && vavooSrc.isNotBlank()) {
             // Vavoo_Stream HlsMediaSource'u "chunkless preparation" ile kuruyor: ilk parçayı beklemeden playlist'ten başlar.
@@ -1175,7 +1181,7 @@ class NativeVideo(
     private var enhancer: android.media.audiofx.LoudnessEnhancer? = null
     /**
      * Telefonlarda düşük duyulan yayın sesini makul ölçüde yükselt.
-     * LoudnessEnhancer birimi millibel'dir: 450 mB = +4.5 dB (yaklaşık 1.68x).
+     * LoudnessEnhancer birimi millibel'dir: 800 mB = +8 dB (yaklaşık 2.51x).
      * Android TV / TV Box cihazlarında kazanç uygulanmaz; mevcut TV ses seviyesi korunur.
      * Efekt desteklenmiyorsa runCatching nedeniyle oynatma normal sesle devam eder.
      */
@@ -1184,7 +1190,7 @@ class NativeVideo(
             val uiMode = act.resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_TYPE_MASK
             val isTv = uiMode == android.content.res.Configuration.UI_MODE_TYPE_TELEVISION ||
                 act.packageManager.hasSystemFeature("android.software.leanback")
-            return if (isTv) 0 else 450
+            return if (isTv) 0 else 800
         }
 
     init { appGain = appPrefs.getFloat("app_gain", 1f).coerceIn(0f, 1f) }

@@ -712,11 +712,13 @@ class PlayerActivity : Activity() {
             .build()
         p.setVideoSurfaceView(surface)
         val item = MediaItem.Builder().setUri(playUrl)
-        if (playUrl.contains(".m3u8", ignoreCase = true)) {
-            item.setMimeType(MimeTypes.APPLICATION_M3U8)
+        val lowerUrl = playUrl.lowercase()
+        if (lowerUrl.contains(".m3u8")) item.setMimeType(MimeTypes.APPLICATION_M3U8)
+        if (lowerUrl.contains(".mpd")) item.setMimeType(MimeTypes.APPLICATION_MPD)
+        if (lowerUrl.contains(".m3u8") || lowerUrl.contains(".mpd")) {
             item.setLiveConfiguration(MediaItem.LiveConfiguration.Builder()
-                .setTargetOffsetMs(15000).setMinOffsetMs(8000).setMaxOffsetMs(45000)
-                .setMinPlaybackSpeed(0.97f).setMaxPlaybackSpeed(1.03f).build())
+                .setTargetOffsetMs(5_000).setMinOffsetMs(3_000).setMaxOffsetMs(15_000)
+                .setMinPlaybackSpeed(0.98f).setMaxPlaybackSpeed(1.05f).build())
         }
         p.setMediaItem(item.build())
         p.playWhenReady = true
@@ -728,12 +730,12 @@ class PlayerActivity : Activity() {
         runCatching { audioEnhancer?.release() }
         audioEnhancer = null
         if (sessionId == 0) return
-        // Telefonlarda +4.5 dB ses kazancı; Android TV / TV Box'ta mevcut seviye korunur.
-        // 450 mB = +4.5 dB. Eski hatalı 4500 mB (+45 dB) değeri kesinlikle kullanılmaz.
+        // Telefonlarda +8 dB ses kazancı; Android TV / TV Box'ta mevcut seviye korunur.
+        // 800 mB = +8 dB; aşırı kazançla cızırtı oluşturmamak için kontrollü yükseltme.
         val uiMode = resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_TYPE_MASK
         val isTv = uiMode == android.content.res.Configuration.UI_MODE_TYPE_TELEVISION ||
             packageManager.hasSystemFeature("android.software.leanback")
-        val boostMb = if (isTv) 0 else 450
+        val boostMb = if (isTv) 0 else 800
         if (boostMb <= 0) return
         audioEnhancer = runCatching {
             android.media.audiofx.LoudnessEnhancer(sessionId).apply {

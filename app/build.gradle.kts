@@ -17,7 +17,7 @@ android {
     }
     defaultConfig {
         applicationId = "com.umitm0d.tvizle"
-        minSdk = 23   // Media3 1.9+ minSdk 23 (Android 6.0) istiyor
+        minSdk = 26   // Android 8.0 ve üzeri
         targetSdk = 30
         versionCode = (project.findProperty("vcode") as String?)?.toIntOrNull() ?: 2407
         versionName = (project.findProperty("vname") as String?) ?: "24.7"
@@ -87,19 +87,13 @@ dependencies {
     implementation("androidx.core:core-ktx:1.13.1")
     implementation("com.google.android.gms:play-services-code-scanner:16.1.0")   // kumanda QR tarama (WebView kamerası yerine)
     // Kendi oynatıcımız (Televizo da ExoPlayer motorunu kullanıyor; bu açık kaynak sürümü)
-    // GERİ ALINDI (build log'da görüldü): io.put:media3-ffmpeg-decoder:1.11.1+1 kendi AndroidManifest'inde
-    // minSdk 26 istiyor → "uses-sdk:minSdkVersion 23 cannot be smaller than version 26" ile derleme patlıyor,
-    // çünkü uygulama minSdk 23 (eski TV box'lar için). io.put'ın şu an minSdk 23 ile uyumlu sürümü yok.
-    // Bu yüzden media3 1.9.0 + onunla AYNI sürümde, minSdk 23 ile derlendiği doğrulanan Jellyfin FFmpeg
-    // dekoderine (org.jellyfin.media3:media3-ffmpeg-decoder:1.9.0+1, GPLv3) dönüldü. "En güncel" isteniyorsa
-    // tek yol: minSdk'yı 26'ya çıkarıp io.put:media3-ffmpeg-decoder:1.11.1+1'e geri dönmek (Android 6/7 TV
-    // box'ları artık açılmaz) — isterseniz bunu yaparım, söylemeniz yeterli.
-    val media3 = "1.9.0"
+    // Media3 1.11.1: tüm Media3 modülleri aynı sürümde tutulur.
+    // Android 8.0+ hedefi: Media3 1.11.1 ile aynı sürüm ailesindeki FFmpeg çözücüsü kullanılır.
+    // io.put AAR minSdk 26 gerektirir; bu nedenle Android 6/7 artık desteklenmez.
+    val media3 = "1.11.1"
     implementation("androidx.media3:media3-exoplayer:$media3")
     implementation("androidx.media3:media3-exoplayer-hls:$media3")
-    // Fermata'daki ağ taşıması: desteklenen cihazlarda Cronet, değilse ExoConfig otomatik HTTP fallback.
     implementation("androidx.media3:media3-datasource-cronet:$media3")
-    // Cronet API + Google Play Services provider (CronetUtil needs org.chromium.net types at compile time).
     implementation("com.google.android.gms:play-services-cronet:18.0.1")
     implementation("org.chromium.net:cronet-api:101.4951.41")
     implementation("androidx.media3:media3-exoplayer-dash:$media3")
@@ -107,8 +101,5 @@ dependencies {
     implementation("androidx.media3:media3-exoplayer-rtsp:$media3")
     implementation("androidx.media3:media3-ui:$media3")
     implementation("androidx.media3:media3-datasource-rtmp:$media3")
-    // FFmpeg ses dekoderi (media3 1.9.0 ile aynı sürüm, minSdk 23 uyumlu, GPLv3 FFmpeg derlemesi):
-    // AC3/E-AC3/DTS/AAC/MP3/Opus/Vorbis/FLAC vb. DefaultRenderersFactory (EXTENSION_RENDERER_MODE_PREFER)
-    // bunu sınıf yolunda bulunca kendisi yükler.
-    implementation("org.jellyfin.media3:media3-ffmpeg-decoder:1.9.0+1")
+    implementation("io.put:media3-ffmpeg-decoder:1.11.1+2")
 }
