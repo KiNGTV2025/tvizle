@@ -328,6 +328,7 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
     private val launchAt = android.os.SystemClock.elapsedRealtime()   // v19.12: açılış anı
     @Volatile private var userKeyAt = 0L                             // v19.12: kullanıcının ilk gerçek tuş basışı
     private var earlyRevealed = false
+    private var earlyFirstFrame = false   // 26.8: native video ilk karesini çizdi (sayfayı AÇMADAN yalnızca açılış logosu kalkar)
     private var earlySafetyPosted = false
     private var earlyUrl = ""
     private fun earlyStart() {
@@ -350,12 +351,17 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
             earlyAdopted = false
             earlyRevealed = false
             earlySafetyPosted = true
+            earlyFirstFrame = false
             earlyCssOn = false
             // WebView'i gizlemek yerine native yayın arkada hazırlanır; ilk kare gelince
             // splash kalkar. Sayfa aynı URL'yi isterse VideoBridge mevcut player'ı devralır.
+            // 26.8: İlk video karesinde sayfayı (WebView) AÇMA. Eskiden burada earlyReveal() çağrılıyordu:
+            // sayfa henüz yarım yüklenmişken (tema renkli eski banner, normal kanal listesi düzeni, siyah ekran)
+            // görünür oluyordu. Artık yalnızca açılış logosu kalkar; video tam ekranda oynar ve sayfa,
+            // tam ekran düzeni + tam genişlik kanal bandı hazır olunca pageReady() ile açılır.
             nv.onFirstFrameCb = {
                 uiHandler.post {
-                    if (earlyActive && !earlyRevealed) earlyReveal()
+                    earlyFirstFrame = true
                     hideLaunchSplash(true)
                 }
             }
@@ -364,9 +370,14 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
             runCatching { web.requestFocus() }
             // Yayın/çözüm sunucusu yanıt vermiyorsa uygulamayı karartma: 8 sn sonra
             // arayüzü göster, native yükleme arkada devam etsin.
+            // Video 8 sn içinde ilk kareyi çizmezse arayüzü göster (karartma yok). İlk kare geldiyse sayfa
+            // pageReady() deyince açılır; sayfa hiç hazır demezse 25 sn'lik uzun güvenlik ağı devreye girer.
+            uiHandler.postDelayed({
+                if (earlyActive && !earlyRevealed && !earlyFirstFrame && !isFinishing && !isDestroyed) earlyReveal()
+            }, 8_000L)
             uiHandler.postDelayed({
                 if (earlyActive && !earlyRevealed && !isFinishing && !isDestroyed) earlyReveal()
-            }, 8_000L)
+            }, 25_000L)
         } catch (e: Exception) {
             earlyActive = false
             earlyRevealed = true

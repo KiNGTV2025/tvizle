@@ -1,0 +1,8 @@
+ÜmitTV 26.8 — Açılış düzeltmesi (uydu alıcısı gibi doğrudan son kanal)
+
+- MainActivity.earlyStart: native videonun ilk karesinde sayfa (WebView) artık AÇILMIYOR; yalnızca açılış logosu kalkar.
+  Sayfa, pageReady() ile (tam ekran düzeni + tam genişlik kanal bandı hazır olunca) açılır.
+  Video 8 sn içinde ilk kareyi çizmezse arayüz açılır; sayfa hiç hazır demezse 25 sn'lik güvenlik ağı vardır.
+- Eski tema renkli bant / normal liste düzeni / siyah ekran artık görünmez.
+- Sayfa tarafı için tv-izle-f.html'yi REMOTE_URL'deki ana sayfa dosyasına ayrıca yayımlayın.
+- Derleme ve cihaz testi yapılmadı.
