@@ -1,0 +1,15 @@
+ÜMİT TV 28.6 – ARAÇ TAM EKRAN DÜZELTMESİ
+
+- UmitCarService host doğrulaması örnek Google host listesine bağlı olmaktan çıkarıldı.
+  Bu, OEM/özel araç hostlarının CarAppService'e bağlanmasını engelleyebilen doğrulama
+  sorununu hedefler.
+- UmitCarScreen hata yedeği en sade NavigationTemplate'e indirildi; hata anında
+  başlıklı eylem içeren ikinci bir şablonla tekrar hata üretmesi önlendi.
+- Araç ekranında kullanılan car_icon.png beyaz arka planlı, ortalanmış ve kenarlardan
+  taşmayan logo olacak şekilde yenilendi.
+- Normal ÜmitTV / bölünmüş ekran kodu ve Shizuku entegrasyonu değiştirilmedi.
+
+ÖNEMLİ:
+Bu teslim kaynak ZIP'idir, APK değildir. Bu çalışma ortamında Android SDK/Gradle
+derlemesi ve gerçek araç multimedya testi yapılmadı. Host doğrulamasının genişletilmesi
+uyumluluk için yapıldı; yalnızca güvenilir araç sistemlerinde kullanın.

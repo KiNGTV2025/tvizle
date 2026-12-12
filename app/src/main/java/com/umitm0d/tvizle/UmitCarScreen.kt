@@ -40,9 +40,10 @@ class UmitCarScreen(ctx: CarContext) : Screen(ctx) {
         return try { fullTemplate() } catch (t: Throwable) {
             CarLog.w(carContext, "şablon kurulamadı, yedek şablon kullanılıyor", t)
             runCatching { CarToast.makeText(carContext, "Şablon: ${t.javaClass.simpleName} ${t.message ?: ""}".take(120), CarToast.LENGTH_LONG).show() }
+            // Hata durumunda en sade NavigationTemplate: yedek ekranda başlıklı/ikonlu
+            // eylem üretme; bazı OEM hostları bunları doğrulama aşamasında reddedebiliyor.
             NavigationTemplate.Builder()
                 .setBackgroundColor(CarColor.createCustom(Color.BLACK, Color.BLACK))
-                .setActionStrip(ActionStrip.Builder().addAction(Action.Builder().setTitle("Çıkış").setOnClickListener { carContext.finishCarApp() }.build()).build())
                 .build()
         }
     }

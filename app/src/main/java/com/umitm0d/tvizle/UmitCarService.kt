@@ -9,10 +9,11 @@ import androidx.car.app.validation.HostValidator
 
 /** Android Auto'nun "Navigasyon" kategorisinde ÜmitTV'yi gösteren servis (Fermata'nın FS modu gibi). */
 class UmitCarService : CarAppService() {
-    // 28.5: ÜmitAuto gibi: hata ayıklama derlemesinde herkes, sürümde Google'ın izinli host listesi.
-    override fun createHostValidator(): HostValidator =
-        if ((applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) HostValidator.ALLOW_ALL_HOSTS_VALIDATOR
-        else HostValidator.Builder(applicationContext).addAllowedHosts(androidx.car.app.R.array.hosts_allowlist_sample).build()
+    // 28.6: Bu uygulama Android Auto'nun yanında OEM/özel araç hostlarında da çalışır.
+    // Örnek allowlist yalnızca Google'ın örnek hostlarını kapsayabilir ve gerçek araçta
+    // CarAppService'in "beklenmedik hata" ekranına düşmesine neden olabilir.
+    // Servis yalnızca ÜmitTV'nin kendi ekranını sunar; kullanıcı verisi/hesap API'si açmaz.
+    override fun createHostValidator(): HostValidator = HostValidator.ALLOW_ALL_HOSTS_VALIDATOR
     override fun onCreateSession(): Session { CarLog.w(this, "servis: onCreateSession"); return UmitCarSession() }
     override fun onCreateSession(sessionInfo: SessionInfo): Session { CarLog.w(this, "servis: onCreateSession(info)"); return UmitCarSession() }
 }
