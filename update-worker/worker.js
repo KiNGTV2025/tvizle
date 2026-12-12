@@ -94,7 +94,10 @@ async function latestRelease(env) {
   const r = await gh(env, '/releases/latest');
   if (!r.ok) throw new Error('github ' + r.status);
   const j = await r.json();
-  const a = (j.assets || []).find((x) => /\.apk$/i.test(x.name));
+  // Release'te iki APK var: UmitTV.apk (uygulama) ve UmitTV-Kurulum.apk (kurulum yardımcısı, FARKLI paket).
+  // Alfabetik sırada Kurulum önce geldiği için eskiden yanlış APK indiriliyordu ("eski sürüm" hatası).
+  const apks = (j.assets || []).filter((x) => /\.apk$/i.test(x.name));
+  const a = apks.find((x) => /^umittv\.apk$/i.test(x.name)) || apks.find((x) => !/kurulum|installer/i.test(x.name));
   if (!a) throw new Error('apk yok');
   return {
     versionCode: parseInt((String(j.tag_name).match(/\d+/) || ['-1'])[0], 10),

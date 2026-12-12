@@ -3762,7 +3762,10 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
         val info = runCatching { packageManager.getPackageArchiveInfo(apk.absolutePath, 0) }.getOrNull()
         if (info == null) { toast("İndirilen dosya bozuk (" + (apk.length() / 1024) + " KB), tekrar dene"); return false }
         val newCode = if (Build.VERSION.SDK_INT >= 28) info.longVersionCode.toInt() else @Suppress("DEPRECATION") info.versionCode
-        if (info.packageName != packageName || newCode <= currentVersionCode()) {
+        if (info.packageName != packageName) {
+            toast("İndirilen dosya ÜmitTV değil (paket: ${info.packageName}); güncelleme sunucusu yanlış APK verdi"); return false
+        }
+        if (newCode <= currentVersionCode()) {
             toast("İndirilen dosya eski sürüm (kod $newCode, kurulu ${currentVersionCode()}), tekrar dene"); return false
         }
         return try {

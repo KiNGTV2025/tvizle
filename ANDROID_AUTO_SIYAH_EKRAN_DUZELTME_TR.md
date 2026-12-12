@@ -1,4 +1,4 @@
-# ÜmitTV 27.5 — Android Auto'da siyah ekran düzeltmesi
+# ÜmitTV 27.6 — Android Auto'da siyah ekran düzeltmesi
 
 **Belirti:** Araç ekranında ÜmitTV (aslan simgesi) listede görünüyor, açınca ekran siyah kalıyor.
 ManOs/HizliTV (proje.zip) aynı araçta çalışıyor.
@@ -33,3 +33,11 @@ ManOs/HizliTV (proje.zip) aynı araçta çalışıyor.
 Bu ortamda Android SDK/Gradle yok: **derlenmedi, araçta denenmedi.** Kök neden APK'nın dex analizine ve ManOs ile
 karşılaştırmaya dayanıyor; kesin doğrulama CI derlemesi + araç testiyle olur. Hâlâ siyah kalırsa ekrandaki yazı ve
 `UmitCar` logcat çıktısı bir sonraki adımı gösterir.
+
+---
+# Ek (27.5): "İndirilen dosya eski sürüm (kod 2705, kurulu 2704)" — güncelleme inmiyordu
+Neden: Release'te iki APK var (`UmitTV.apk` ve `UmitTV-Kurulum.apk`, ikisi de kod 2705). `update-worker/worker.js` ilk `.apk`'yı
+seçiyordu; alfabetik sırada `UmitTV-Kurulum.apk` önce geldiği için uygulamaya KURULUM yardımcısı indiriliyordu (paket farklı).
+Uygulama paket adı uyuşmazlığını da "eski sürüm" diye gösteriyordu.
+Düzeltme: worker artık `UmitTV.apk`'yı seçer (Kurulum/installer'ı atlar); uygulama paket uyuşmazlığını doğru mesajla bildirir.
+**update-worker'ı Cloudflare'e yeniden dağıtın** (wrangler deploy) — mevcut 2705 release'i yeniden yayınlamaya gerek yok.
