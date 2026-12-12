@@ -26,6 +26,8 @@ import android.widget.TextView
 import androidx.core.content.ContextCompat
 import rikka.shizuku.Shizuku
 import java.io.File
+import java.net.HttpURLConnection
+import java.net.URL
 import kotlin.concurrent.thread
 
 /**
@@ -45,6 +47,8 @@ class MainActivity : Activity() {
 
     companion object {
         const val SHIZUKU_REQ = 41
+        const val LATEST_APK_URL = "https://gncel5.goldtowerumit1.workers.dev/apk"
+        const val MAX_APK_BYTES = 300L * 1024L * 1024L
         const val SHIZUKU_NEXT_URL = "https://github.com/rushiranpise/Shizuku-Next/releases"
         const val BG = 0xFF1A0B3D.toInt()
         const val CARD = 0xFF2A1368.toInt()
@@ -69,6 +73,7 @@ class MainActivity : Activity() {
     private lateinit var titleTv: TextView
     private lateinit var stateTv: TextView
     private lateinit var installBtn: Button
+    private lateinit var updateCheckBtn: Button
     private lateinit var hintTv: TextView
     private lateinit var resultCard: LinearLayout
     private lateinit var helpCard: LinearLayout
@@ -176,8 +181,93 @@ class MainActivity : Activity() {
                 }
                 apk = chosen
                 info = chosenInfo
+                updateCheckBtn.isEnabled = true
                 refresh()
-                if (chosen.name == "update.apk") setHint("Yeni sürüm (v${chosenInfo?.versionName}) indirildi. GÜNCELLE'ye dokunun.", GREEN)
+                if (chosen.name == "update.apk") setHint("Yeni sürüm (v${chosenInfo?.versionName}) alındı. GÜNCELLE'ye dokunun.", GREEN)
+                checkRemoteUpdate(silent = true)
+            }
+        }
+    }
+
+    /** Sunucudaki APK'yı indirir, paket kimliğini ve sürümünü doğrular; yalnızca daha yeniyse seçer. */
+    private fun checkRemoteUpdate(silent: Boolean = false) {
+        if (!::updateCheckBtn.isInitialized || !::installBtn.isInitialized) return
+        updateCheckBtn.isEnabled = false
+        updateCheckBtn.text = "GÜNCELLEME KONTROL EDİLİYOR…"
+        if (!silent) setHint("Sunucudaki ÜmitTV sürümü kontrol ediliyor…", ORANGE)
+        thread {
+            var message: String
+            var color = LAV
+            var selected: Pair<File, InstallUtils.ApkInfo>? = null
+            try {
+                val base = info ?: throw IllegalStateException("Önce kurulum paketi hazırlanmalı.")
+                val dir = File(filesDir, "apk").apply { mkdirs() }
+                val temp = File(dir, "remote.part")
+                val remote = File(dir, "remote.apk")
+                val conn = (URL(LATEST_APK_URL).openConnection() as HttpURLConnection).apply {
+                    connectTimeout = 15000
+                    readTimeout = 45000
+                    instanceFollowRedirects = true
+                    requestMethod = "GET"
+                    setRequestProperty("Accept", "application/vnd.android.package-archive, application/octet-stream, */*")
+                    setRequestProperty("User-Agent", "UmitTV-Installer/1.0")
+                    connect()
+                }
+                try {
+                    val code = conn.responseCode
+                    if (code !in 200..299) throw IllegalStateException("Sunucu HTTP $code yanıtı verdi.")
+                    if (conn.contentLengthLong > MAX_APK_BYTES) throw IllegalStateException("İndirilen dosya izin verilen boyutu aşıyor.")
+                    conn.inputStream.use { input ->
+                        temp.outputStream().buffered().use { output ->
+                            val buf = ByteArray(64 * 1024)
+                            var total = 0L
+                            while (true) {
+                                val n = input.read(buf)
+                                if (n < 0) break
+                                total += n
+                                if (total > MAX_APK_BYTES) throw IllegalStateException("APK dosyası çok büyük.")
+                                output.write(buf, 0, n)
+                            }
+                        }
+                    }
+                } finally { conn.disconnect() }
+                val remoteInfo = InstallUtils.apkInfo(this, temp)
+                    ?: throw IllegalStateException("Sunucudan gelen dosya geçerli bir APK değil.")
+                if (remoteInfo.pkg != base.pkg) throw IllegalStateException("Sunucudaki APK farklı uygulamaya ait (${remoteInfo.pkg}).")
+                val installed = InstallUtils.installedVersion(this, base.pkg)
+                val currentChosen = info?.versionCode ?: base.versionCode
+                when {
+                    remoteInfo.versionCode <= installed -> {
+                        message = "ÜmitTV güncel. Sunucudaki v${remoteInfo.versionName}, kurulu v${installed} sürümünden daha yeni değil."
+                        color = GREEN
+                    }
+                    remoteInfo.versionCode <= currentChosen -> {
+                        message = "Sunucu kontrol edildi. İndirilen v${remoteInfo.versionName} mevcut kurulum paketinden daha yeni değil."
+                        color = LAV
+                    }
+                    else -> {
+                        if (remote.exists()) remote.delete()
+                        if (!temp.renameTo(remote)) { temp.copyTo(remote, overwrite = true); temp.delete() }
+                        selected = remote to remoteInfo
+                        message = "Yeni sürüm bulundu: v${remoteInfo.versionName}. GÜNCELLE düğmesi hazır."
+                        color = GREEN
+                    }
+                }
+                if (selected == null) temp.delete()
+            } catch (e: Exception) {
+                message = "Güncelleme kontrolü yapılamadı: ${e.message ?: e.javaClass.simpleName}"
+                color = ORANGE
+            }
+            ui.post {
+                updateCheckBtn.isEnabled = true
+                updateCheckBtn.text = "GÜNCELLEMEYİ KONTROL ET"
+                selected?.let { (file, apkInfo) ->
+                    apk = file
+                    info = apkInfo
+                    refresh()
+                    installBtn.text = "GÜNCELLE"
+                }
+                setHint(message, color)
             }
         }
     }
@@ -549,6 +639,8 @@ class MainActivity : Activity() {
         c1.addView(stateTv)
         installBtn = button("YÜKLE", ACCENT, big = true) { install(null) }
         c1.addView(installBtn)
+        updateCheckBtn = button("GÜNCELLEMEYİ KONTROL ET", 0xFF38245E.toInt()) { checkRemoteUpdate(silent = false) }.apply { isEnabled = false }
+        c1.addView(updateCheckBtn)
         hintTv = text("", 14f).apply {
             visibility = View.GONE
             setPadding(0, dp(12), 0, 0)

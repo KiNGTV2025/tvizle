@@ -1,0 +1,14 @@
+ÜMİTTV UZAKTAN APK GÜNCELLEME
+
+Kurulum uygulaması açıldığında ve kullanıcı "GÜNCELLEMEYİ KONTROL ET" düğmesine bastığında
+şu HTTPS adresinden APK indirir:
+https://gncel5.goldtowerumit1.workers.dev/apk
+
+İndirilen dosya önce geçici dosyaya yazılır. APK'nın okunabilir olduğu, paket adının
+com.umitm0d.tvizle olduğu ve versionCode değerinin kurulu/mevcut sürümden yüksek olduğu
+kontrol edilir. Yalnızca doğrulanan yeni sürüm kurulum için seçilir. Kurulum otomatik
+başlatılmaz; kullanıcı GÜNCELLE düğmesine basar ve Android yükleyicisini onaylar.
+
+Worker endpoint'i doğrudan APK ikili verisi (application/vnd.android.package-archive veya
+application/octet-stream) döndürmelidir. HTML hata sayfası, JSON veya farklı uygulamaya ait
+APK kabul edilmez. HTTPS yönlendirmeleri takip edilir. Maksimum dosya boyutu 300 MB'tır.
