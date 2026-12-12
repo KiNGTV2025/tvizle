@@ -1457,6 +1457,14 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
         /** 29.5: ses/görüntü senkron ayarı (ms, -1500..1500; pozitif = ses geride). Araç ve telefon ayrı saklanır. */
         @JavascriptInterface fun setAvDelay(ms: Int) { AvSync.set(this@MainActivity, ms) }
         @JavascriptInterface fun getAvDelay(): Int = AvSync.get(this@MainActivity)
+        /** 31.1: Ses ayarları ExoPlayer PCM hattında (UmitAudioFx): ekolayzer, kanal seviyesi, gece/normalize, seviye ölçümü. */
+        @JavascriptInterface fun fxSupported(): Boolean = true
+        @JavascriptInterface fun fxSetEq(band: Int, db: Double) { UmitAudioFx.setEq(band, db.toFloat()) }
+        @JavascriptInterface fun fxSetTrim(g: Double) { UmitAudioFx.setTrim(g.toFloat()) }
+        @JavascriptInterface fun fxSetComp(th: Double, knee: Double, ratio: Double, att: Double, rel: Double, gain: Double) {
+            UmitAudioFx.setComp(th.toFloat(), knee.toFloat(), ratio.toFloat(), att.toFloat(), rel.toFloat(), gain.toFloat())
+        }
+        @JavascriptInterface fun fxLevelDb(): Double = UmitAudioFx.levelNow().toDouble()
         @JavascriptInterface fun play() = ui { nv.play() }
         /** Kullanıcı arayüzünden gelen pause komutu; açılış korumasına takılmaz. */
         @JavascriptInterface fun pauseUser() = ui { nv.pause() }

@@ -84,6 +84,11 @@ object DecoderTweaks {
 
     fun isSwName(name: String): Boolean = name.startsWith("c2.android.") || name.startsWith("OMX.google.")
 
+    /** 31.1: Sayfadaki ses ayarları (ekolayzer, seviye, gece/normalize) → önce UmitAudioFxProcessor, sonra otomatik kazanç. */
+    @OptIn(UnstableApi::class)
+    private fun fxChain(gain: AutoGainProcessor): Array<androidx.media3.common.audio.AudioProcessor> =
+        arrayOf(UmitAudioFxProcessor(), gain)
+
     @OptIn(UnstableApi::class)
     fun renderers(ctx: Context): DefaultRenderersFactory =
         object : DefaultRenderersFactory(ctx) {
@@ -100,23 +105,23 @@ object DecoderTweaks {
                 if (ctx !is CarMainActivity && isHandheld(context)) return AvSyncAudioSink(ctx, DefaultAudioSink.Builder(context)
                     .setEnableFloatOutput(enableFloatOutput)
                     .setEnableAudioOutputPlaybackParameters(enableAudioOutputPlaybackParameters)
-                    .setAudioProcessors(arrayOf(AutoGainProcessor(10f, 0.26f)))
+                    .setAudioProcessors(fxChain(AutoGainProcessor(10f, 0.26f)))
                     .build())
                 if (isTv(context)) return AvSyncAudioSink(ctx, DefaultAudioSink.Builder(context)
                     .setEnableFloatOutput(enableFloatOutput)
                     .setEnableAudioOutputPlaybackParameters(enableAudioOutputPlaybackParameters)
-                    .setAudioProcessors(arrayOf(AutoGainProcessor(4f)))
+                    .setAudioProcessors(fxChain(AutoGainProcessor(4f)))
                     .build())
                 // 28.1: Araçta sade yol: float çıkış ve AudioTrack hız parametreleri kapalı.
                 if (ctx is CarMainActivity) return AvSyncAudioSink(ctx, DefaultAudioSink.Builder(context)
                     .setEnableFloatOutput(false)
                     .setEnableAudioOutputPlaybackParameters(false)
-                    .setAudioProcessors(arrayOf(AutoGainProcessor(5f)))
+                    .setAudioProcessors(fxChain(AutoGainProcessor(5f)))
                     .build())
                 return AvSyncAudioSink(ctx, DefaultAudioSink.Builder(context)
                     .setEnableFloatOutput(enableFloatOutput)
                     .setEnableAudioOutputPlaybackParameters(enableAudioOutputPlaybackParameters)
-                    .setAudioProcessors(arrayOf(AutoGainProcessor(6f)))
+                    .setAudioProcessors(fxChain(AutoGainProcessor(6f)))
                     .build())
             }
         }.forceDisableMediaCodecAsynchronousQueueing()
