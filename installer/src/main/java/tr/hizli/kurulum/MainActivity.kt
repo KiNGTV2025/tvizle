@@ -50,13 +50,17 @@ class MainActivity : Activity() {
         const val LATEST_APK_URL = "https://gncel5.goldtowerumit1.workers.dev/apk"
         const val MAX_APK_BYTES = 300L * 1024L * 1024L
         const val SHIZUKU_NEXT_URL = "https://github.com/rushiranpise/Shizuku-Next/releases"
-        const val BG = 0xFF1A0B3D.toInt()
-        const val CARD = 0xFF2A1368.toInt()
-        const val ACCENT = 0xFF8B5CF6.toInt()
-        const val LAV = 0xFFC9B6F5.toInt()
-        const val GREEN = 0xFF34D399.toInt()
-        const val RED = 0xFFF87171.toInt()
-        const val ORANGE = 0xFFFBBF24.toInt()
+        // Galatasaray teması: bordo zemin, kırmızı ana düğme, sarı vurgu
+        const val BG = 0xFF14070A.toInt()
+        const val CARD = 0xFF211014.toInt()
+        const val ACCENT = 0xFFC8102E.toInt()      // ana (kırmızı) düğme
+        const val ACCENT_DARK = 0xFF8F0A20.toInt()
+        const val YEL = 0xFFFFC400.toInt()         // Galatasaray sarısı
+        const val SEC = 0       // ikincil (sarı çerçeveli) düğme işareti
+        const val LAV = 0xFFE9D8C0.toInt()         // nötr metin (sıcak krem)
+        const val GREEN = 0xFF4ADE80.toInt()
+        const val RED = 0xFFFF8A80.toInt()
+        const val ORANGE = 0xFFFFB020.toInt()
     }
 
     private val ui = Handler(Looper.getMainLooper())
@@ -238,7 +242,8 @@ class MainActivity : Activity() {
                 val currentChosen = info?.versionCode ?: base.versionCode
                 when {
                     remoteInfo.versionCode <= installed -> {
-                        message = "ÜmitTV güncel. Sunucudaki v${remoteInfo.versionName}, kurulu v${installed} sürümünden daha yeni değil."
+                        val instName = InstallUtils.installedVersionName(this, base.pkg) ?: installed.toString()
+                        message = "ÜmitTV güncel. Sunucudaki v${remoteInfo.versionName}, kurulu v$instName sürümünden daha yeni değil."
                         color = GREEN
                     }
                     remoteInfo.versionCode <= currentChosen -> {
@@ -407,20 +412,21 @@ class MainActivity : Activity() {
     private fun refresh() {
         val i = info ?: return
         installBtn.isEnabled = !waiting
-        titleTv.text = "ÜmitTV  v${i.versionName}"
+        titleTv.text = "v${i.versionName}"
         val st = InstallUtils.status(this, i.pkg)
         val installed = InstallUtils.installedVersion(this, i.pkg)
+        val instName = InstallUtils.installedVersionName(this, i.pkg)
         when {
             st == InstallUtils.AAStatus.NOT_INSTALLED -> {
                 stateTv.text = "Henüz kurulu değil"
                 installBtn.text = "YÜKLE"
             }
             installed < i.versionCode -> {
-                stateTv.text = "Kurulu · yeni sürüm hazır"
+                stateTv.text = "Kurulu v${instName ?: "?"} · yeni sürüm hazır: v${i.versionName}"
                 installBtn.text = "GÜNCELLE"
             }
             else -> {
-                stateTv.text = "Kurulu (son sürüm)"
+                stateTv.text = "Kurulu v${instName ?: i.versionName} (son sürüm)"
                 installBtn.text = "TEKRAR YÜKLE"
             }
         }
@@ -454,7 +460,7 @@ class MainActivity : Activity() {
         altBox.removeAllViews()
         if (st == InstallUtils.AAStatus.INCOMPATIBLE && !waiting) {
             val order = Method.values().sortedBy { if (it in tried) 1 else 0 }
-            for (m in order) if (available(m)) altBox.addView(button("${m.title} ile dene", CARD) { install(m) })
+            for (m in order) if (available(m)) altBox.addView(button("${m.title} ile dene", SEC) { install(m) })
             altBox.visibility = View.VISIBLE
         } else altBox.visibility = View.GONE
 
@@ -554,12 +560,16 @@ class MainActivity : Activity() {
         text = s
         isAllCaps = false
         textSize = if (big) 22f else 17f
-        setTextColor(Color.WHITE)
-        if (big) typeface = Typeface.DEFAULT_BOLD
+        val outline = color == SEC
+        setTextColor(if (outline) YEL else Color.WHITE)
+        typeface = Typeface.DEFAULT_BOLD
         background = GradientDrawable(
             GradientDrawable.Orientation.LEFT_RIGHT,
-            if (color == ACCENT) intArrayOf(0xFF9B6BFF.toInt(), 0xFF7545E8.toInt()) else intArrayOf(color, color)
-        ).apply { cornerRadius = dp(if (big) 22 else 16).toFloat() }
+            if (outline) intArrayOf(0, 0) else intArrayOf(ACCENT, ACCENT_DARK)
+        ).apply {
+            cornerRadius = dp(if (big) 22 else 16).toFloat()
+            if (outline) setStroke(dp(2), YEL)
+        }
         elevation = dp(2).toFloat()
         stateListAnimator = null
         setOnClickListener { click() }
@@ -568,10 +578,12 @@ class MainActivity : Activity() {
 
     private fun card(title: String, iconRes: Int? = null): LinearLayout = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
-        background = GradientDrawable(
-            GradientDrawable.Orientation.TL_BR,
-            intArrayOf(0xFF261747.toInt(), 0xFF1D1436.toInt())
-        ).apply { cornerRadius = dp(22).toFloat(); setStroke(dp(1), 0xFF49336F.toInt()) }
+        background = android.graphics.drawable.LayerDrawable(arrayOf(
+            GradientDrawable().apply { setColor(ACCENT); cornerRadius = dp(20).toFloat() },
+            GradientDrawable().apply {
+                setColor(CARD); cornerRadius = dp(20).toFloat(); setStroke(dp(1), 0xFF3A1A20.toInt())
+            }
+        )).apply { setLayerInset(1, dp(4), 0, 0, 0) }
         setPadding(dp(18), dp(18), dp(18), dp(20))
         elevation = dp(2).toFloat()
         layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(14) }
@@ -583,23 +595,23 @@ class MainActivity : Activity() {
             if (iconRes != null) {
                 val iv = ImageView(this@MainActivity).apply {
                     setImageResource(iconRes)
-                    imageTintList = android.content.res.ColorStateList.valueOf(LAV)
+                    imageTintList = android.content.res.ColorStateList.valueOf(YEL)
                     scaleType = ImageView.ScaleType.FIT_CENTER
                 }
                 head.addView(iv, LinearLayout.LayoutParams(dp(23), dp(23)).apply { rightMargin = dp(10) })
             }
-            head.addView(text(title, 18f, LAV, bold = true))
+            head.addView(text(title, 18f, YEL, bold = true))
             addView(head)
         }
     }
 
     private fun buildUi() {
-        window.statusBarColor = 0xFF100B22.toInt()
-        window.navigationBarColor = 0xFF100B22.toInt()
+        window.statusBarColor = BG
+        window.navigationBarColor = BG
         window.decorView.systemUiVisibility = 0
         scroll = ScrollView(this).apply {
             background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
-                intArrayOf(0xFF100B22.toInt(), 0xFF160D2D.toInt()))
+                intArrayOf(0xFF2E0A12.toInt(), BG))
             isFillViewport = true
             clipToPadding = false
         }
@@ -619,27 +631,40 @@ class MainActivity : Activity() {
             insets
         }
 
-        // Üst marka alanı
-        val eyebrow = text("ÜMİTMOD  /  KURULUM MERKEZİ", 11f, 0xFFB8A2E8.toInt(), bold = true)
-        eyebrow.letterSpacing = 0.12f
-        col.addView(eyebrow)
-        titleTv = text("ÜmitTV", 34f, Color.WHITE, bold = true).apply {
-            setPadding(0, dp(5), 0, 0)
+        // Üst marka alanı: sol üstte küçük, saydam logo + başlık ve dinamik sürüm rozeti
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
         }
-        col.addView(titleTv)
-        col.addView(text("Android Auto için hızlı ve güvenli kurulum", 14f, 0xFFB8AECF.toInt()).apply {
-            setPadding(0, dp(2), 0, dp(4))
+        val logo = ImageView(this).apply {
+            setImageResource(R.drawable.umit_logo)
+            adjustViewBounds = true                 // oran korunur, kırpma/taşma olmaz
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            contentDescription = "ÜmitTV Kurulum"
+        }
+        header.addView(logo, LinearLayout.LayoutParams(dp(104), LinearLayout.LayoutParams.WRAP_CONTENT).apply { rightMargin = dp(14) })
+        val headText = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        headText.addView(text("Kurulum Merkezi", 21f, Color.WHITE, bold = true))
+        titleTv = text("v…", 14f, 0xFF3B0B14.toInt(), bold = true).apply {
+            background = round(YEL, 99)
+            setPadding(dp(12), dp(3), dp(12), dp(3))
+        }
+        headText.addView(titleTv, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(6) })
+        header.addView(headText, LinearLayout.LayoutParams(0, -2, 1f))
+        col.addView(header)
+        col.addView(text("Android Auto için hızlı ve güvenli kurulum", 14f, 0xFFBFA995.toInt()).apply {
+            setPadding(dp(2), dp(10), 0, dp(4))
         })
 
         // 1) Yükle
         val c1 = card("Uygulamayı yükle", R.drawable.ic_install)
-        stateTv = text("Hazırlanıyor…", 14f, 0xFFD6C9F2.toInt()).apply {
+        stateTv = text("Hazırlanıyor…", 14f, 0xFFE9D8C0.toInt()).apply {
             setPadding(0, dp(12), 0, dp(2))
         }
         c1.addView(stateTv)
         installBtn = button("YÜKLE", ACCENT, big = true) { install(null) }
         c1.addView(installBtn)
-        updateCheckBtn = button("GÜNCELLEMEYİ KONTROL ET", 0xFF38245E.toInt()) { checkRemoteUpdate(silent = false) }.apply { isEnabled = false }
+        updateCheckBtn = button("GÜNCELLEMEYİ KONTROL ET", SEC) { checkRemoteUpdate(silent = false) }.apply { isEnabled = false }
         c1.addView(updateCheckBtn)
         hintTv = text("", 14f).apply {
             visibility = View.GONE
@@ -660,7 +685,7 @@ class MainActivity : Activity() {
         helpCard = card("Yardım ve tanılama", R.drawable.ic_search)
         helpCard.addView(text(
             "Kurulum tamamlanmazsa veya ÜmitTV Android Auto'da görünmezse telefonunuzu tarayın. Eksik ayarlar ve önerilen adımlar burada gösterilir.",
-            14f, 0xFFE5DDF5.toInt()
+            14f, 0xFFD9C7B0.toInt()
         ).apply { setPadding(0, dp(10), 0, 0) })
         diagBtn = button("Telefonu kontrol et", ACCENT) { showDiag(); scrollTo(helpCard) }
         helpCard.addView(diagBtn)
@@ -671,7 +696,7 @@ class MainActivity : Activity() {
             setLineSpacing(dp(2).toFloat(), 1.08f)
         }
         helpCard.addView(diagTv)
-        copyBtn = button("Tanılama raporunu kopyala", 0xFF38245E.toInt()) {
+        copyBtn = button("Tanılama raporunu kopyala", SEC) {
             val cm = getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
             cm.setPrimaryClip(android.content.ClipData.newPlainText("ÜmitTV rapor", diagTv.text))
             android.widget.Toast.makeText(this, "Rapor kopyalandı", android.widget.Toast.LENGTH_SHORT).show()
@@ -682,18 +707,18 @@ class MainActivity : Activity() {
 
         // Shizuku yardım
         shizukuCard = card("Shizuku bağlantısı", R.drawable.ic_shield).apply { visibility = View.GONE }
-        shizukuTv = text("", 14f, 0xFFE5DDF5.toInt()).apply { setPadding(0, dp(10), 0, 0) }
+        shizukuTv = text("", 14f, 0xFFD9C7B0.toInt()).apply { setPadding(0, dp(10), 0, 0) }
         shizukuCard.addView(shizukuTv)
-        shizukuBtn = button("Shizuku'yu aç", 0xFF38245E.toInt()) {}
+        shizukuBtn = button("Shizuku'yu aç", SEC) {}
         shizukuCard.addView(shizukuBtn)
         shizukuCard.addView(text(
             "Shizuku nasıl başlatılır (Android 11 ve üstü, Wi-Fi gerekir):\n" +
                 "1. Ayarlar → Telefon hakkında → Derleme numarası'na 7 kez dokunun.\n" +
                 "2. Geliştirici seçenekleri → Kablosuz hata ayıklama'yı açın.\n" +
                 "3. Shizuku'yu açın, eşleştirme koduyla başlatın.\n" +
-                "4. Shizuku çalışınca buraya dönüp izin verin.", 13f, 0xFFC9BEDF.toInt()
+                "4. Shizuku çalışınca buraya dönüp izin verin.", 13f, 0xFFBFA995.toInt()
         ).apply { setPadding(0, dp(12), 0, 0) })
-        shizukuCard.addView(button("Geliştirici seçeneklerini aç", 0xFF38245E.toInt()) {
+        shizukuCard.addView(button("Geliştirici seçeneklerini aç", SEC) {
             try { startActivity(Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS)) }
             catch (_: Exception) { try { startActivity(Intent(Settings.ACTION_DEVICE_INFO_SETTINGS)) } catch (_: Exception) {} }
         })
@@ -707,10 +732,10 @@ class MainActivity : Activity() {
                 "3. Menüden Geliştirici ayarları'na girin.\n" +
                 "4. Bilinmeyen kaynaklar seçeneğini açın.\n" +
                 "5. Telefonu araca yeniden bağlayın; gerekirse Başlatıcıyı özelleştir bölümünden ÜmitTV'yi etkinleştirin.",
-            14f, 0xFFE5DDF5.toInt()
+            14f, 0xFFD9C7B0.toInt()
         ).apply { setPadding(0, dp(10), 0, 0) })
         aaCard.addView(button("Android Auto ayarlarını aç", ACCENT) { openAndroidAutoSettings() })
-        aaCard.addView(button("ÜmitTV'yi aç", 0xFF38245E.toInt()) {
+        aaCard.addView(button("ÜmitTV'yi aç", SEC) {
             info?.pkg?.let { p -> packageManager.getLaunchIntentForPackage(p)?.let { startActivity(it) } }
         })
         col.addView(aaCard)
@@ -728,12 +753,12 @@ class MainActivity : Activity() {
             "Yeni sürümü bu Kurulum uygulamasından yükleyin; kurulum yardımcısını telefonda tutun.\n\n" +
             "Sorun devam ederse\n" +
             "Yardım ve tanılama bölümünden rapor oluşturup destek ekibine gönderin.",
-            14f, 0xFFE5DDF5.toInt()
+            14f, 0xFFD9C7B0.toInt()
         ).apply { setPadding(0, dp(12), 0, 0); setLineSpacing(dp(2).toFloat(), 1.08f) })
         col.addView(fc)
 
         col.addView(text(
-            "ÜmitTV  •  ÜmitMod", 12f, 0xFF8F80AD.toInt()
+            "ÜmitTV  •  ÜmitMod", 12f, 0xFF9C8576.toInt()
         ).apply { setPadding(0, dp(24), 0, dp(8)); gravity = Gravity.CENTER })
 
         setContentView(scroll)

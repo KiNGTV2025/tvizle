@@ -92,6 +92,13 @@ object InstallUtils {
         -1L
     }
 
+    /** Kurulu sürüm adı (örn. 27.4); kurulu değilse null. */
+    fun installedVersionName(context: Context, pkg: String): String? = try {
+        context.packageManager.getPackageInfo(pkg, 0).versionName
+    } catch (e: Exception) {
+        null
+    }
+
     class ApkInfo(val pkg: String, val versionCode: Long, val versionName: String)
 
     fun apkInfo(context: Context, apk: File): ApkInfo? = try {
