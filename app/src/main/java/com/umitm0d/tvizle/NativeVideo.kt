@@ -107,14 +107,11 @@ class NativeVideo(
             id.contains("mondrian") || id.contains("google tv")
     }
     private var useTex = false
-    /**
-     * 4K'da TextureView GPU kompozitine 4K kare kopyalar; eski Amlogic/Android 8 TV box'larda
-     * bu, WebView arayüzünü kilitleyip ses-görüntü kaymasına yol açabiliyor. Varsayılan SurfaceView.
-     * Yalnız kullanıcı açıkça tex4k=on seçerse veya cihaz modeli TextureView gerektiriyorsa açılır.
-     */
+    /** 4K'da TextureView varsayılan olarak açık: 30.5'te çalışan görüntü yolu korunur.
+     * İsteyen kullanıcı tex4k=off ile SurfaceView'e geçebilir. */
     private fun tex4kAllowed(): Boolean = runCatching {
-        "on".equals(act.getSharedPreferences("umittv", android.content.Context.MODE_PRIVATE).getString("tex4k", "off"), ignoreCase = true)
-    }.getOrDefault(false)
+        !"off".equals(act.getSharedPreferences("umittv", android.content.Context.MODE_PRIVATE).getString("tex4k", "on"), ignoreCase = true)
+    }.getOrDefault(true)
     private var droppedAt4k = 0
     private var capped4k = false
     private val vview: View get() = if (useTex) (tex ?: surface) else surface
