@@ -57,6 +57,14 @@ class CarMirror(private val ctx: CarContext) : SurfaceCallback {
     }
 
     private val h = Handler(Looper.getMainLooper())
+    private var lastVis: Rect? = null
+    private var lastStable: Rect? = null
+    /** 28.1 TANI: araç ekranında yüzey/görünür/kararlı alan ölçülerini gösterir (tam ekran sorununu ölçmek için). */
+    private fun diag() {
+        val m = "yüzey ${w}x$hgt dpi=$dpi | görünür=${lastVis?.toShortString() ?: "-"} | kararlı=${lastStable?.toShortString() ?: "-"}"
+        Log.i(TAG, "TANI $m")
+        runCatching { CarToast.makeText(ctx, m, CarToast.LENGTH_LONG).show() }
+    }
     private var vd: VirtualDisplay? = null
     private var w = 0
     private var hgt = 0
@@ -214,11 +222,13 @@ class CarMirror(private val ctx: CarContext) : SurfaceCallback {
         // o sütuna sıkışıyor ve ekranın sağ tarafı siyah/başka uygulama alanı olarak kalıyor.
         // ÜmitTV video oynatıcı olduğundan tam SurfaceContainer alanını kullanmalı. null,
         // CarPresentation.applyArea() içinde MATCH_PARENT (tam sanal ekran) anlamına gelir.
+        lastVis = Rect(visibleArea)
         visible = null
         Log.i(TAG, "host görünür alanı: $visibleArea; ÜmitTV tam yüzeye genişletildi (${w}x$hgt)")
         CarMainActivity.current?.applyVisibleArea(null)
     }
-    override fun onStableAreaChanged(stableArea: Rect) {}
+    override fun onStableAreaChanged(stableArea: Rect) { lastStable = Rect(stableArea); h.removeCallbacks(diagRun); h.postDelayed(diagRun, 1500L) }
+    private val diagRun = Runnable { diag() }
 
     // ───── Dokunuş aktarımı ─────
 
