@@ -760,6 +760,7 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
 
         setupMediaSession()
         askAudioOnce()
+        askOverlayOnce()
 
         WebView.setWebContentsDebuggingEnabled(false)
         // pageTask onCreate başında başlatıldı (şifreli sayfa arka planda çözülür; WebView isteği bellekten karşılanır)
@@ -1071,6 +1072,20 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
     private fun requestAudioPerm() {
         if (Build.VERSION.SDK_INT >= 23)
             requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), REQ_AUDIO)
+    }
+
+    /** 28.2: Araç girişi telefondaki arayüzü arka plandan başlatır; Android bunu yalnızca "diğer uygulamaların üzerinde göster"
+     *  izni olan uygulamalara bırakır. Telefonda (araç dışında) bir kez ayar sayfasını açar. */
+    private fun askOverlayOnce() {
+        if (carHosted || onTvDevice) return
+        runCatching {
+            if (android.provider.Settings.canDrawOverlays(this)) return
+            val sp = getSharedPreferences("umittv", MODE_PRIVATE)
+            if (sp.getBoolean("overlay_asked", false)) return
+            sp.edit().putBoolean("overlay_asked", true).apply()
+            toast("Araçta açılması için ÜmitTV'ye \"Diğer uygulamaların üzerinde göster\" izni verin")
+            startActivity(Intent(android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION, android.net.Uri.parse("package:$packageName")))
+        }
     }
 
     /** Mikrofon iznini ilk açılışta bir kez sor, sonra her açılışta rahatsız etme. */

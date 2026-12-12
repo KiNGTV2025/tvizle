@@ -106,6 +106,11 @@ class CarMirror(private val ctx: CarContext) : SurfaceCallback {
         if (now - launchedAt < 4000L) return      // başlatma zaten sürüyor
         launchedAt = now
         val app = ctx.applicationContext
+        if (Build.VERSION.SDK_INT >= 23 && !android.provider.Settings.canDrawOverlays(app)) {
+            // İzin yok: Android arka plandan etkinlik başlatmayı engeller; beklemeden bildirimi göster.
+            runCatching { CarToast.makeText(ctx, "Telefonda ÜmitTV bildirimine dokunun (bir kez: Diğer uygulamaların üzerinde göster iznini verin)", CarToast.LENGTH_LONG).show() }
+            showLaunchNotification()
+        }
         val i = Intent(app, CarMainActivity::class.java).apply {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_NO_ANIMATION)
         }

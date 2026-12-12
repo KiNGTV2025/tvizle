@@ -22,7 +22,7 @@
             android:name=".UmitCarService"
             android:enabled="true"
             android:exported="true"
-            android:label="@string/app_name"
+            android:label="@string/app_name_car"
             android:icon="@drawable/car_icon">
             <meta-data android:name="androidx.car.app.minCarApiLevel" android:value="1" />
             <intent-filter>
