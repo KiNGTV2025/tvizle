@@ -37,6 +37,17 @@ jobs:
           echo "vname=$VN" >> "$GITHUB_OUTPUT"
       - name: Birim testleri
         run: gradle testAutoReleaseUnitTest
+      - name: Shizuku-Next APK'sını indir (kurulum yardımcısına gömülür)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p installer/shizuku
+          if [ ! -f installer/shizuku/shizuku.apk ]; then
+            mkdir -p "$RUNNER_TEMP/shz"
+            gh release download --repo rushiranpise/Shizuku-Next --pattern '*.apk' --dir "$RUNNER_TEMP/shz" || true
+            F=$(ls "$RUNNER_TEMP"/shz/*.apk 2>/dev/null | grep -vi debug | head -1)
+            if [ -n "$F" ]; then cp "$F" installer/shizuku/shizuku.apk; echo "Shizuku gömüldü: $(basename "$F")"; else echo "::warning::Shizuku-Next APK'sı indirilemedi; installer/shizuku/shizuku.apk dosyasını elle ekleyin."; fi
+          fi
       - name: Keystore'u hazırla
         run: echo "${{ secrets.KEYSTORE_BASE64 }}" | base64 -d > "$RUNNER_TEMP/release.jks"
       - name: ÜmitTV ve ÜmitTV Kurulum APK'larını derle ve imzala

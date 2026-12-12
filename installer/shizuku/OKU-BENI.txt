@@ -1,0 +1,4 @@
+Buraya Shizuku-Next'in release APK'sini "shizuku.apk" adiyla koyun (ornek: installer/shizuku/shizuku.apk).
+Derleme sirasinda installer/src/main/assets/shizuku.apk olarak Kurulum APK'sinin icine gomulur.
+GitHub Actions dosya yoksa son release'i kendisi indirir (rushiranpise/Shizuku-Next).
+Shizuku-Next lisansi: LICENSE dosyasina bakin; dagitimda lisans metnini koruyun.

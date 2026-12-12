@@ -63,8 +63,17 @@ tasks.register<Copy>("prepareEmbeddedUmitTvApk") {
     rename { "app.apk" }
 }
 
+// Shizuku-Next APK'sı (varsa) kurulum yardımcısına gömülür: installer/shizuku/shizuku.apk -> assets/shizuku.apk
+// Dosya yoksa görev sessizce atlanır ve uygulama eski "Shizuku-Next'i indir" düğmesine döner.
+tasks.register<Copy>("prepareEmbeddedShizukuApk") {
+    from(layout.projectDirectory.file("shizuku/shizuku.apk"))
+    into(layout.projectDirectory.dir("src/main/assets"))
+    rename { "shizuku.apk" }
+}
+
 tasks.named("preBuild").configure {
     dependsOn("prepareEmbeddedUmitTvApk")
+    dependsOn("prepareEmbeddedShizukuApk")
 }
 
 dependencies {

@@ -47,6 +47,7 @@ class MainActivity : Activity() {
 
     companion object {
         const val SHIZUKU_REQ = 41
+        val SHIZUKU_PKGS = listOf("moe.shizuku.privileged.api", "moe.shizuku.manager", "rikka.shizuku", "moe.shizuku.manager.dev")
         const val LATEST_APK_URL = "https://gncel5.goldtowerumit1.workers.dev/apk"
         const val MAX_APK_BYTES = 300L * 1024L * 1024L
         const val SHIZUKU_NEXT_URL = "https://github.com/rushiranpise/Shizuku-Next/releases"
@@ -71,6 +72,7 @@ class MainActivity : Activity() {
     private var waiting = false
     private var fixTried = false
     private var pendingClassic = false
+    private var pendingShizukuInstall = false
     private var checkGen = 0
 
     private lateinit var scroll: ScrollView
@@ -126,6 +128,12 @@ class MainActivity : Activity() {
             return
         }
         pendingClassic = false
+        if (pendingShizukuInstall && packageManager.canRequestPackageInstalls()) {
+            pendingShizukuInstall = false
+            installEmbeddedShizuku()
+            return
+        }
+        pendingShizukuInstall = false
         // Yükleyici iptal edildiyse bekleme durumundan çık
         if (waiting && info?.let { InstallUtils.status(this, it.pkg) } != InstallUtils.AAStatus.PENDING) {
             ui.postDelayed({ if (waiting && !isFinishing) { waiting = false; refresh() } }, 2500)
@@ -353,6 +361,8 @@ class MainActivity : Activity() {
         override fun onReceive(c: Context, i: Intent) {
             val pkg = i.data?.schemeSpecificPart ?: return
             if (pkg == info?.pkg) startCheck()
+            // Gömülü Shizuku kurulunca kartı hemen güncelle
+            if (pkg in SHIZUKU_PKGS) ui.post { if (!isFinishing) { showShizukuCard(); refresh() } }
         }
     }
 
@@ -520,6 +530,49 @@ class MainActivity : Activity() {
         return sb
     }
 
+    // ---- Gömülü Shizuku (assets/shizuku.apk) ----
+
+    private fun hasEmbeddedShizuku(): Boolean = try { assets.open("shizuku.apk").close(); true } catch (_: Exception) { false }
+
+    /** assets/shizuku.apk dosyasını kopyalayıp sistem yükleyicisiyle kurar (aynı "bilinmeyen kaynak" izniyle). */
+    private fun installEmbeddedShizuku() {
+        if (!packageManager.canRequestPackageInstalls()) {
+            pendingShizukuInstall = true
+            AlertDialog.Builder(this)
+                .setTitle("Bir kerelik izin")
+                .setMessage("Açılacak ekranda \"Bu kaynaktan izin ver\" seçeneğini açıp geri dönün. Shizuku kurulumu kendiliğinden başlayacak.")
+                .setPositiveButton("Tamam") { _, _ ->
+                    startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName")))
+                }
+                .setNegativeButton("İptal") { _, _ -> pendingShizukuInstall = false }
+                .show()
+            return
+        }
+        setHint("Shizuku kurulum ekranı açılıyor…", ORANGE)
+        thread {
+            var err: String? = null
+            var file: File? = null
+            try {
+                val dir = File(filesDir, "apk").apply { mkdirs() }
+                val f = File(dir, "shizuku.apk")
+                assets.open("shizuku.apk").use { i -> f.outputStream().use { o -> i.copyTo(o) } }
+                file = f
+            } catch (e: Exception) { err = "Gömülü Shizuku dosyası okunamadı." }
+            ui.post {
+                if (isFinishing) return@post
+                val f = file
+                if (f == null) { setHint(err ?: "Shizuku kurulamadı.", RED); return@post }
+                try {
+                    InstallUtils.grantToInstallers(this, InstallUtils.contentUri(this, f))
+                    @Suppress("DEPRECATION")
+                    startActivityForResult(InstallUtils.classicIntent(this, f), 101)
+                } catch (e: Exception) {
+                    setHint("Shizuku yükleyicisi açılamadı: ${e.message}", RED)
+                }
+            }
+        }
+    }
+
     private fun showShizukuCard() {
         shizukuCard.visibility = View.VISIBLE
         val xiaomi = if (InstallUtils.isXiaomi)
@@ -541,6 +594,13 @@ class MainActivity : Activity() {
                 shizukuBtn.text = "Shizuku'yu aç"
                 shizukuBtn.visibility = View.VISIBLE
                 shizukuBtn.setOnClickListener { packageManager.getLaunchIntentForPackage(mgr)?.let { startActivity(it) } }
+            }
+            hasEmbeddedShizuku() -> {
+                shizukuTv.text = "Shizuku bu uygulamanın içinde hazır; internet gerekmez. Tek dokunuşla kurun, " +
+                    "sonra Shizuku'yu açıp başlatın.$xiaomi"
+                shizukuBtn.text = "Shizuku'yu kur"
+                shizukuBtn.visibility = View.VISIBLE
+                shizukuBtn.setOnClickListener { installEmbeddedShizuku() }
             }
             else -> {
                 shizukuTv.text = "Normal yöntem bu telefonda yetmezse Shizuku gerekir. Shizuku-Next'i indirip kurun; " +
