@@ -119,7 +119,7 @@ class CarMirror(private val ctx: CarContext) : SurfaceCallback {
             app.startActivity(i)
             Log.i(TAG, "CarMainActivity telefon ekranında başlatıldı; API=${Build.VERSION.SDK_INT}")
         } catch (t: Throwable) {
-            Log.e(TAG, "CarMainActivity başlatılamadı; API=${Build.VERSION.SDK_INT}", t)
+            CarLog.w(ctx, "CarMainActivity başlatılamadı; API=${Build.VERSION.SDK_INT}", t)
         }
         // Arka plandan etkinlik başlatma sessizce engellenebilir (istisna atılmaz): süre dolunca yedek yola geç.
         h.removeCallbacks(launchCheckRun)
@@ -132,6 +132,7 @@ class CarMirror(private val ctx: CarContext) : SurfaceCallback {
             vd?.display?.takeIf { it.isValid }?.let { act.attachToDisplay(it) }
             return
         }
+        CarLog.w(ctx, "CarMainActivity zamanında açılmadı")
         Log.w(TAG, "CarMainActivity 3 sn içinde açılmadı (arka plan başlatma engeli olabilir); bildirim yedeği gösteriliyor")
         runCatching { CarToast.makeText(ctx, "Telefondaki ÜmitTV bildirimine dokunun", CarToast.LENGTH_LONG).show() }
         showLaunchNotification()
@@ -161,6 +162,7 @@ class CarMirror(private val ctx: CarContext) : SurfaceCallback {
     }
 
     override fun onSurfaceAvailable(c: SurfaceContainer) {
+        CarLog.w(ctx, "yüzey hazır: ${c.width}x${c.height} dpi=${c.dpi} surface=${c.surface != null}")
         val surface = c.surface ?: return
         w = c.width; hgt = c.height
         cx = w / 2f; cy = hgt / 2f
@@ -190,7 +192,7 @@ class CarMirror(private val ctx: CarContext) : SurfaceCallback {
                 a.onCarSurfaceVisible(true)
             }
         } catch (t: Throwable) {
-            Log.e(TAG, "sanal ekran açılamadı", t)
+            CarLog.w(ctx, "sanal ekran açılamadı", t)
         }
     }
 

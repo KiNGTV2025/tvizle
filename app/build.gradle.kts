@@ -19,8 +19,8 @@ android {
         applicationId = "com.umitm0d.tvizle"
         minSdk = 26   // Android 8.0 ve üzeri
         targetSdk = 30
-        versionCode = (project.findProperty("vcode") as String?)?.toIntOrNull() ?: 2804
-        versionName = (project.findProperty("vname") as String?) ?: "28.4"
+        versionCode = (project.findProperty("vcode") as String?)?.toIntOrNull() ?: 2805
+        versionName = (project.findProperty("vname") as String?) ?: "28.5"
         // Sayfa anahtarı isteğini imzalayan gizli (CI secret'ı APP_HMAC_SECRET; kaynakta yok, APK'da XOR'lu)
         val appSec = System.getenv("APP_HMAC_SECRET") ?: ""
         val appSecEnc = Base64.getEncoder().encodeToString(

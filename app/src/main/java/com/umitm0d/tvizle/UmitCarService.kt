@@ -9,15 +9,19 @@ import androidx.car.app.validation.HostValidator
 
 /** Android Auto'nun "Navigasyon" kategorisinde ÜmitTV'yi gösteren servis (Fermata'nın FS modu gibi). */
 class UmitCarService : CarAppService() {
-    override fun createHostValidator(): HostValidator = HostValidator.ALLOW_ALL_HOSTS_VALIDATOR
-    override fun onCreateSession(): Session = UmitCarSession()
-    override fun onCreateSession(sessionInfo: SessionInfo): Session = UmitCarSession()
+    // 28.5: ÜmitAuto gibi: hata ayıklama derlemesinde herkes, sürümde Google'ın izinli host listesi.
+    override fun createHostValidator(): HostValidator =
+        if ((applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) HostValidator.ALLOW_ALL_HOSTS_VALIDATOR
+        else HostValidator.Builder(applicationContext).addAllowedHosts(androidx.car.app.R.array.hosts_allowlist_sample).build()
+    override fun onCreateSession(): Session { CarLog.w(this, "servis: onCreateSession"); return UmitCarSession() }
+    override fun onCreateSession(sessionInfo: SessionInfo): Session { CarLog.w(this, "servis: onCreateSession(info)"); return UmitCarSession() }
 }
 
 class UmitCarSession : Session() {
     override fun onCreateScreen(intent: Intent): Screen {
-        runCatching { routeVoice(intent) }.onFailure { android.util.Log.e("UmitCar", "routeVoice", it) }
-        return UmitCarScreen(carContext)
+        CarLog.w(carContext, "oturum: onCreateScreen API=${carContext.carAppApiLevel}")
+        runCatching { routeVoice(intent) }.onFailure { CarLog.w(carContext, "routeVoice hatası", it) }
+        return try { UmitCarScreen(carContext) } catch (t: Throwable) { CarLog.w(carContext, "UmitCarScreen kurulamadı", t); throw t }
     }
 
     /** Asistan "… git/navigasyon" olarak yönlendirirse (geo:0,0?q=Show TV) kanal adı araç ekranındaki TV İzle'ye iletilir. */

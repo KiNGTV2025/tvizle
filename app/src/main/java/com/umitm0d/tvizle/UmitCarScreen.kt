@@ -24,7 +24,8 @@ class UmitCarScreen(ctx: CarContext) : Screen(ctx) {
         CarMirror.loadSplit(ctx.applicationContext)
         lifecycle.addObserver(object : DefaultLifecycleObserver {
             override fun onCreate(owner: LifecycleOwner) {
-                carContext.getCarService(AppManager::class.java).setSurfaceCallback(mirror)
+                CarLog.w(carContext, "ekran: onCreate, yüzey dinleyicisi kuruluyor")
+                runCatching { carContext.getCarService(AppManager::class.java).setSurfaceCallback(mirror) }.onFailure { CarLog.w(carContext, "setSurfaceCallback hatası", it) }
             }
 
             override fun onDestroy(owner: LifecycleOwner) {
@@ -37,7 +38,7 @@ class UmitCarScreen(ctx: CarContext) : Screen(ctx) {
      *  sade yedek şablonla yüzey (tam ekran video) yine çalışsın; hata günlüğe yazılır. */
     override fun onGetTemplate(): Template {
         return try { fullTemplate() } catch (t: Throwable) {
-            android.util.Log.e("UmitCar", "şablon kurulamadı, yedek şablon kullanılıyor", t)
+            CarLog.w(carContext, "şablon kurulamadı, yedek şablon kullanılıyor", t)
             runCatching { CarToast.makeText(carContext, "Şablon: ${t.javaClass.simpleName} ${t.message ?: ""}".take(120), CarToast.LENGTH_LONG).show() }
             NavigationTemplate.Builder()
                 .setBackgroundColor(CarColor.createCustom(Color.BLACK, Color.BLACK))
@@ -47,8 +48,9 @@ class UmitCarScreen(ctx: CarContext) : Screen(ctx) {
     }
 
     private fun fullTemplate(): Template {
+        // 28.5: ÜmitAuto gibi yalnızca simgeli eylem (başlıklı eylem bazı host sürümlerinde reddediliyor olabilir)
         val exit = Action.Builder()
-            .setTitle("Çıkış")
+            .setIcon(CarIcon.Builder(IconCompat.createWithResource(carContext, R.drawable.ic_pl_close)).build())
             .setOnClickListener { carContext.finishCarApp() }
             .build()
         // Harita / tam ekran düğmesi (yalnızca simge): bölünmüş modda solda TV, sağda yerleşik navigasyon.
@@ -64,9 +66,11 @@ class UmitCarScreen(ctx: CarContext) : Screen(ctx) {
                 invalidate()
             }
             .build()
+        CarLog.w(carContext, "şablon: tam şablon kuruluyor")
         return NavigationTemplate.Builder()
             .setBackgroundColor(CarColor.createCustom(Color.BLACK, Color.BLACK))
             .setActionStrip(ActionStrip.Builder().addAction(exit).build())
+            .setPanModeListener { on -> CarLog.w(carContext, "pan modu: $on") }
             // Haritayı aç/kapat + kaydırma için "pan" modu (liste/harita kaydırmak için önce pan'a dokun)
             .setMapActionStrip(ActionStrip.Builder().addAction(toggle).addAction(Action.PAN).build())
             .build()

@@ -45,7 +45,7 @@ class CarMainActivity : MainActivity() {
             super.onCreate(b)
         } catch (t: Throwable) {
             if (current === this) current = null
-            android.util.Log.e("UmitCar", "CarMainActivity onCreate başarısız", t)
+            CarLog.w(applicationContext, "CarMainActivity onCreate başarısız", t)
             runCatching { CrashReporter.event(applicationContext, "car_oncreate_failed", t.toString() + " | " + (t.stackTrace.take(6).joinToString(" < "))) }
             finish()
             throw t
@@ -89,9 +89,9 @@ class CarMainActivity : MainActivity() {
             Handler(Looper.getMainLooper()).postDelayed({
                 if (!isFinishing && !isDestroyed && presentation != null) runCatching { moveTaskToBack(true) }
             }, 500L)
-            android.util.Log.i("UmitCar", "Arayüz Presentation'a taşındı; display=${d.displayId}")
+            CarLog.w(applicationContext, "Arayüz Presentation'a taşındı; display=${d.displayId}")
         } catch (t: Throwable) {
-            android.util.Log.e("UmitCar", "Presentation açılamadı; display=${d.displayId}", t)
+            CarLog.w(applicationContext, "Presentation açılamadı; display=${d.displayId}", t)
             presentation = null
             (r.parent as? ViewGroup)?.removeView(r)
             runCatching { setContentView(r) }
