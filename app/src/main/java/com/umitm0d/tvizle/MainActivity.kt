@@ -106,9 +106,20 @@ open class MainActivity : Activity() {
         car.runOnUiThread {
             // 29.4: aynı kanal zaten araçta yükleniyorsa yeniden yükleme (çift yükleme = donma/kasılma)
             if (car.nv.isSameRequest(url)) return@runOnUiThread
-            runCatching { car.nv.load(url, ua, referer, startMs, autoplay, kind) }
+            // 29.9: önce araç SAYFASINA kanalı seçtir (sayfa durumu ve yayın tutarlı kalır; yalnızca yerel yükleme sayfayı eski kanala döndürüyordu).
+            // Sayfada bu adresli kanal yoksa yerel yedek: oynatıcı sıfırdan kurulup yüklenir.
+            val js = "(function(u){try{if(typeof channels==='undefined'||typeof playIdx!=='function')return 0;" +
+                "var i=channels.findIndex(function(c){return c&&c.url===u});if(i<0)return 0;playIdx(i);return 1;}catch(e){return 0;}})(" +
+                org.json.JSONObject.quote(url) + ")"
+            val fallback = { runCatching { car.nv.loadFresh(url, ua, referer, startMs, autoplay, kind) }; Unit }
+            try {
+                car.runWebJs(js) { r -> if (r?.trim() != "1") car.runOnUiThread { fallback() } }
+            } catch (_: Throwable) { fallback() }
         }
     }
+
+    /** 29.9: sayfada betik çalıştırır (ana iş parçacığında çağrılır). */
+    fun runWebJs(js: String, cb: (String?) -> Unit) { web.evaluateJavascript(js) { cb(it) } }
 
     /** Arayüz kökü (WebView + video katmanları); henüz kurulmadıysa (ör. mod engeli ekranı) null. */
     fun carRoot(): FrameLayout? = if (this::root.isInitialized) root else null

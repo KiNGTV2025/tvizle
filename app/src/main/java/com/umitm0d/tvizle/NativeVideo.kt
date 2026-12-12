@@ -63,6 +63,12 @@ class NativeVideo(
     private val toJs: (String) -> Unit
 ) {
     companion object {
+        /** 29.8: açık NativeVideo örnekleri (telefon + araç); araç bağlanınca/kopunca telefon sesini yeniden ayarlamak için. */
+        private val instances = java.util.Collections.newSetFromMap(java.util.WeakHashMap<NativeVideo, Boolean>())
+        fun refreshAllVolumes() {
+            val list = synchronized(instances) { instances.toList() }
+            for (n in list) n.handler.post { runCatching { n.player?.let { n.applyVolume(it) } } }
+        }
         private const val UA = "Mozilla/5.0 (Linux; Android 11) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36"
         private const val TICK_MS = 250L
         private const val QUIET_STALL_MS = 4000L   // canlıda bu süreden kısa tampon beklemesi logo/yükleniyor göstermez
@@ -634,6 +640,15 @@ class NativeVideo(
     @Volatile private var lastReqUrl = ""
     fun isSameRequest(url: String): Boolean = loaded && lastReqUrl == url
 
+    /** 29.8: telefondan gelen kanal değişiminde araç oynatıcısını sıfırdan kur (eski dekoder durumu yeşil/pembe bozuk kare üretiyordu). */
+    fun loadFresh(url: String, ua: String, referer: String, startMs: Long, autoplay: Boolean, kind: String) {
+        freezeCapturePending = false; pendingStopAfterFreeze = false; pendingLoadAfterFreeze = null   // bekleyen donuk-kare işlemi yeni yüklemeyi kilitlemesin
+        runCatching { player?.let { it.stop(); it.release() } }
+        player = null
+        loaded = false
+        load(url, ua, referer, startMs, autoplay, kind)
+    }
+
     fun load(url: String, ua: String, referer: String, startMs: Long, autoplay: Boolean, kind: String) {
         lastReqUrl = url
         // 29.4: telefonda kanal hangi yoldan değişirse değişsin (tam ekran dahil) araçtaki örnek de aynı kanala geçer.
@@ -1203,7 +1218,13 @@ class NativeVideo(
         if (c <= 0.004f) return 0f
         return Math.max(Math.pow(c.toDouble(), 1.5).toFloat(), 0.012f)
     }
-    private fun applyVolume(p: ExoPlayer) { p.volume = if (muted || appMuted) 0f else (curve(volume) * curve(appGain)).coerceIn(0f, 1f) }
+    /** 29.8: Android Auto'da araç örneği açıkken telefondaki örnek sessiz kalır (ses yalnızca araç multimedyasından gelsin). */
+    private fun yieldToCar(): Boolean {
+        if (act is CarMainActivity) return false
+        val c = CarMainActivity.current ?: return false
+        return !c.isFinishing && !c.isDestroyed
+    }
+    private fun applyVolume(p: ExoPlayer) { p.volume = if (muted || appMuted || yieldToCar()) 0f else (curve(volume) * curve(appGain)).coerceIn(0f, 1f) }
 
     // ───────────── Uygulama ses seviyesi (kumanda ses +/-/sessiz) + ses yükseltici ─────────────
     private val appPrefs by lazy { act.getSharedPreferences("umit_audio", android.content.Context.MODE_PRIVATE) }
@@ -1224,7 +1245,7 @@ class NativeVideo(
             return if (isTv) 0 else 800
         }
 
-    init { appGain = appPrefs.getFloat("app_gain", 1f).coerceIn(0f, 1f) }
+    init { appGain = appPrefs.getFloat("app_gain", 1f).coerceIn(0f, 1f); synchronized(instances) { instances.add(this) } }
 
     fun appVolumePct(): Int = if (appMuted) 0 else Math.round(appGain * 100f)
     fun isAppMuted(): Boolean = appMuted

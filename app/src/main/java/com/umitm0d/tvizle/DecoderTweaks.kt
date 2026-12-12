@@ -94,7 +94,12 @@ object DecoderTweaks {
                 )!!)
                 // 28.1: Araçta (Android Auto) ses sade yoldan gitsin: PCM yükseltici, float çıkış ve
                 // AudioTrack hız parametreleri araç ses rotasında "ses çıkışı hatası" üretiyordu.
-                if (ctx is CarMainActivity) return AvSyncAudioSink(ctx, super.buildAudioSink(context, false, false)!!)
+                if (ctx is CarMainActivity) return AvSyncAudioSink(ctx, DefaultAudioSink.Builder(context)
+                    .setEnableFloatOutput(false)
+                    .setEnableAudioOutputPlaybackParameters(false)
+                    // 29.8: araç hoparlöründe ses kısıktı; telefondakinden daha ılımlı (≈+11 dB) kompresörlü yükseltme
+                    .setAudioProcessors(arrayOf(PhoneAudioBoostProcessor(3.5f)))
+                    .build())
                 return AvSyncAudioSink(ctx, DefaultAudioSink.Builder(context)
                     .setEnableFloatOutput(enableFloatOutput)
                     .setEnableAudioOutputPlaybackParameters(enableAudioOutputPlaybackParameters)

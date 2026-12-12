@@ -16,7 +16,7 @@ import kotlin.math.tanh
  * TV/Box cihazlarında DecoderTweaks bu işlemciyi kullanmaz.
  */
 @UnstableApi
-internal class PhoneAudioBoostProcessor : BaseAudioProcessor() {
+internal class PhoneAudioBoostProcessor(private val makeupGain: Float = 7.94f) : BaseAudioProcessor() {
     private var envelope = 0f
     private var attackCoefficient = 0f
     private var releaseCoefficient = 0f
@@ -26,7 +26,6 @@ internal class PhoneAudioBoostProcessor : BaseAudioProcessor() {
     // Son aşamadaki yumuşak limiter ani tepelerde sert dijital kırpılmayı azaltır.
     private val threshold = 0.08f
     private val ratio = 5f
-    private val makeupGain = 7.94f
     private val outputCeiling = 0.92f
     private val limiterKnee = 0.78f
 

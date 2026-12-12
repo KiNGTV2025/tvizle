@@ -89,6 +89,7 @@ class CarMainActivity : MainActivity() {
             Handler(Looper.getMainLooper()).postDelayed({
                 if (!isFinishing && !isDestroyed && presentation != null) runCatching { moveTaskToBack(true) }
             }, 500L)
+            NativeVideo.refreshAllVolumes()
             CarLog.w(applicationContext, "Arayüz Presentation'a taşındı; display=${d.displayId}")
         } catch (t: Throwable) {
             CarLog.w(applicationContext, "Presentation açılamadı; display=${d.displayId}", t)
@@ -139,6 +140,7 @@ class CarMainActivity : MainActivity() {
         uiHandler.postDelayed({
             if (!isFinishing && !isDestroyed) runCatching { moveTaskToBack(true) }
         }, 500L)
+        NativeVideo.refreshAllVolumes()
         android.util.Log.i("UmitCar", "WebView/video kökü Projection Activity penceresine taşındı")
         return true
     }
@@ -198,6 +200,7 @@ class CarMainActivity : MainActivity() {
         runCatching { navView?.release() }
         navView = null
         if (current === this) current = null
+        NativeVideo.refreshAllVolumes()
         super.onDestroy()
     }
 
