@@ -57,19 +57,14 @@ object DecoderTweaks {
     private fun isSw(i: MediaCodecInfo): Boolean =
         i.softwareOnly || i.name.startsWith("c2.android.") || i.name.startsWith("OMX.google.")
 
-    /** HER ZAMAN DONANIM: true iken video için yazılım dekoderler (c2.android.*, OMX.google.*, softwareOnly) listeden çıkarılır.
-     *  Yazılım yalnızca o codec için cihazda HİÇ donanım dekoder yoksa son çare olarak kalır (yoksa görüntü hiç açılmaz). */
-    @Volatile var hwOnly: Boolean = true
+    /** Donanım ilk tercih; ilk kare alınamazsa rebuildSoftware() yazılım dekoderini gerçekten öne alır.
+     *  Önceki hwOnly=true ayarı, yazılım kurtarma çağrısını da donanım listesine kilitliyordu. */
+    @Volatile var hwOnly: Boolean = false
 
-    /** Dekoder sırası: hwOnly ise yalnızca donanım; preferSw ise yazılım önce; değilse sağlam donanım → yazılım → bozuk donanım (Allwinner). */
+    /** Önce sağlam donanım, sonra yazılım; kurtarma modunda yazılım önce denenir. */
     fun sortDecoders(list: List<MediaCodecInfo>, mime: String, preferSw: Boolean): List<MediaCodecInfo> {
         if (!mime.startsWith("video/")) return list
-        if (hwOnly) {
-            val hw = list.filter { i: MediaCodecInfo -> !isSw(i) }
-            if (hw.isNotEmpty()) return hw.sortedBy { i: MediaCodecInfo -> if (demoteAllwinner && isBrokenHw(i.name)) 1 else 0 }
-            return list
-        }
-        return if (preferSw) list.sortedBy { i: MediaCodecInfo -> if (isSw(i)) 0 else 1 }
+        return if (preferSw) list.sortedBy { i: MediaCodecInfo -> if (isSw(i)) 0 else if (demoteAllwinner && isBrokenHw(i.name)) 2 else 1 }
         else list.sortedBy { i: MediaCodecInfo -> if (demoteAllwinner && isBrokenHw(i.name)) 2 else if (isSw(i)) 1 else 0 }
     }
 
@@ -110,11 +105,11 @@ object DecoderTweaks {
         }.forceDisableMediaCodecAsynchronousQueueing()
 
     /**
-     * TV cihazlarında 1080p'ye izin ver. Donma azaltma; donanım dekoderi, tampon ve ağ
-     * ayarlarıyla yapılır. Codec/cihazın desteklemediği format zorlanmaz.
+     * 4K/2160p varsayılan olarak engellenmez. Cihazın codec yeteneği ExoPlayer tarafından
+     * belirlenir; gerçek kare kaybı oluşursa NativeVideo.guard4k adaptif olarak 1080p'ye iner.
+     * Kullanıcının açık kalite sınırı NativeVideo.setMaxHeight üzerinden ayrıca uygulanır.
      */
-    fun cap(ctx: Context, b: TrackSelectionParameters.Builder): TrackSelectionParameters.Builder =
-        if (isTv(ctx)) b.setMaxVideoSize(Int.MAX_VALUE, 1088) else b
+    fun cap(ctx: Context, b: TrackSelectionParameters.Builder): TrackSelectionParameters.Builder = b
 }
 
 
