@@ -2657,6 +2657,11 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
     @Suppress("DEPRECATION")
     override fun onUserLeaveHint() {
         super.onUserLeaveHint()
+        // 29.3: araç ekranı — arayüz zaten araçtaki sanal ekrana taşınmış durumda; bu etkinlik telefonda saydam/arka
+        // planda kalır. Telefonda başka bir uygulamaya geçilince buraya düşüp PiP'ye girmeye çalışmak, araçtaki
+        // Presentation'ı (video/arayüz kökünü) bu etkinliğin kendi penceresine geri çekip araçla bağlantıyı
+        // kesiyordu. Araçta PiP anlamsız: telefonda ne olursa olsun yayın araç ekranında sürmeli.
+        if (carHosted) return
         // Ana ekrandan/başka uygulamaya geçişte yayın küçük pencerede sürsün.
         // Uygulama içi YouTube, dosya seçici ve kurulum akışlarını PiP'ye zorlamıyoruz.
         if (inPip() || ytOpened || YouTubeActivity.alive || fileCb != null || awaitingInstallPermission) return
