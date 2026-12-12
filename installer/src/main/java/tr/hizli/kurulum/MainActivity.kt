@@ -59,7 +59,7 @@ class MainActivity : Activity() {
         const val SEC = 0       // ikincil (sarı çerçeveli) düğme işareti
         const val LAV = 0xFFE9D8C0.toInt()         // nötr metin (sıcak krem)
         const val GREEN = 0xFF4ADE80.toInt()
-        const val RED = 0xFFFF8A80.toInt()
+        const val RED = 0xFFFF4D4D.toInt()
         const val ORANGE = 0xFFFFB020.toInt()
     }
 
@@ -474,9 +474,50 @@ class MainActivity : Activity() {
     /** Telefonu inceleyip sorunun nedenini ve yapılacakları yazar. */
     private fun showDiag() {
         if (!InstallUtils.isSamsung) showShizukuCard()
-        diagTv.text = Diag.build(this, info?.pkg)
+        diagTv.text = colorizeReport(Diag.build(this, info?.pkg))
         diagTv.visibility = View.VISIBLE
         copyBtn.visibility = View.VISIBLE
+    }
+
+    /** Düz rapor metni (kopyalama için); ekranda ise SVG/vektör ikonlu, renkli hali gösterilir. */
+    private var diagRaw = ""
+
+    /** [OK] → sarı onay ikonu, [UYARI] → kırmızı çarpı ikonu, [BİLGİ] → bilgi ikonu (res/drawable/ic_*.xml, SVG'den üretildi). */
+    private fun colorizeReport(raw: String): CharSequence {
+        diagRaw = raw
+        val sb = android.text.SpannableStringBuilder()
+        var cur = 0
+        val size = (diagTv.textSize * 1.15f).toInt()
+        fun icon(res: Int, at: Int) {
+            val d = ContextCompat.getDrawable(this, res) ?: return
+            d.setBounds(0, 0, size, size)
+            sb.setSpan(android.text.style.ImageSpan(d, android.text.style.ImageSpan.ALIGN_BOTTOM), at, at + 1, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        }
+        for (line in raw.split('\n')) {
+            val start = sb.length
+            var color = 0
+            var bold = false
+            var res = 0
+            var body = line
+            when {
+                line.startsWith("[OK] ") -> { cur = YEL; color = YEL; bold = true; res = R.drawable.ic_ok; body = line.removePrefix("[OK] ") }
+                line.startsWith("[UYARI] ") -> { cur = RED; color = RED; bold = true; res = R.drawable.ic_warn; body = line.removePrefix("[UYARI] ") }
+                line.startsWith("[BİLGİ] ") -> { cur = 0; res = R.drawable.ic_info; body = line.removePrefix("[BİLGİ] ") }
+                line.startsWith("SONUÇ") -> {
+                    cur = 0; bold = true
+                    color = if (line.contains("Kurulum doğru")) YEL else if (line.contains("Önce")) 0 else RED
+                }
+                line.startsWith("     ") -> color = cur      // önceki satırın devamı aynı rengi alır
+                else -> cur = 0
+            }
+            if (res != 0) { sb.append('\uFFFC').append("  "); icon(res, start) }
+            sb.append(body).append('\n')
+            val end = sb.length - 1
+            if (color != 0) sb.setSpan(android.text.style.ForegroundColorSpan(color), start, end, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            if (bold) sb.setSpan(android.text.style.StyleSpan(Typeface.BOLD), start, end, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        }
+        if (sb.isNotEmpty() && sb[sb.length - 1] == '\n') sb.delete(sb.length - 1, sb.length)
+        return sb
     }
 
     private fun showShizukuCard() {
@@ -698,7 +739,7 @@ class MainActivity : Activity() {
         helpCard.addView(diagTv)
         copyBtn = button("Tanılama raporunu kopyala", SEC) {
             val cm = getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
-            cm.setPrimaryClip(android.content.ClipData.newPlainText("ÜmitTV rapor", diagTv.text))
+            cm.setPrimaryClip(android.content.ClipData.newPlainText("ÜmitTV rapor", diagRaw))
             android.widget.Toast.makeText(this, "Rapor kopyalandı", android.widget.Toast.LENGTH_SHORT).show()
         }
         copyBtn.visibility = View.GONE
