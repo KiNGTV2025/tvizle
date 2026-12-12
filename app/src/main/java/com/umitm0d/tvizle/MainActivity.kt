@@ -2610,6 +2610,8 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
         runCatching {
             web.evaluateJavascript("(function(){try{document.querySelectorAll('video,audio').forEach(function(m){m.pause();m.muted=true;});}catch(e){}})()", null)
         }
+        // 30.2: Kullanıcı bilerek çıktı; süreç onDestroy'dan önce ölse bile "beklenmedik kapanma" raporu üretilmesin.
+        runCatching { CrashReporter.markClean(this) }
         finishAndRemoveTask()
     }
 
@@ -2718,10 +2720,14 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
         // Activity yeniden görünür olduğunda WebView zamanlayıcılarını tekrar aç.
         // pauseTimers/resumeTimers WebView motorundaki JS zamanlayıcılarını da durdurur/başlatır.
         runCatching { web.resumeTimers() }
+        runCatching { CrashReporter.markRunning(this) }
     }
 
     override fun onStop() {
         if (carHosted) { super.onStop(); return }   // araç: telefon ekranı kapansa da yayın sürsün
+        // 30.2: Arka plana geçildi. Bu andan sonra sistemin/kullanıcının süreci kapatması çökme sayılmaz (yanlış rapor önlenir);
+        // öne gelince onStart oturumu tekrar "running" yapar, ön planda ölürse rapor yine üretilir.
+        runCatching { CrashReporter.markClean(this) }
         // PiP penceresindeki sistem X düğmesi pencereyi kapattığında Activity durur.
         // Bu durumda oynatıcıları da kesin olarak bırakıp görevi görev listesinden kaldır.
         if (inPip()) {
@@ -2733,6 +2739,7 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
                     null
                 )
             }
+            runCatching { CrashReporter.markClean(this) }
             finishAndRemoveTask()
         }
         // Uygulama gerçekten görünür değilken (Home/başka uygulama) WebView'in
@@ -2818,6 +2825,11 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
         super.onTrimMemory(level)
         if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW) {
             runCatching { companionBridge.appendVodLogRaw("NATIVE_TRIM_MEMORY level=$level") }
+            // 30.2: bellek baskısı sorun raporunun zaman çizelgesinde görünsün (süreç sistem tarafından öldürülürse sebebi anlaşılsın)
+            runCatching {
+                val rt = Runtime.getRuntime()
+                CrashReporter.event(this, "trim_memory", "level=$level javaHeapMB=${(rt.totalMemory() - rt.freeMemory()) shr 20}/${rt.maxMemory() shr 20}")
+            }
             runCatching { web.evaluateJavascript("window.__umitFreeMemory&&window.__umitFreeMemory($level)", null) }
             if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL) runCatching { web.clearCache(false) }
         }

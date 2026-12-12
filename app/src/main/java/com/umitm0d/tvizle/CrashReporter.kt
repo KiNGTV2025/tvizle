@@ -230,6 +230,19 @@ object CrashReporter {
         }
     }
 
+    /** 30.2: Uygulama yeniden öne gelince oturumu tekrar "running" yap (arka plana geçerken "clean" işaretlenmişti). */
+    fun markRunning(ctx: Context) {
+        synchronized(lock) {
+            runCatching {
+                val f = file(ctx, SESSION)
+                if (f.exists()) {
+                    val j = JSONObject(f.readText())
+                    if (j.optString("state") == "clean") f.writeText(j.put("state", "running").toString())
+                }
+            }
+        }
+    }
+
     fun markClean(ctx: Context) {
         synchronized(lock) {
             runCatching {
