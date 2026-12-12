@@ -1,0 +1,12 @@
+ÜMIT TV 28.7 – TAM EKRAN YEDEK ŞABLON VE LOGO
+
+- 28.6 sürümündeki hata yedeğinde NavigationTemplate.Builder().build() çağrısı
+  ActionStrip olmadan yapılıyordu. AndroidX Car App API bu şablonda ActionStrip
+  zorunlu tuttuğundan yedek şablon da IllegalStateException fırlatabiliyordu.
+- Yedek şablona simgeli Çıkış eylemi eklendi.
+- Araç ve launcher logolarındaki aşırı beyaz kenar boşluğu azaltıldı; beyaz arka plan
+  korunarak logo yeniden büyütüldü.
+
+Not: Bu düzeltme, yedek şablonun kesin hatasını giderir. İlk şablonun neden hata
+verdiğini kesinleştirmek için araçtaki Download/Ümittv/umit-car-log.txt dosyası
+gereklidir. Gerçek araçta test edilmeden tam ekranın kesin çalıştığı iddia edilmez.

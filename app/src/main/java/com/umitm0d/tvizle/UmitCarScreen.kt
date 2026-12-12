@@ -40,10 +40,16 @@ class UmitCarScreen(ctx: CarContext) : Screen(ctx) {
         return try { fullTemplate() } catch (t: Throwable) {
             CarLog.w(carContext, "şablon kurulamadı, yedek şablon kullanılıyor", t)
             runCatching { CarToast.makeText(carContext, "Şablon: ${t.javaClass.simpleName} ${t.message ?: ""}".take(120), CarToast.LENGTH_LONG).show() }
-            // Hata durumunda en sade NavigationTemplate: yedek ekranda başlıklı/ikonlu
-            // eylem üretme; bazı OEM hostları bunları doğrulama aşamasında reddedebiliyor.
+            // NavigationTemplate zorunlu olarak en az bir ActionStrip eylemi ister.
+            // Önceki yedek şablonda ActionStrip olmadığı için build() tekrar hata
+            // fırlatıyor ve araç hostu "beklenmedik hata" ekranına düşüyordu.
+            val fallbackExit = Action.Builder()
+                .setIcon(CarIcon.Builder(IconCompat.createWithResource(carContext, R.drawable.ic_pl_close)).build())
+                .setOnClickListener { carContext.finishCarApp() }
+                .build()
             NavigationTemplate.Builder()
                 .setBackgroundColor(CarColor.createCustom(Color.BLACK, Color.BLACK))
+                .setActionStrip(ActionStrip.Builder().addAction(fallbackExit).build())
                 .build()
         }
     }
