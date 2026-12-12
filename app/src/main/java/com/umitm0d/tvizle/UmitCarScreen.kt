@@ -33,7 +33,20 @@ class UmitCarScreen(ctx: CarContext) : Screen(ctx) {
         })
     }
 
+    /** 28.4: şablon kurulurken (host doğrulaması dahil) hata olursa araç ekranı "beklenmedik hata"ya düşmesin:
+     *  sade yedek şablonla yüzey (tam ekran video) yine çalışsın; hata günlüğe yazılır. */
     override fun onGetTemplate(): Template {
+        return try { fullTemplate() } catch (t: Throwable) {
+            android.util.Log.e("UmitCar", "şablon kurulamadı, yedek şablon kullanılıyor", t)
+            runCatching { CarToast.makeText(carContext, "Şablon: ${t.javaClass.simpleName} ${t.message ?: ""}".take(120), CarToast.LENGTH_LONG).show() }
+            NavigationTemplate.Builder()
+                .setBackgroundColor(CarColor.createCustom(Color.BLACK, Color.BLACK))
+                .setActionStrip(ActionStrip.Builder().addAction(Action.Builder().setTitle("Çıkış").setOnClickListener { carContext.finishCarApp() }.build()).build())
+                .build()
+        }
+    }
+
+    private fun fullTemplate(): Template {
         val exit = Action.Builder()
             .setTitle("Çıkış")
             .setOnClickListener { carContext.finishCarApp() }

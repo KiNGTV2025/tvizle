@@ -16,7 +16,7 @@ class UmitCarService : CarAppService() {
 
 class UmitCarSession : Session() {
     override fun onCreateScreen(intent: Intent): Screen {
-        routeVoice(intent)
+        runCatching { routeVoice(intent) }.onFailure { android.util.Log.e("UmitCar", "routeVoice", it) }
         return UmitCarScreen(carContext)
     }
 

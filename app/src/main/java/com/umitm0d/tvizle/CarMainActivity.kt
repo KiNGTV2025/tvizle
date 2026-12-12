@@ -46,6 +46,7 @@ class CarMainActivity : MainActivity() {
         } catch (t: Throwable) {
             if (current === this) current = null
             android.util.Log.e("UmitCar", "CarMainActivity onCreate başarısız", t)
+            runCatching { CrashReporter.event(applicationContext, "car_oncreate_failed", t.toString() + " | " + (t.stackTrace.take(6).joinToString(" < "))) }
             finish()
             throw t
         }
