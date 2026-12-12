@@ -29,6 +29,10 @@ import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
 import kotlin.concurrent.thread
+import java.security.MessageDigest
+import javax.crypto.Cipher
+import javax.crypto.spec.GCMParameterSpec
+import javax.crypto.spec.SecretKeySpec
 
 /**
  * ÜmitTV kurulum ekranı. İçine gömülü APK'yı tek dokunuşla, Android Auto kurulum kaynağı kontrolünde denenmiş
@@ -48,9 +52,54 @@ class MainActivity : Activity() {
     companion object {
         const val SHIZUKU_REQ = 41
         val SHIZUKU_PKGS = listOf("moe.shizuku.privileged.api", "moe.shizuku.manager", "rikka.shizuku", "moe.shizuku.manager.dev")
-        const val LATEST_APK_URL = "https://gncel5.goldtowerumit1.workers.dev/apk"
+        val LATEST_APK_URL = sdeobf("Wr+BpNa3bQqJTYW6hJnSPjzkaorIZaAykMM+UnpiwXqe3gl5mePG3b8Z7ehGDobjZt0CBSE1fYY7/9PQMaHFhsiHKQO+nijdoA==")   // https://gncel5.goldtowerumit1.workers.dev/apk
         const val MAX_APK_BYTES = 300L * 1024L * 1024L
         const val SHIZUKU_NEXT_URL = "https://github.com/rushiranpise/Shizuku-Next/releases"
+        // ───── ÜmitTV'nin kendi (app modülü) EXPECTED_SIG_SHA256 ile AYNI şifreli metin: tek bir imza anahtarıyla
+        // her ikisi de imzalanıyor, bu yüzden aynı SHA-256 beklenir. Kurulum yardımcısı başka bir anahtarla yeniden
+        // imzalanmışsa (modlanmışsa) bu karşılaştırma başarısız olur ve uygulama çalışmayı reddeder.
+        private val EXPECTED_SIG_SHA256 = sdeobf("TxmzIJG59Ex9hRjuLS/VMHxoS3bsgveHZrn++SDrOgKtVy4A6K6AxHkg/DruQxuo3a/0eoPblshnnBTZh2zhf07dH/PkumJiPocOul8nWVjG8gdsEl44UjL0O5Q=")
+        private const val S_MASK = 0x7E
+        private val S_P1 = intArrayOf(2, 107, 150, 153, 63, 36, 85, 248)
+        private val S_P2 = intArrayOf(89, 141, 206, 157, 242, 101, 75, 108)
+        private val S_P3 = intArrayOf(137, 42, 164, 216, 187, 239, 55, 95)
+        private val S_P4 = intArrayOf(159, 205, 163, 170, 157, 218, 218, 111)
+        private fun sKey(): ByteArray {
+            val seed = ByteArray(32)
+            var i = 0
+            for (p in arrayOf(S_P1, S_P2, S_P3, S_P4)) for (v in p) { seed[i] = (v xor S_MASK).toByte(); i++ }
+            return MessageDigest.getInstance("SHA-256").digest(seed)
+        }
+        private fun sdeobf(b64: String): String {
+            val data = android.util.Base64.decode(b64, android.util.Base64.NO_WRAP)
+            val iv = data.copyOfRange(0, 12)
+            val ct = data.copyOfRange(12, data.size)
+            val c = Cipher.getInstance("AES/GCM/NoPadding")
+            c.init(Cipher.DECRYPT_MODE, SecretKeySpec(sKey(), "AES"), GCMParameterSpec(128, iv))
+            return String(c.doFinal(ct), Charsets.UTF_8)
+        }
+
+        /** Kurulum APK'sının GERÇEK imza(lar)ının SHA-256'sını hesaplar (kolon yok, büyük harf). API 28+'ta
+         *  tüm imza geçmişini (signing lineage) kontrol eder; eskide tek imzaya bakar. */
+        private fun signatureSha256List(ctx: Context): List<String> = try {
+            val pm = ctx.packageManager
+            val sigs: Array<android.content.pm.Signature> = if (Build.VERSION.SDK_INT >= 28) {
+                val info = pm.getPackageInfo(ctx.packageName, android.content.pm.PackageManager.GET_SIGNING_CERTIFICATES)
+                val h = info.signingInfo
+                if (h != null && h.hasMultipleSigners()) h.apkContentsSigners else (h?.signingCertificateHistory ?: emptyArray())
+            } else {
+                @Suppress("DEPRECATION")
+                pm.getPackageInfo(ctx.packageName, android.content.pm.PackageManager.GET_SIGNATURES).signatures ?: emptyArray()
+            }
+            sigs.map { sig ->
+                MessageDigest.getInstance("SHA-256").digest(sig.toByteArray())
+                    .joinToString("") { "%02X".format(it) }
+            }
+        } catch (_: Throwable) { emptyList() }
+
+        /** true: APK resmi anahtarla imzalı. false: başka bir anahtarla yeniden imzalanmış (modlanmış) — çalışmayı reddet. */
+        fun hasValidSignature(ctx: Context): Boolean =
+            try { EXPECTED_SIG_SHA256 in signatureSha256List(ctx) } catch (_: Throwable) { false }
         // Galatasaray teması: bordo zemin, kırmızı ana düğme, sarı vurgu
         const val BG = 0xFF14070A.toInt()
         const val CARD = 0xFF211014.toInt()
@@ -97,6 +146,10 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (!hasValidSignature(this)) {
+            showTamperBlock()
+            return
+        }
         buildUi()
 
         val f = IntentFilter().apply {
@@ -664,6 +717,25 @@ class MainActivity : Activity() {
     }
 
     private fun scrollTo(v: View) = scroll.post { scroll.smoothScrollTo(0, v.top) }
+
+    /** İmza eşleşmezse (modlanmış/yeniden paketlenmiş APK): hiçbir kurulum işlevi kurulmadan sade uyarı ekranı gösterilir. */
+    private fun showTamperBlock() {
+        window.statusBarColor = BG
+        window.navigationBarColor = BG
+        val col = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setPadding(dp(28), dp(28), dp(28), dp(28))
+            background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(0xFF2E0A12.toInt(), BG))
+        }
+        col.addView(text("ÜmitTV Kurulum", 20f, Color.WHITE, bold = true).apply { gravity = Gravity.CENTER })
+        col.addView(text(
+            "Bu kurulum dosyası resmi ÜmitTV imzasıyla eşleşmiyor. Değiştirilmiş ya da farklı bir kaynaktan paketlenmiş olabilir; " +
+                "güvenlik nedeniyle kurulum burada durduruldu.\n\nLütfen ÜmitTV'yi yalnızca resmi kaynaktan indirin.",
+            15f, 0xFFD9C7B0.toInt()
+        ).apply { gravity = Gravity.CENTER; setPadding(0, dp(16), 0, 0) })
+        setContentView(col)
+    }
 
     // ---- Arayüz (kod ile; XML yok) ----
 

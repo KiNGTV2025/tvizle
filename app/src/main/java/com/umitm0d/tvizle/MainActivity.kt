@@ -95,6 +95,17 @@ open class MainActivity : Activity() {
     /** Sayfanın <head> başına eklenecek ek betik (yalnızca araçta CarMainActivity doldurur). */
     protected open fun extraHeadScript(): String = ""
 
+    /** 29.2: Telefon ikonuyla açılan ÜmitTV (bu sınıf) ile araç ekranındaki CarMainActivity, ayrı WebView/ExoPlayer
+     *  örnekleridir — telefonda kanal değiştirmek araçtaki yayını kendiliğinden değiştirmiyordu. Telefonda kanal
+     *  seçilince (VideoBridge.load) aynı kanal, araç örneği açıksa ona da gönderilir. Yalnızca telefon → araç
+     *  yönünde: araçtaki örnek kendi load()'unda bunu tekrar çağırmaz (CarMainActivity burada erken çıkar). */
+    private fun mirrorLoadToCar(url: String, ua: String, referer: String, startMs: Long, autoplay: Boolean, kind: String) {
+        if (this is CarMainActivity) return
+        val car = CarMainActivity.current ?: return
+        if (car.isFinishing || car.isDestroyed) return
+        car.runOnUiThread { runCatching { car.nv.load(url, ua, referer, startMs, autoplay, kind) } }
+    }
+
     /** Arayüz kökü (WebView + video katmanları); henüz kurulmadıysa (ör. mod engeli ekranı) null. */
     fun carRoot(): FrameLayout? = if (this::root.isInitialized) root else null
 
@@ -409,7 +420,7 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
         // mevcut ExoPlayer örneği korunur.
     }
 
-    private lateinit var nv: NativeVideo
+    protected lateinit var nv: NativeVideo
     private lateinit var gv: GridVideo
     private var customView: View? = null
     private var customCb: WebChromeClient.CustomViewCallback? = null
@@ -1146,6 +1157,7 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
                     if (url == earlyUrl && nv.earlyHealthy()) { nv.resendInfo(); return@ui }
                 }
                 nv.load(url, ua, referer, startMs.toLong(), autoplay, kind)
+                mirrorLoadToCar(url, ua, referer, startMs.toLong(), autoplay, kind)
             }
         }
 
