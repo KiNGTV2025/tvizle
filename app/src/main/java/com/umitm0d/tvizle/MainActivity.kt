@@ -1438,11 +1438,9 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
         @JavascriptInterface fun openYoutube(): Boolean = openYoutubeScreen()
         /** HTML player shim: gerçek ExoPlayer durumunu döndürür. */
         @JavascriptInterface fun isPlaying(): Boolean = nv.isPlayingForPip
-        /** 29.5: araç ses/görüntü senkron ayarı (ms, 0..1500); ses geriden geliyorsa artırın. */
-        @JavascriptInterface fun setCarAvDelay(ms: Int) {
-            getSharedPreferences("umit_car", MODE_PRIVATE).edit().putInt("avdelay", ms.coerceIn(0, 1500)).apply()
-        }
-        @JavascriptInterface fun getCarAvDelay(): Int = getSharedPreferences("umit_car", MODE_PRIVATE).getInt("avdelay", 250)
+        /** 29.5: ses/görüntü senkron ayarı (ms, -1500..1500; pozitif = ses geride). Araç ve telefon ayrı saklanır. */
+        @JavascriptInterface fun setAvDelay(ms: Int) { AvSync.set(this@MainActivity, ms) }
+        @JavascriptInterface fun getAvDelay(): Int = AvSync.get(this@MainActivity)
         @JavascriptInterface fun play() = ui { nv.play() }
         /** Kullanıcı arayüzünden gelen pause komutu; açılış korumasına takılmaz. */
         @JavascriptInterface fun pauseUser() = ui { nv.pause() }

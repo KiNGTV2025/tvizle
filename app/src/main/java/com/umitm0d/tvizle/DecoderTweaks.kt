@@ -89,17 +89,17 @@ object DecoderTweaks {
             ): AudioSink? {
                 // TV/Box ses yolunu değiştirme. Telefonlarda LoudnessEnhancer OEM'e göre
                 // etkisiz kalabildiği için PCM seviyesinde kontrollü yükseltme kullan.
-                if (isTv(context)) return super.buildAudioSink(
+                if (isTv(context)) return AvSyncAudioSink(ctx, super.buildAudioSink(
                     context, enableFloatOutput, enableAudioOutputPlaybackParameters
-                )
+                )!!)
                 // 28.1: Araçta (Android Auto) ses sade yoldan gitsin: PCM yükseltici, float çıkış ve
                 // AudioTrack hız parametreleri araç ses rotasında "ses çıkışı hatası" üretiyordu.
-                if (ctx is CarMainActivity) return CarSyncAudioSink(ctx, super.buildAudioSink(context, false, false)!!)
-                return DefaultAudioSink.Builder(context)
+                if (ctx is CarMainActivity) return AvSyncAudioSink(ctx, super.buildAudioSink(context, false, false)!!)
+                return AvSyncAudioSink(ctx, DefaultAudioSink.Builder(context)
                     .setEnableFloatOutput(enableFloatOutput)
                     .setEnableAudioOutputPlaybackParameters(enableAudioOutputPlaybackParameters)
                     .setAudioProcessors(arrayOf(PhoneAudioBoostProcessor()))
-                    .build()
+                    .build())
             }
         }.forceDisableMediaCodecAsynchronousQueueing()
 
@@ -113,17 +113,21 @@ object DecoderTweaks {
 
 
 /**
- * 29.5: Araç ses rotası (Android Auto / head unit) gecikmesini bildirmez; ses görüntüden geride kalır (dudak senkronu bozulur).
- * Ses saatini "avdelay" ms geriye göstererek görüntü kareleri o kadar geç çizilir. Ayar: SharedPreferences "umit_car"/"avdelay"
- * (0..1500 ms, varsayılan 250); çalışırken değişirse anında uygulanır.
+ * 29.5: Ses/görüntü (dudak) senkron ayarı, işaretli ms. Pozitif = ses geride (görüntü geciktirilir), negatif = ses önde.
+ * Araç ses rotası gecikmesini bildirmediği için araçta varsayılan +250 ms; diğer cihazlarda 0.
+ * Depo: araç → "umit_car"/"avdelay"; diğer → "umittv"/"avdelay". Çalışırken değişirse anında uygulanır.
  */
+object AvSync {
+    fun prefs(c: Context) = c.applicationContext.getSharedPreferences(if (c is CarMainActivity) "umit_car" else "umittv", Context.MODE_PRIVATE)
+    fun get(c: Context): Int = prefs(c).getInt("avdelay", if (c is CarMainActivity) 250 else 0).coerceIn(-1500, 1500)
+    fun set(c: Context, ms: Int) { prefs(c).edit().putInt("avdelay", ms.coerceIn(-1500, 1500)).apply() }
+}
+
 @androidx.annotation.OptIn(UnstableApi::class)
-class CarSyncAudioSink(private val ctx: Context, sink: AudioSink) : ForwardingAudioSink(sink) {
-    private val prefs = ctx.applicationContext.getSharedPreferences("umit_car", Context.MODE_PRIVATE)
+class AvSyncAudioSink(private val ctx: Context, sink: AudioSink) : ForwardingAudioSink(sink) {
     override fun getCurrentPositionUs(sourceEnded: Boolean): Long {
         val p = super.getCurrentPositionUs(sourceEnded)
         if (p == AudioSink.CURRENT_POSITION_NOT_SET) return p
-        val d = prefs.getInt("avdelay", 250).coerceIn(0, 1500) * 1000L
-        return (p - d).coerceAtLeast(0L)
+        return (p - AvSync.get(ctx) * 1000L).coerceAtLeast(0L)
     }
 }
