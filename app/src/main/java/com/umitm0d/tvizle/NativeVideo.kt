@@ -487,6 +487,7 @@ class NativeVideo(
         applyVolume(p)
         p.setPlaybackSpeed(rate)
         player = p
+        requestCarAudioFocus()
         if (!ffmpegChecked) {   // teşhis: FFmpeg ses dekoderi yüklendi mi (bir kez bildirir)
             ffmpegChecked = true
             val ok = runCatching {
@@ -509,18 +510,41 @@ class NativeVideo(
             handler.postDelayed(this, 5000)
         }
     }
+    // 28.1: Araç ses odağı. Android Auto, odak almayan medya akışını susturabiliyor; ExoPlayer odağı yönetmediği için
+    // (WebView sesiyle çakışma) araçta odağı elle, düşme/kayıp dinlemeden alırız.
+    private var carFocus: android.media.AudioFocusRequest? = null
+    private fun requestCarAudioFocus() {
+        if (act !is CarMainActivity || Build.VERSION.SDK_INT < 26) return
+        runCatching {
+            val am = act.getSystemService(android.content.Context.AUDIO_SERVICE) as android.media.AudioManager
+            val req = carFocus ?: android.media.AudioFocusRequest.Builder(android.media.AudioManager.AUDIOFOCUS_GAIN)
+                .setAudioAttributes(android.media.AudioAttributes.Builder()
+                    .setUsage(android.media.AudioAttributes.USAGE_MEDIA)
+                    .setContentType(android.media.AudioAttributes.CONTENT_TYPE_MOVIE).build())
+                .setWillPauseWhenDucked(false)
+                .setOnAudioFocusChangeListener { }
+                .build().also { carFocus = it }
+            am.requestAudioFocus(req)
+        }
+    }
+
+    private var healCount = 0
     private fun healAudio(why: String) {
         val p = player ?: return
         val now = android.os.SystemClock.elapsedRealtime()
         if (now - lastHeal < 8000L) return
+        healCount = if (now - lastHeal > 60000L) 1 else healCount + 1
         lastHeal = now
+        requestCarAudioFocus()
+        // Üst üste hata: ses hattı kalıcı bozuk → oynatıcıyı olduğu konumdan yeniden hazırla (sink sıfırlanır)
+        if (healCount >= 3) { healCount = 0; runCatching { p.prepare() } }
         p.trackSelectionParameters = p.trackSelectionParameters.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, true).build()
         handler.postDelayed({
             player?.let {
                 it.trackSelectionParameters = it.trackSelectionParameters.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, false).build()
                 applyVolume(it)
             }
-        }, 300)
+        }, if (act is CarMainActivity) 800 else 300)
         send(JSONObject().put("t", "dbg").put("m", "Ses yeniden başlatılıyor: $why"))
     }
 

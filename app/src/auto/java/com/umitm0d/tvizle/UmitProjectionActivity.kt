@@ -68,10 +68,6 @@ class UmitProjectionActivity : CarActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        // Projection penceresi bazı araç ünitelerinde varsayılan olarak uygulama sütununa
-        // yerleştiriliyor. Tam ekran isteğini pencere seviyesinde bildir; sadece WebView'i
-        // büyütmek sağdaki sistem panelini kapatmaz.
-        requestImmersiveCarWindow()
         setIgnoreConfigChanges(-1)
         runCatching { carUiController.statusBarController.hideAppHeader() }
         runCatching { carUiController.menuController.hideMenuButton() }
@@ -147,25 +143,6 @@ class UmitProjectionActivity : CarActivity() {
                 .setAutoCancel(true)
             nm.notify(CarMirror.NOTIF_ID, b.build())
         }
-    }
-
-    override fun onWindowFocusChanged(hasFocus: Boolean) {
-        super.onWindowFocusChanged(hasFocus)
-        if (hasFocus) requestImmersiveCarWindow()
-    }
-
-    @Suppress("DEPRECATION")
-    private fun requestImmersiveCarWindow() {
-        runCatching {
-            window.addFlags(android.view.WindowManager.LayoutParams.FLAG_FULLSCREEN)
-            window.decorView.systemUiVisibility =
-                android.view.View.SYSTEM_UI_FLAG_FULLSCREEN or
-                android.view.View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or
-                android.view.View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or
-                android.view.View.SYSTEM_UI_FLAG_LAYOUT_STABLE or
-                android.view.View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or
-                android.view.View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
-        }.onFailure { Log.w(TAG, "Tam ekran isteği uygulanamadı", it) }
     }
 
     override fun onDestroy() {

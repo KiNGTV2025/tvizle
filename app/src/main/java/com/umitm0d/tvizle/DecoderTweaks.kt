@@ -91,6 +91,9 @@ object DecoderTweaks {
                 if (isTv(context)) return super.buildAudioSink(
                     context, enableFloatOutput, enableAudioOutputPlaybackParameters
                 )
+                // 28.1: Araçta (Android Auto) ses sade yoldan gitsin: PCM yükseltici, float çıkış ve
+                // AudioTrack hız parametreleri araç ses rotasında "ses çıkışı hatası" üretiyordu.
+                if (ctx is CarMainActivity) return super.buildAudioSink(context, false, false)
                 return DefaultAudioSink.Builder(context)
                     .setEnableFloatOutput(enableFloatOutput)
                     .setEnableAudioOutputPlaybackParameters(enableAudioOutputPlaybackParameters)

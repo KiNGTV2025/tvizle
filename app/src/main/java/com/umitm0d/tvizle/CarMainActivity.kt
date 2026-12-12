@@ -186,7 +186,7 @@ class CarMainActivity : MainActivity() {
 
     /** Araçta sayfanın başına eklenir: odak/görünürlük yanlış algılanmasın, dokunuştan sonra odak/hover temizlensin ki
      *  oynatıcı kontrolleri (üst menü, alt çubuk) kendi zamanlayıcısıyla gizlenebilsin. */
-    override fun extraHeadScript(): String = CAR_JS
+    override fun extraHeadScript(): String = CAR_JS.replace("__CARW__", carCssWidth().toString())
 
     override fun onDestroy() {
         detaching = true
@@ -200,6 +200,10 @@ class CarMainActivity : MainActivity() {
         super.onDestroy()
     }
 
+    /** Araç arayüzünün hedef CSS genişliği (SharedPreferences "umit_car"/"carw", 960..2560; varsayılan 1280). */
+    private fun carCssWidth(): Int =
+        getSharedPreferences("umit_car", MODE_PRIVATE).getInt("carw", 1280).coerceIn(960, 2560)
+
     private val CAR_JS = """
 (function(){try{
 var d=document,w=window;w.__umitCar=true;
@@ -207,6 +211,18 @@ function def(o,k,v){try{Object.defineProperty(o,k,{get:function(){return v},conf
 try{d.hasFocus=function(){return true;};}catch(e){}
 def(d,'hidden',false);def(d,'visibilityState','visible');
 d.addEventListener('DOMContentLoaded',function(){try{d.documentElement.classList.add('umit-car');}catch(e){}});
+/* 28.1: Araçta arayüz telefonun yoğunluğuyla (~555 CSS px) çiziliyordu → sıkışık görünüm. Sayfa her zaman en az CAR_W CSS px genişliğinde kurulur,
+   WebView bunu araç penceresine sığacak şekilde küçültür (tam ekran, TV düzeni). */
+var CAR_W=__CARW__;
+function vp(){try{var h=d.head||d.documentElement;if(!h)return;var m=d.querySelector('meta[name=viewport]');
+ var c='width='+CAR_W+',initial-scale=1,minimum-scale=0.1,maximum-scale=1,user-scalable=no';
+ if(!m){m=d.createElement('meta');m.name='viewport';h.appendChild(m);}
+ if(m.getAttribute('content')!==c)m.setAttribute('content',c);}catch(e){}}
+vp();
+try{new MutationObserver(vp).observe(d.documentElement,{childList:true,subtree:true,attributes:true,attributeFilter:['content']});}catch(e){}
+d.addEventListener('DOMContentLoaded',function(){vp();try{var st=d.createElement('style');
+ st.textContent='html.umit-car,html.umit-car body{width:100%!important;height:100%!important;margin:0!important;overflow:hidden!important;background:#000}';
+ (d.head||d.documentElement).appendChild(st);}catch(e){}});
 var t=null;
 function settle(){clearTimeout(t);t=setTimeout(function(){
  try{var a=d.activeElement;var tg=a&&a.tagName;if(a&&a!==d.body&&tg!=='INPUT'&&tg!=='TEXTAREA'&&a.blur)a.blur();}catch(e){}
