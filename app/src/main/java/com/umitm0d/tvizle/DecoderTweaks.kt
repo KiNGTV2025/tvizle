@@ -47,6 +47,16 @@ object DecoderTweaks {
         return noPhone && wide
     }
 
+    /** 30.9.1: Gerçek dokunmatik el cihazı (tablet/telefon). Wi-Fi'lı tabletler isTv() tarafından "geniş ekran + telefonsuz = kutu"
+     *  sayılabildiği için ses kazancı için ayrı ve daha sıkı bir ölçüt kullanılır. */
+    fun isHandheld(ctx: Context): Boolean {
+        if (knownBox()) return false
+        val ui = ctx.getSystemService(Context.UI_MODE_SERVICE) as? UiModeManager
+        if (ui?.currentModeType == Configuration.UI_MODE_TYPE_TELEVISION) return false
+        val pm = ctx.packageManager
+        return pm.hasSystemFeature(PackageManager.FEATURE_TOUCHSCREEN) && !pm.hasSystemFeature(PackageManager.FEATURE_LEANBACK)
+    }
+
     /** Allwinner OMX H.264/HEVC dekoderi bazı kutularda yeşil/mor (kroma hatalı) görüntü üretiyor; en sona itilir. */
     fun isBrokenHw(name: String): Boolean = name.startsWith("OMX.allwinner", ignoreCase = true)
 
@@ -85,6 +95,13 @@ object DecoderTweaks {
                 // 30.2: Tüm cihazlarda çızırtısız otomatik kazanç (AutoGainProcessor). Kazanç PCM'de, oynatıcı
                 // sesinden ÖNCE uygulanır; kumanda/uygulama ses +/- yine sesi kısıp açar.
                 // AC3/DTS HDMI passthrough'da işlemci devre dışı kalır (ses AVR/TV'ye ham gider).
+                // 30.9.1: Tablet/telefon hoparlörü kısık kalıyordu (Wi-Fi'lı tablet TV sayılıp 4x'te kalıyordu, tepe tabanlı mod da
+                // konuşması kısık yayını az yükseltiyordu). El cihazlarında RMS tabanlı, 10x'e kadar kazanç kullanılır.
+                if (ctx !is CarMainActivity && isHandheld(context)) return AvSyncAudioSink(ctx, DefaultAudioSink.Builder(context)
+                    .setEnableFloatOutput(enableFloatOutput)
+                    .setEnableAudioOutputPlaybackParameters(enableAudioOutputPlaybackParameters)
+                    .setAudioProcessors(arrayOf(AutoGainProcessor(10f, 0.26f)))
+                    .build())
                 if (isTv(context)) return AvSyncAudioSink(ctx, DefaultAudioSink.Builder(context)
                     .setEnableFloatOutput(enableFloatOutput)
                     .setEnableAudioOutputPlaybackParameters(enableAudioOutputPlaybackParameters)

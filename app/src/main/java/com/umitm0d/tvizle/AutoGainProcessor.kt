@@ -20,16 +20,24 @@ import kotlin.math.tanh
  *   yükseltilmiş sesi de eskisi gibi kısıp açar.
  */
 @UnstableApi
-internal class AutoGainProcessor(private val maxGain: Float = 4f) : BaseAudioProcessor() {
+internal class AutoGainProcessor(
+    private val maxGain: Float = 4f,
+    /** 30.9.1: 0 = eski tepe tabanlı mod (TV/araç). >0 = ses yüksekliği (RMS) tabanlı mod: tablet/telefon hoparlörü için. */
+    private val targetRms: Float = 0f
+) : BaseAudioProcessor() {
     private var envelope = 0f
     private var gain = 1f
     private var envAttack = 0f
     private var envRelease = 0f
     private var gainDown = 0f
     private var gainUp = 0f
+    private var rmsCoef = 0f
+    private var meanSq = 0f
+    private val rmsMode = targetRms > 0f
 
     private val target = 0.70f       // hedef tepe seviyesi (~ -3 dBFS)
     private val knee = 0.80f         // bu seviyeden sonra yumuşak sınırlama başlar
+    private val peakOvershoot = 1.0f // RMS modu: kazanç, tepeyi tavanı aşmayacak şekilde sınırlar → sınırlayıcı neredeyse hiç devreye girmez (cızırtı yok)
     private val ceiling = 0.98f      // mutlak tavan
     private val floor = 0.004f       // bunun altı sessizlik sayılır: gürültü yükseltilmez
 
@@ -49,10 +57,11 @@ internal class AutoGainProcessor(private val maxGain: Float = 4f) : BaseAudioPro
         envRelease = exp(-1f / (rate * 0.600f))   // 600 ms
         gainDown = exp(-1f / (rate * 0.003f))     // kazanç 3 ms'de aşağı
         gainUp = exp(-1f / (rate * 0.800f))       // kazanç 800 ms'de yukarı
+        rmsCoef = exp(-1f / (rate * 0.250f))      // RMS ölçüm penceresi ~250 ms
         return inputAudioFormat
     }
 
-    override fun onFlush() { envelope = 0f; gain = 1f }
+    override fun onFlush() { envelope = 0f; gain = 1f; meanSq = 0f }
 
     override fun queueInput(inputBuffer: ByteBuffer) {
         val isFloat = inputAudioFormat.encoding == C.ENCODING_PCM_FLOAT
@@ -74,7 +83,22 @@ internal class AutoGainProcessor(private val maxGain: Float = 4f) : BaseAudioPro
             val ec = if (peak > envelope) envAttack else envRelease
             envelope += (peak - envelope) * (1f - ec)
 
-            val wanted = if (envelope < floor) gain else (target / envelope).coerceIn(1f, maxGain)
+            val wanted = if (!rmsMode) {
+                if (envelope < floor) gain else (target / envelope).coerceIn(1f, maxGain)
+            } else {
+                // Ortalama (RMS) seviyeye göre kazanç: tepesi yüksek ama konuşması kısık yayınlar da yükselir.
+                var sq = 0f
+                for (c in 0 until channels) sq += frame[c] * frame[c]
+                sq /= channels
+                meanSq += (sq - meanSq) * (1f - rmsCoef)
+                if (envelope < floor || meanSq < floor * floor) gain
+                else {
+                    val rms = kotlin.math.sqrt(meanSq)
+                    val byLoudness = (targetRms / rms).coerceIn(1f, maxGain)
+                    val byPeak = (peakOvershoot * ceiling / envelope).coerceAtLeast(1f)
+                    minOf(byLoudness, byPeak)
+                }
+            }
             val gc = if (wanted < gain) gainDown else gainUp
             gain += (wanted - gain) * (1f - gc)
 
