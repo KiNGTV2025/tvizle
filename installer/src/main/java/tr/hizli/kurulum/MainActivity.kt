@@ -246,6 +246,13 @@ class MainActivity : Activity() {
                 val remoteInfo = InstallUtils.apkInfo(this, temp)
                     ?: throw IllegalStateException("Sunucudan gelen dosya geçerli bir APK değil.")
                 if (remoteInfo.pkg != base.pkg) throw IllegalStateException("Sunucudaki APK farklı uygulamaya ait (${remoteInfo.pkg}).")
+                // En son görülen sunucu sürümünü sakla: başlık uygulama yeniden açılınca da güncel sürümü göstersin.
+                run {
+                    val kp = getSharedPreferences("k", MODE_PRIVATE)
+                    if (remoteInfo.versionCode > kp.getLong("latest_code", 0L)) {
+                        kp.edit().putLong("latest_code", remoteInfo.versionCode).putString("latest_name", remoteInfo.versionName).apply()
+                    }
+                }
                 val installed = InstallUtils.installedVersion(this, base.pkg)
                 val currentChosen = info?.versionCode ?: base.versionCode
                 when {
@@ -280,6 +287,7 @@ class MainActivity : Activity() {
                     refresh()
                     installBtn.text = "GÜNCELLE"
                 }
+                refresh()
                 setHint(message, color)
             }
         }
@@ -422,10 +430,19 @@ class MainActivity : Activity() {
     private fun refresh() {
         val i = info ?: return
         installBtn.isEnabled = !waiting
-        titleTv.text = "v${i.versionName}"
         val st = InstallUtils.status(this, i.pkg)
         val installed = InstallUtils.installedVersion(this, i.pkg)
         val instName = InstallUtils.installedVersionName(this, i.pkg)
+        // Başlıkta HER ZAMAN bilinen en güncel sürüm: gömülü paket, kurulu ÜmitTV (uygulama içinden güncellenmiş olabilir)
+        // ve en son görülen sunucu sürümü arasından en yükseği (kapatıp açınca da kalır).
+        var bestCode = i.versionCode
+        var bestName = i.versionName
+        if (instName != null && installed > bestCode) { bestCode = installed; bestName = instName }
+        val kp = getSharedPreferences("k", MODE_PRIVATE)
+        val seenCode = kp.getLong("latest_code", 0L)
+        val seenName = kp.getString("latest_name", null)
+        if (seenName != null && seenCode > bestCode) { bestCode = seenCode; bestName = seenName }
+        titleTv.text = "v$bestName"
         when {
             st == InstallUtils.AAStatus.NOT_INSTALLED -> {
                 stateTv.text = "Henüz kurulu değil"

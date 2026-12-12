@@ -3770,12 +3770,28 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
         }
         return try {
             val uri = FileProvider.getUriForFile(this, "$packageName.fileprovider", apk)
-            val i = Intent(Intent.ACTION_VIEW).apply {
+            // Android Auto yalnızca "Installed by = com.android.vending" olan uygulamaları listeler. Düz ACTION_VIEW ile
+            // kurulunca yükleyen "com.google.android.packageinstaller" olur ve ÜmitTV Android Auto'dan kaybolur.
+            // ÜmitTV Kurulum'daki "klasik yöntem"in aynısı: ACTION_INSTALL_PACKAGE + yükleyici adı = Play Store.
+            @Suppress("DEPRECATION")
+            val i = Intent(Intent.ACTION_INSTALL_PACKAGE).apply {
                 setDataAndType(uri, "application/vnd.android.package-archive")
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+                putExtra(Intent.EXTRA_NOT_UNKNOWN_SOURCE, true)
+                putExtra(Intent.EXTRA_INSTALLER_PACKAGE_NAME, "com.android.vending")
+                putExtra("installerPackageName", "com.android.vending")
+                putExtra("android.intent.extra.INSTALL_REASON", 1)
             }
             suppressPip(60000L)
-            startActivity(i)
+            try {
+                startActivity(i)
+            } catch (e: Exception) {
+                // Bu cihazda ACTION_INSTALL_PACKAGE çözülemezse eski yola dön
+                startActivity(Intent(Intent.ACTION_VIEW).apply {
+                    setDataAndType(uri, "application/vnd.android.package-archive")
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+                })
+            }
             true
         } catch (e: Exception) {
             toast("Kurulum ekranı açılamadı: ${e.message}")

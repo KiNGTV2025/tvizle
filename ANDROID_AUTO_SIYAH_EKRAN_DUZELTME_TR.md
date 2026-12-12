@@ -1,4 +1,4 @@
-# ÜmitTV 27.6 — Android Auto'da siyah ekran düzeltmesi
+# ÜmitTV 27.8 — Android Auto'da siyah ekran düzeltmesi
 
 **Belirti:** Araç ekranında ÜmitTV (aslan simgesi) listede görünüyor, açınca ekran siyah kalıyor.
 ManOs/HizliTV (proje.zip) aynı araçta çalışıyor.
@@ -41,3 +41,17 @@ seçiyordu; alfabetik sırada `UmitTV-Kurulum.apk` önce geldiği için uygulama
 Uygulama paket adı uyuşmazlığını da "eski sürüm" diye gösteriyordu.
 Düzeltme: worker artık `UmitTV.apk`'yı seçer (Kurulum/installer'ı atlar); uygulama paket uyuşmazlığını doğru mesajla bildirir.
 **update-worker'ı Cloudflare'e yeniden dağıtın** (wrangler deploy) — mevcut 2705 release'i yeniden yayınlamaya gerek yok.
+
+---
+# Ek (27.8): Kurulum Merkezi başlığı hep 27.4 gösteriyordu
+Başlık, kurulum yardımcısının içine gömülü ÜmitTV APK'sının sürümünü gösteriyordu (derleme anında sabit). Uygulama içinden
+27.7'ye güncellense bile "v27.4" kalıyordu. Artık başlık; gömülü paket, kurulu ÜmitTV ve en son görülen sunucu sürümü
+arasındaki EN YÜKSEĞİ gösterir (sunucu sürümü saklanır; uygulama kapatılıp açılınca da güncel kalır).
+
+---
+# Ek (27.8): Uygulama içi güncellemeden sonra "Android Auto bu kurulumu kabul etmiyor"
+Neden: ÜmitTV'nin kendi güncellemesi APK'yı düz `ACTION_VIEW` ile kuruyordu → "Installed by" = com.google.android.packageinstaller.
+Android Auto yalnızca Installed by = com.android.vending olanları listeler (bu yüzden Kurulum uygulaması var).
+Düzeltme: `MainActivity.installApk` artık Kurulum'daki "klasik yöntem" ile aynı intent'i kullanır (ACTION_INSTALL_PACKAGE +
+EXTRA_INSTALLER_PACKAGE_NAME=com.android.vending); açılamazsa eski yola döner.
+Mevcut kurulu 27.x için: Kurulum Merkezi → "GÜNCELLEMEYİ KONTROL ET" → GÜNCELLE / "Normal yöntem ile dene" ile bir kez yeniden kurun.
