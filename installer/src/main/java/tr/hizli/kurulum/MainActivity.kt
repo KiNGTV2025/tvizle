@@ -474,9 +474,8 @@ class MainActivity : Activity() {
             altBox.visibility = View.VISIBLE
         } else altBox.visibility = View.GONE
 
-        // Shizuku kartı: uyumsuzsa ya da Shizuku zaten kuruluysa göster
-        if (st == InstallUtils.AAStatus.INCOMPATIBLE && !InstallUtils.isSamsung) showShizukuCard()
-        else if (shizukuCard.visibility == View.VISIBLE) showShizukuCard()
+        // Shizuku kartı her zaman görünür: kurulu mu, çalışıyor mu, izin var mı açıkça yazılır
+        showShizukuCard()
 
         aaCard.visibility = if (st == InstallUtils.AAStatus.COMPATIBLE) View.VISIBLE else View.GONE
     }
@@ -580,22 +579,27 @@ class MainActivity : Activity() {
         val mgr = InstallUtils.shizukuManagerPackage(this)
         when {
             ShizukuUtils.ready() -> {
-                shizukuTv.text = "✅  Shizuku hazır. Yukarıdan \"Shizuku ile dene\"ye dokunun.$xiaomi"
+                shizukuTv.text = "Shizuku yüklü, çalışıyor ve izin verilmiş." +
+                    (if (InstallUtils.isSamsung) " Samsung'da normal yöntem kullanılır; Shizuku gerekirse hazır bekliyor." else " Gerekirse yukarıdan \"Shizuku ile dene\"ye dokunun.") + xiaomi
+                shizukuTv.setTextColor(YEL); shizukuTv.typeface = Typeface.DEFAULT_BOLD
                 shizukuBtn.visibility = View.GONE
             }
             ShizukuUtils.isAvailable() -> {
-                shizukuTv.text = "Shizuku çalışıyor ama izin verilmemiş.$xiaomi"
+                shizukuTv.text = "Shizuku yüklü ve çalışıyor, ama Kurulum'a izin verilmemiş.$xiaomi"
+                shizukuTv.setTextColor(RED); shizukuTv.typeface = Typeface.DEFAULT_BOLD
                 shizukuBtn.text = "Shizuku izni ver"
                 shizukuBtn.visibility = View.VISIBLE
                 shizukuBtn.setOnClickListener { try { Shizuku.requestPermission(SHIZUKU_REQ) } catch (_: Throwable) {} }
             }
             mgr != null -> {
-                shizukuTv.text = "Shizuku kurulu ama çalışmıyor. Shizuku'yu açıp \"Başlat\"a dokunun, sonra buraya dönün.$xiaomi"
+                shizukuTv.setTextColor(RED); shizukuTv.typeface = Typeface.DEFAULT_BOLD
+                shizukuTv.text = "Shizuku yüklü ama çalışmıyor. Shizuku'yu açıp \"Başlat\"a dokunun, sonra buraya dönün.$xiaomi"
                 shizukuBtn.text = "Shizuku'yu aç"
                 shizukuBtn.visibility = View.VISIBLE
                 shizukuBtn.setOnClickListener { packageManager.getLaunchIntentForPackage(mgr)?.let { startActivity(it) } }
             }
             hasEmbeddedShizuku() -> {
+                shizukuTv.setTextColor(LAV); shizukuTv.typeface = Typeface.DEFAULT
                 shizukuTv.text = "Shizuku bu uygulamanın içinde hazır; internet gerekmez. Tek dokunuşla kurun, " +
                     "sonra Shizuku'yu açıp başlatın.$xiaomi"
                 shizukuBtn.text = "Shizuku'yu kur"
@@ -603,6 +607,7 @@ class MainActivity : Activity() {
                 shizukuBtn.setOnClickListener { installEmbeddedShizuku() }
             }
             else -> {
+                shizukuTv.setTextColor(LAV); shizukuTv.typeface = Typeface.DEFAULT
                 shizukuTv.text = "Normal yöntem bu telefonda yetmezse Shizuku gerekir. Shizuku-Next'i indirip kurun; " +
                     "telefon her açıldığında Wi-Fi olmadan da kendiliğinden başlayabilir.$xiaomi"
                 shizukuBtn.text = "Shizuku-Next'i indir"
