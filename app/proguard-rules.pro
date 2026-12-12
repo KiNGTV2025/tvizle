@@ -93,3 +93,24 @@
 # için standart uyarıları sustur.
 -dontwarn kotlin.**
 -dontwarn kotlinx.coroutines.**
+
+# ── Android Auto PROJECTION SDK (aauto.aar) ─────────────────────────────────
+# 27.5: araçta SİYAH EKRAN düzeltmesi. R8, SDK'nın CarActivity / CarActivityService /
+# android.support.car.* sınıflarını yeniden adlandırıp küçültüyordu; Google Play Hizmetleri
+# (GMS) araç hostu bu sınıflarla isim/yansıma (reflection) üzerinden konuşuyor. ManOs/HizliTV
+# (çalışan) derlemesi küçültmesiz olduğu için sorun yaşamıyordu. Bu kurallar SDK'yı olduğu gibi bırakır.
+-keep class com.google.android.apps.auto.sdk.** { *; }
+-keep class com.google.android.gms.car.** { *; }
+-keep class android.support.car.** { *; }
+-keep class android.support.v4.** { *; }
+-keep class * extends com.google.android.apps.auto.sdk.CarActivity { *; }
+-keep class * extends com.google.android.apps.auto.sdk.CarActivityService { *; }
+-keep class com.umitm0d.tvizle.UmitProjectionService { *; }
+-keep class com.umitm0d.tvizle.UmitProjectionActivity { *; }
+-keep class com.umitm0d.tvizle.CarKeepAliveService { *; }
+-dontwarn com.google.android.apps.auto.sdk.**
+-dontwarn com.google.android.gms.car.**
+-dontwarn android.support.car.**
+# SDK'nın tamamı artık korunduğu için, SDK'nın başvurup da projede olmayan (kullanılmayan) sınıfları derlemeyi
+# "Missing class" ile kırmasın.
+-ignorewarnings

@@ -131,7 +131,13 @@ class CarMainActivity : MainActivity() {
             ViewGroup.LayoutParams.MATCH_PARENT,
             ViewGroup.LayoutParams.MATCH_PARENT
         ))
+        r.visibility = android.view.View.VISIBLE
+        r.requestLayout()
         CarKeepAliveService.start(applicationContext)
+        // Etkinlik telefonda görünür kalmasın (kök araç penceresine taşındı); telefon kilit/önceki ekranına dönsün.
+        uiHandler.postDelayed({
+            if (!isFinishing && !isDestroyed) runCatching { moveTaskToBack(true) }
+        }, 500L)
         android.util.Log.i("UmitCar", "WebView/video kökü Projection Activity penceresine taşındı")
         return true
     }
