@@ -207,6 +207,16 @@ function def(o,k,v){try{Object.defineProperty(o,k,{get:function(){return v},conf
 try{d.hasFocus=function(){return true;};}catch(e){}
 def(d,'hidden',false);def(d,'visibilityState','visible');
 d.addEventListener('DOMContentLoaded',function(){try{d.documentElement.classList.add('umit-car');}catch(e){}});
+// 27.9: arayüz telefon yoğunluğunda ~580 CSS px'e sıkışıp sağdan kesiliyordu. Araç penceresinde sayfa SABİT bir CSS genişliğinde
+// (CAR_CSS_W) kurulur ve pencereye sığdırılır (viewport meta; sayfanın kendi meta'sı sonradan gelirse yeniden ezilir).
+var CAR_CSS_W=1100;
+function fixVp(){try{var h=d.head||d.documentElement;var m=d.querySelector('meta[name=viewport]');
+ if(!m){m=d.createElement('meta');m.setAttribute('name','viewport');h.appendChild(m);}
+ var want='width='+CAR_CSS_W+',initial-scale=1';
+ if(m.getAttribute('content')!==want)m.setAttribute('content',want);}catch(e){}}
+fixVp();
+try{new MutationObserver(fixVp).observe(d.head||d.documentElement,{childList:true,subtree:true,attributes:true,attributeFilter:['content']});}catch(e){}
+[100,400,1200,3000].forEach(function(ms){setTimeout(fixVp,ms);});
 var t=null;
 function settle(){clearTimeout(t);t=setTimeout(function(){
  try{var a=d.activeElement;var tg=a&&a.tagName;if(a&&a!==d.body&&tg!=='INPUT'&&tg!=='TEXTAREA'&&a.blur)a.blur();}catch(e){}
