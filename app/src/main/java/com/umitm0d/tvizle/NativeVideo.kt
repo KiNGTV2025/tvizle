@@ -637,7 +637,7 @@ class NativeVideo(
     fun load(url: String, ua: String, referer: String, startMs: Long, autoplay: Boolean, kind: String) {
         lastReqUrl = url
         // 29.4: telefonda kanal hangi yoldan değişirse değişsin (tam ekran dahil) araçtaki örnek de aynı kanala geçer.
-        if (act is MainActivity && act !is CarMainActivity) runCatching { act.mirrorLoadToCar(url, ua, referer, startMs, autoplay, kind) }
+        (act as? MainActivity)?.let { m -> if (m !is CarMainActivity) runCatching { m.mirrorLoadToCar(url, ua, referer, startMs, autoplay, kind) } }
         val gen = ++resolveGen
         proactiveRefreshGen++
         handler.removeCallbacks(proactiveVavooRefresh)
