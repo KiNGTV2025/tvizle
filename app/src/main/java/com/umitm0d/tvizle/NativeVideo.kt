@@ -594,8 +594,8 @@ class NativeVideo(
                 .setTargetOffsetMs(12_000)
                 .setMinOffsetMs(8_000)
                 .setMaxOffsetMs(30_000)
-                .setMinPlaybackSpeed(1.0f)
-                .setMaxPlaybackSpeed(1.0f)
+                .setMinPlaybackSpeed(0.97f)
+                .setMaxPlaybackSpeed(1.03f)
                 .build())
         }
         if (isHls && vavooSrc.isNotBlank()) {
@@ -1355,9 +1355,9 @@ class NativeVideo(
             guard4k()
             adaptiveWatchdog()
             if ((vavooMidRetries > 0 || vavooRetried) && readyStableAt != 0L && android.os.SystemClock.elapsedRealtime() - readyStableAt > 30000L) { vavooMidRetries = 0; vavooRetried = false }
-            // 4K'da 250/750 ms durum mesajları eski WebView'de gereksiz JS/layout işi oluşturur.
-            // Oynatma kontrolü aynı kalır; yalnızca arayüz durum senkronu 1 sn'ye çıkar.
-            handler.postDelayed(this, if ((player?.videoSize?.height ?: 0) >= 2000) 1000L else statusTickMs)
+            // 30.5 davranışı: sabit durum yenileme aralığı. 4K'da gereksiz gecikme ve
+            // durum güncelleme sıçramalarının görüntüde titreşim oluşturmasını önle.
+            handler.postDelayed(this, statusTickMs)
         }
     }
 
