@@ -70,13 +70,46 @@ object CrashReporter {
         }
     }
 
+    /** Üyelik doğrulama sonucu, uygulama oturumunun running/clean durumundan bağımsız tutulur. */
+    fun setMembershipVerification(ctx: Context, state: String, detail: String, uid: String) {
+        val safeState = state.takeIf { it in setOf("pending", "verified", "denied", "unverified", "no_login") } ?: "unverified"
+        val safeDetail = cleanMember(detail, 240)
+        val safeUid = cleanMember(uid, 128)
+        synchronized(lock) {
+            runCatching {
+                val committed = ctx.getSharedPreferences(MEMBER_PREFS, Context.MODE_PRIVATE).edit()
+                    .putString("verification_state", safeState)
+                    .putString("verification_detail", safeDetail)
+                    .putString("verification_uid", safeUid)
+                    .commit()
+                if (committed) {
+                    val f = file(ctx, SESSION)
+                    if (f.exists()) {
+                        val j = JSONObject(f.readText())
+                            .put("membershipVerificationState", safeState)
+                            .put("membershipVerificationDetail", safeDetail)
+                            .put("membershipVerificationUid", safeUid)
+                        f.writeText(j.toString())
+                    }
+                }
+            }
+        }
+    }
+
     fun clearMemberIdentity(ctx: Context) {
         synchronized(lock) {
             runCatching {
-                ctx.getSharedPreferences(MEMBER_PREFS, Context.MODE_PRIVATE).edit().clear().commit()
+                ctx.getSharedPreferences(MEMBER_PREFS, Context.MODE_PRIVATE).edit()
+                    .clear().putString("verification_state", "no_login")
+                    .putString("verification_detail", "Üyelik oturumu bulunamadı")
+                    .putString("verification_uid", "").commit()
                 file(ctx, MEMBER_FILE).delete()
                 val f = file(ctx, SESSION)
-                if (f.exists()) f.writeText(JSONObject(f.readText()).put("member", JSONObject.NULL).toString())
+                if (f.exists()) f.writeText(JSONObject(f.readText())
+                    .put("member", JSONObject.NULL)
+                    .put("membershipVerificationState", "no_login")
+                    .put("membershipVerificationDetail", "Üyelik oturumu bulunamadı")
+                    .put("membershipVerificationUid", "").toString())
             }
         }
     }
@@ -107,6 +140,9 @@ object CrashReporter {
             .put("stage", "application_start")
             .put("member", runCatching { savedMember(ctx) }.getOrNull() ?: JSONObject.NULL)
             .put("memberIdentityState", if (runCatching { savedMember(ctx)?.optString("uid").orEmpty().isNotBlank() }.getOrDefault(false)) "saved_identity_available" else "waiting_for_web_membership_sync")
+            .put("membershipVerificationState", ctx.getSharedPreferences(MEMBER_PREFS, Context.MODE_PRIVATE).getString("verification_state", "not_checked") ?: "not_checked")
+            .put("membershipVerificationDetail", ctx.getSharedPreferences(MEMBER_PREFS, Context.MODE_PRIVATE).getString("verification_detail", "") ?: "")
+            .put("membershipVerificationUid", ctx.getSharedPreferences(MEMBER_PREFS, Context.MODE_PRIVATE).getString("verification_uid", "") ?: "")
             .put("events", JSONArray())
             .put("state", "running")
     }

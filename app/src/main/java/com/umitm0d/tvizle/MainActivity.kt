@@ -656,6 +656,11 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
                 if (!trustedForBridge()) return
                 runCatching { CrashReporter.clearMemberIdentity(this@MainActivity) }
             }
+            @JavascriptInterface
+            fun setMembershipVerification(state: String, detail: String, uid: String) {
+                if (!trustedForBridge()) return
+                runCatching { CrashReporter.setMembershipVerification(this@MainActivity, state, detail, uid) }
+            }
         }, "UmitCrash")
         // Otomatik çökme raporu: önceki oturum beklenmedik bittiyse raporu kuyruğa alıp arka planda gönder.
         CrashReporter.begin(this)

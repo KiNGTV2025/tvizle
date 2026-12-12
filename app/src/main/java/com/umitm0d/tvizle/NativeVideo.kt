@@ -107,10 +107,14 @@ class NativeVideo(
             id.contains("mondrian") || id.contains("google tv")
     }
     private var useTex = false
-    /** 4K'da TextureView kullanılsın mı? Varsayılan EVET; prefs "tex4k"="off" ise eski v18.7 (SurfaceView) davranışı. */
+    /**
+     * 4K'da TextureView GPU kompozitine 4K kare kopyalar; eski Amlogic/Android 8 TV box'larda
+     * bu, WebView arayüzünü kilitleyip ses-görüntü kaymasına yol açabiliyor. Varsayılan SurfaceView.
+     * Yalnız kullanıcı açıkça tex4k=on seçerse veya cihaz modeli TextureView gerektiriyorsa açılır.
+     */
     private fun tex4kAllowed(): Boolean = runCatching {
-        !"off".equals(act.getSharedPreferences("umittv", android.content.Context.MODE_PRIVATE).getString("tex4k", "on"), ignoreCase = true)
-    }.getOrDefault(true)
+        "on".equals(act.getSharedPreferences("umittv", android.content.Context.MODE_PRIVATE).getString("tex4k", "off"), ignoreCase = true)
+    }.getOrDefault(false)
     private var droppedAt4k = 0
     private var capped4k = false
     private val vview: View get() = if (useTex) (tex ?: surface) else surface
@@ -320,6 +324,8 @@ class NativeVideo(
     private var preferSw = false   // İlk deneme donanım; kare gelmezse aynı kaynak yazılım dekoderle yeniden kurulur.; eski "sw" tercihi yok sayılır
     private var hwRebuilds = 0   // donanım dekoder çökerse oynatıcıyı yeniden kurma sayısı (yüklemeye başına en çok 2)
     private var decName = ""
+    private var audioDecName = ""
+    private var lastAudioUnderrunLogAt = 0L
     private var lastDiag = ""
     private var firstFrame = false
     private var readySince = 0L
@@ -418,9 +424,9 @@ class NativeVideo(
                 // donduruyordu (kanal "donarak" oynuyor, kumanda yanıt vermiyor). Bu cihazlarda SurfaceView (donanım katmanı)
                 // kalır; TextureView yalnızca Mi Box gibi gerçekten gereken cihazlarda / görüntü ayarı açıkken / kare hatası
                 // algılandığında (forceTex) kullanılır.
-                // v19.11: 4K'da SurfaceView (donanım overlay) yolu Onvo gibi TV'lerde yeşil/mor şeritli bozuk görüntü veriyor.
-                // 4K her zaman TextureView (GPU yolu) ile çizilir (v18.7 öncesi çalışan davranış). SurfaceView'e dönüş yalnızca
-                // prefs "tex4k"="off" ile elle seçilir. Zayıf TV'de kasma olursa tick() 1080p'ye düşürür (renk bozulmadan).
+                // 4K'da varsayılan SurfaceView: donanım overlay doğrudan ekrana gider ve WebView/GPU'ya
+                // 4K kare kopyalanmaz. Eski Amlogic kutularda TextureView UI donması ve A/V drift üretebiliyordu.
+                // Xiaomi/Mi Box gibi bilinen SurfaceView sorunu olan cihazlarda veya açık kullanıcı tercihiyle TextureView.
                 if (videoSize.height >= 2000) setTexture(tex4kAllowed() || prefersTextureView() || forceTex || fxOn)
                 else if (videoSize.height in 1..1500) setTexture(prefersTextureView() || forceTex || fxOn)
                 if (videoSize.height > 0) runCatching {
@@ -455,7 +461,8 @@ class NativeVideo(
                 try {   // teşhis: hangi dekoder, hangi biçim/çözünürlük (sayfada kısa bildirim olarak görünür)
                     val f = player?.videoFormat
                     val d = (f?.sampleMimeType ?: "?").removePrefix("video/") + " " + (f?.width ?: 0) + "x" + (f?.height ?: 0) +
-                        " | " + (if (decName.isEmpty()) "?" else decName) + (if (preferSw || DecoderTweaks.isSwName(decName)) " [SW]" else " [HW]")
+                        " | " + (if (decName.isEmpty()) "?" else decName) + (if (preferSw || DecoderTweaks.isSwName(decName)) " [SW]" else " [HW]") +
+                        " | Ses: " + (if (audioDecName.isEmpty()) "?" else audioDecName)
                     if (d != lastDiag) { lastDiag = d; send(JSONObject().put("t", "dbg").put("m", d)) }
                 } catch (_: Throwable) {}
             }
@@ -480,6 +487,19 @@ class NativeVideo(
             }
             override fun onAudioCodecError(eventTime: AnalyticsListener.EventTime, audioCodecError: Exception) {
                 healAudio("ses dekoder hatası")
+            }
+            override fun onAudioDecoderInitialized(eventTime: AnalyticsListener.EventTime, decoderName: String,
+                                                   initializedTimestampMs: Long, initializationDurationMs: Long) {
+                audioDecName = decoderName
+                lastDiag = "" // yeni ses dekoderini sonraki ilk-kare tanı kaydına ekle
+            }
+            override fun onAudioUnderrun(eventTime: AnalyticsListener.EventTime, bufferSize: Int,
+                                         bufferSizeMs: Long, elapsedSinceLastFeedMs: Long) {
+                val now = android.os.SystemClock.elapsedRealtime()
+                if (now - lastAudioUnderrunLogAt > 5000L) {
+                    lastAudioUnderrunLogAt = now
+                    send(JSONObject().put("t", "dbg").put("m", "Ses tamponu yetişemedi: ${bufferSizeMs}ms / besleme gecikmesi ${elapsedSinceLastFeedMs}ms"))
+                }
             }
             override fun onVideoDecoderInitialized(eventTime: AnalyticsListener.EventTime, decoderName: String,
                                                    initializedTimestampMs: Long, initializationDurationMs: Long) {
@@ -577,8 +597,8 @@ class NativeVideo(
                 .setTargetOffsetMs(12_000)
                 .setMinOffsetMs(8_000)
                 .setMaxOffsetMs(30_000)
-                .setMinPlaybackSpeed(0.97f)
-                .setMaxPlaybackSpeed(1.03f)
+                .setMinPlaybackSpeed(1.0f)
+                .setMaxPlaybackSpeed(1.0f)
                 .build())
         }
         if (isHls && vavooSrc.isNotBlank()) {
@@ -1338,7 +1358,9 @@ class NativeVideo(
             guard4k()
             adaptiveWatchdog()
             if ((vavooMidRetries > 0 || vavooRetried) && readyStableAt != 0L && android.os.SystemClock.elapsedRealtime() - readyStableAt > 30000L) { vavooMidRetries = 0; vavooRetried = false }
-            handler.postDelayed(this, statusTickMs)
+            // 4K'da 250/750 ms durum mesajları eski WebView'de gereksiz JS/layout işi oluşturur.
+            // Oynatma kontrolü aynı kalır; yalnızca arayüz durum senkronu 1 sn'ye çıkar.
+            handler.postDelayed(this, if ((player?.videoSize?.height ?: 0) >= 2000) 1000L else statusTickMs)
         }
     }
 
