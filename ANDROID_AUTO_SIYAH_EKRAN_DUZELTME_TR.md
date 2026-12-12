@@ -55,12 +55,3 @@ Android Auto yalnızca Installed by = com.android.vending olanları listeler (bu
 Düzeltme: `MainActivity.installApk` artık Kurulum'daki "klasik yöntem" ile aynı intent'i kullanır (ACTION_INSTALL_PACKAGE +
 EXTRA_INSTALLER_PACKAGE_NAME=com.android.vending); açılamazsa eski yola döner.
 Mevcut kurulu 27.x için: Kurulum Merkezi → "GÜNCELLEMEYİ KONTROL ET" → GÜNCELLE / "Normal yöntem ile dene" ile bir kez yeniden kurun.
-
----
-# Ek (27.9): Araçta sıkışık arayüz
-Belirti: arayüz araç penceresinde üst çubuk/sağ taraf kesilmiş, öğeler üst üste. Neden: WebView telefonun yoğunluğuyla kurulup araç
-penceresine taşındığı için sayfa yalnızca ~580 CSS px genişlikte düzenleniyordu. Düzeltme: `CarMainActivity.CAR_JS` içine sabit
-viewport (`CAR_CSS_W = 1100`) eklendi; sayfa 1100 CSS px'te düzenlenip pencereye sığdırılır. Yazı çok küçük/büyükse
-`CAR_CSS_W` değerini değiştirin (900 = daha büyük yazı, 1300 = daha küçük).
-Tam ekran notu: sağdaki "Açık uygulama yok" sütunu Android Auto'nun kendi widget alanıdır; bu SDK (CarActivity) uygulamaya yalnızca
-sol bölmeyi verir, pencere boyutunu uygulama belirleyemez.

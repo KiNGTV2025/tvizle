@@ -209,18 +209,14 @@ class CarMirror(private val ctx: CarContext) : SurfaceCallback {
     }
 
     override fun onVisibleAreaChanged(visibleArea: Rect) {
-        val r = Rect(visibleArea)
-        if (r.width() >= 200 && r.height() >= 150) {
-            // Host üstteki "Çıkış" şeridini ve alt boşluğu görünür alandan düşüyor; bu yüzden yayının üstünde/altında
-            // siyah bant kalıyordu. Dikeyde TÜM yüzeyi kullan: "Çıkış" düğmesini host yayının ÜSTÜNE çizer.
-            // Yatayda host'un alanı korunur (soldaki simge çubuğu / bölünmüş ekranda diğer bölme).
-            if (hgt > 0) { r.top = 0; r.bottom = hgt }
-            visible = r
-        } else {
-            visible = null   // anlamsız/boş alan: tam ekran
-        }
-        Log.i(TAG, "görünür alan: $visibleArea -> pencere: $visible (yüzey ${w}x$hgt)")
-        CarMainActivity.current?.applyVisibleArea(visible)
+        // Android Auto bazı ana ünitelerde visibleArea değerini yalnızca daraltılmış uygulama
+        // sütunu olarak bildiriyor. Bu Rect'i Presentation penceresine uygularsak WebView de
+        // o sütuna sıkışıyor ve ekranın sağ tarafı siyah/başka uygulama alanı olarak kalıyor.
+        // ÜmitTV video oynatıcı olduğundan tam SurfaceContainer alanını kullanmalı. null,
+        // CarPresentation.applyArea() içinde MATCH_PARENT (tam sanal ekran) anlamına gelir.
+        visible = null
+        Log.i(TAG, "host görünür alanı: $visibleArea; ÜmitTV tam yüzeye genişletildi (${w}x$hgt)")
+        CarMainActivity.current?.applyVisibleArea(null)
     }
     override fun onStableAreaChanged(stableArea: Rect) {}
 
