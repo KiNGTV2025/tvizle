@@ -63,7 +63,6 @@ class CarMirror(private val ctx: CarContext) : SurfaceCallback {
     private fun diag() {
         val m = "yüzey ${w}x$hgt dpi=$dpi | görünür=${lastVis?.toShortString() ?: "-"} | kararlı=${lastStable?.toShortString() ?: "-"}"
         Log.i(TAG, "TANI $m")
-        runCatching { CarToast.makeText(ctx, m, CarToast.LENGTH_LONG).show() }
     }
     private var vd: VirtualDisplay? = null
     private var w = 0
@@ -234,7 +233,7 @@ class CarMirror(private val ctx: CarContext) : SurfaceCallback {
         Log.i(TAG, "host görünür alanı: $visibleArea; ÜmitTV tam yüzeye genişletildi (${w}x$hgt)")
         CarMainActivity.current?.applyVisibleArea(null)
     }
-    override fun onStableAreaChanged(stableArea: Rect) { lastStable = Rect(stableArea); h.removeCallbacks(diagRun); h.postDelayed(diagRun, 1500L) }
+    override fun onStableAreaChanged(stableArea: Rect) { lastStable = Rect(stableArea);  }
     private val diagRun = Runnable { diag() }
 
     // ───── Dokunuş aktarımı ─────

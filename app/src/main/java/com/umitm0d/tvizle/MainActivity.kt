@@ -1081,8 +1081,10 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
         runCatching {
             if (android.provider.Settings.canDrawOverlays(this)) return
             val sp = getSharedPreferences("umittv", MODE_PRIVATE)
-            if (sp.getBoolean("overlay_asked", false)) return
-            sp.edit().putBoolean("overlay_asked", true).apply()
+            // 28.8: izin verilmeden araç tam ekran girişi siyah kalıyordu; tek seferlik değil, en çok 4 açılışta sor.
+            val asked = sp.getInt("overlay_asked_n", 0)
+            if (asked >= 4) return
+            sp.edit().putInt("overlay_asked_n", asked + 1).apply()
             toast("Araçta açılması için ÜmitTV'ye \"Diğer uygulamaların üzerinde göster\" izni verin")
             startActivity(Intent(android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION, android.net.Uri.parse("package:$packageName")))
         }

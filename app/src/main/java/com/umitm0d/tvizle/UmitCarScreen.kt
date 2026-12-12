@@ -1,8 +1,6 @@
 package com.umitm0d.tvizle
 
 import android.graphics.Color
-import android.Manifest
-import android.content.pm.PackageManager
 import androidx.car.app.AppManager
 import androidx.car.app.CarContext
 import androidx.car.app.CarToast
@@ -55,31 +53,22 @@ class UmitCarScreen(ctx: CarContext) : Screen(ctx) {
     }
 
     private fun fullTemplate(): Template {
-        // 28.5: ÜmitAuto gibi yalnızca simgeli eylem (başlıklı eylem bazı host sürümlerinde reddediliyor olabilir)
+        // Yalnızca simgeli çıkış eylemi (başlıklı eylem bazı host sürümlerinde reddediliyor).
         val exit = Action.Builder()
             .setIcon(CarIcon.Builder(IconCompat.createWithResource(carContext, R.drawable.ic_pl_close)).build())
             .setOnClickListener { carContext.finishCarApp() }
             .build()
-        // Harita / tam ekran düğmesi (yalnızca simge): bölünmüş modda solda TV, sağda yerleşik navigasyon.
-        val split = CarMirror.split
-        val toggle = Action.Builder()
-            .setIcon(CarIcon.Builder(IconCompat.createWithResource(carContext, if (split) R.drawable.ic_car_full else R.drawable.ic_car_split)).build())
-            .setOnClickListener {
-                val on = !CarMirror.split
-                if (on && carContext.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
-                    runCatching { CarToast.makeText(carContext, "Konum izni yok: telefonda Ayarlar > Uygulamalar > ÜmitTV > İzinler", CarToast.LENGTH_LONG).show() }
-                }
-                CarMirror.setSplitMode(carContext.applicationContext, on)
-                invalidate()
-            }
-            .build()
-        CarLog.w(carContext, "şablon: tam şablon kuruluyor")
-        return NavigationTemplate.Builder()
+        CarLog.w(carContext, "şablon: tam şablon kuruluyor (API=${carContext.carAppApiLevel})")
+        // 28.8: Bu sürüm yalnızca tam ekran video oynatıcıdır; bölünmüş harita düğmesi kaldırıldı (CarMainActivity zaten
+        // bölünmüş modu her açılışta kapatıyor). PAN / panModeListener Car API 2+ ister: eski host'ta şablon reddedilip
+        // "beklenmedik hata" verdiği için yalnızca destekleniyorsa eklenir.
+        val b = NavigationTemplate.Builder()
             .setBackgroundColor(CarColor.createCustom(Color.BLACK, Color.BLACK))
             .setActionStrip(ActionStrip.Builder().addAction(exit).build())
-            .setPanModeListener { on -> CarLog.w(carContext, "pan modu: $on") }
-            // Haritayı aç/kapat + kaydırma için "pan" modu (liste/harita kaydırmak için önce pan'a dokun)
-            .setMapActionStrip(ActionStrip.Builder().addAction(toggle).addAction(Action.PAN).build())
-            .build()
+        if (carContext.carAppApiLevel >= 2) {
+            b.setPanModeListener { on -> CarLog.w(carContext, "pan modu: $on") }
+            b.setMapActionStrip(ActionStrip.Builder().addAction(Action.PAN).build())
+        }
+        return b.build()
     }
 }
