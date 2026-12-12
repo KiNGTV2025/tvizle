@@ -87,23 +87,24 @@ object DecoderTweaks {
                 enableFloatOutput: Boolean,
                 enableAudioOutputPlaybackParameters: Boolean
             ): AudioSink? {
-                // TV/Box ses yolunu değiştirme. Telefonlarda LoudnessEnhancer OEM'e göre
-                // etkisiz kalabildiği için PCM seviyesinde kontrollü yükseltme kullan.
-                if (isTv(context)) return AvSyncAudioSink(ctx, super.buildAudioSink(
-                    context, enableFloatOutput, enableAudioOutputPlaybackParameters
-                )!!)
-                // 28.1: Araçta (Android Auto) ses sade yoldan gitsin: PCM yükseltici, float çıkış ve
-                // AudioTrack hız parametreleri araç ses rotasında "ses çıkışı hatası" üretiyordu.
+                // 30.2: Tüm cihazlarda çızırtısız otomatik kazanç (AutoGainProcessor). Kazanç PCM'de, oynatıcı
+                // sesinden ÖNCE uygulanır; kumanda/uygulama ses +/- yine sesi kısıp açar.
+                // AC3/DTS HDMI passthrough'da işlemci devre dışı kalır (ses AVR/TV'ye ham gider).
+                if (isTv(context)) return AvSyncAudioSink(ctx, DefaultAudioSink.Builder(context)
+                    .setEnableFloatOutput(enableFloatOutput)
+                    .setEnableAudioOutputPlaybackParameters(enableAudioOutputPlaybackParameters)
+                    .setAudioProcessors(arrayOf(AutoGainProcessor(4f)))
+                    .build())
+                // 28.1: Araçta sade yol: float çıkış ve AudioTrack hız parametreleri kapalı.
                 if (ctx is CarMainActivity) return AvSyncAudioSink(ctx, DefaultAudioSink.Builder(context)
                     .setEnableFloatOutput(false)
                     .setEnableAudioOutputPlaybackParameters(false)
-                    // 29.8: araç hoparlöründe ses kısıktı; telefondakinden daha ılımlı (≈+11 dB) kompresörlü yükseltme
-                    .setAudioProcessors(arrayOf(PhoneAudioBoostProcessor(3.5f)))
+                    .setAudioProcessors(arrayOf(AutoGainProcessor(5f)))
                     .build())
                 return AvSyncAudioSink(ctx, DefaultAudioSink.Builder(context)
                     .setEnableFloatOutput(enableFloatOutput)
                     .setEnableAudioOutputPlaybackParameters(enableAudioOutputPlaybackParameters)
-                    .setAudioProcessors(arrayOf(PhoneAudioBoostProcessor()))
+                    .setAudioProcessors(arrayOf(AutoGainProcessor(6f)))
                     .build())
             }
         }.forceDisableMediaCodecAsynchronousQueueing()

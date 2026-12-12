@@ -268,7 +268,26 @@ class CarMirror(private val ctx: CarContext) : SurfaceCallback {
         cy = (cy - distanceY).coerceIn(0f, (hgt - 1).toFloat())
         inject(MotionEvent.ACTION_MOVE, cx, cy)
         h.removeCallbacks(upRun)
-        h.postDelayed(upRun, 180)
+        h.postDelayed(upRun, 260)
+    }
+
+    /** 29.10: Host hızlı kaydırmayı (flick) onScroll yerine onFling olarak gönderir; eskiden yok sayılıyordu → listeler (Ayarlar) kaymıyordu.
+     *  Hızdan kısa bir parmak hareketi üretilip sayfaya aktarılır. */
+    override fun onFling(velocityX: Float, velocityY: Float) {
+        endDrag()
+        val dx = (velocityX * 0.18f).coerceIn(-w * 0.6f, w * 0.6f)
+        val dy = (velocityY * 0.18f).coerceIn(-hgt * 0.6f, hgt * 0.6f)
+        if (kotlin.math.abs(dx) < 4f && kotlin.math.abs(dy) < 4f) return
+        val sx = cx; val sy = cy
+        val steps = 8
+        inject(MotionEvent.ACTION_DOWN, sx, sy)
+        for (i in 1..steps) {
+            val t = i / steps.toFloat()
+            h.postDelayed({
+                inject(MotionEvent.ACTION_MOVE, (sx + dx * t).coerceIn(0f, (w - 1).toFloat()), (sy + dy * t).coerceIn(0f, (hgt - 1).toFloat()))
+            }, 16L * i)
+        }
+        h.postDelayed({ inject(MotionEvent.ACTION_UP, (sx + dx).coerceIn(0f, (w - 1).toFloat()), (sy + dy).coerceIn(0f, (hgt - 1).toFloat())) }, 16L * (steps + 1))
     }
 
     fun release() {

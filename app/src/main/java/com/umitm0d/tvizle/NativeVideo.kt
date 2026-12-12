@@ -1218,13 +1218,15 @@ class NativeVideo(
         if (c <= 0.004f) return 0f
         return Math.max(Math.pow(c.toDouble(), 1.5).toFloat(), 0.012f)
     }
+    /** 30.2: Uygulama sesi doğrusal (çift 1,5 üslü eğri sesi gereğinden fazla kısıyordu); %0 hâlâ tam sessiz. */
+    private fun appCurve(x: Float): Float { val c = x.coerceIn(0f, 1f); return if (c <= 0.004f) 0f else Math.max(c, 0.012f) }
     /** 29.8: Android Auto'da araç örneği açıkken telefondaki örnek sessiz kalır (ses yalnızca araç multimedyasından gelsin). */
     private fun yieldToCar(): Boolean {
         if (act is CarMainActivity) return false
         val c = CarMainActivity.current ?: return false
         return !c.isFinishing && !c.isDestroyed
     }
-    private fun applyVolume(p: ExoPlayer) { p.volume = if (muted || appMuted || yieldToCar()) 0f else (curve(volume) * curve(appGain)).coerceIn(0f, 1f) }
+    private fun applyVolume(p: ExoPlayer) { p.volume = if (muted || appMuted || yieldToCar()) 0f else (curve(volume) * appCurve(appGain)).coerceIn(0f, 1f) }
 
     // ───────────── Uygulama ses seviyesi (kumanda ses +/-/sessiz) + ses yükseltici ─────────────
     private val appPrefs by lazy { act.getSharedPreferences("umit_audio", android.content.Context.MODE_PRIVATE) }
