@@ -141,16 +141,41 @@ object DecoderTweaks {
  * Depo: araç → "umit_car"/"avdelay"; diğer → "umittv"/"avdelay". Çalışırken değişirse anında uygulanır.
  */
 object AvSync {
-    fun prefs(c: Context) = c.applicationContext.getSharedPreferences(if (c is CarMainActivity) "umit_car" else "umittv", Context.MODE_PRIVATE)
-    fun get(c: Context): Int = prefs(c).getInt("avdelay", if (c is CarMainActivity) 250 else 0).coerceIn(-1500, 1500)
-    fun set(c: Context, ms: Int) { prefs(c).edit().putInt("avdelay", ms.coerceIn(-1500, 1500)).apply() }
+    private const val UNINITIALIZED = Int.MIN_VALUE
+    @Volatile private var mainDelayMs = UNINITIALIZED
+    @Volatile private var carDelayMs = UNINITIALIZED
+
+    private fun isCar(c: Context) = c is CarMainActivity
+    fun prefs(c: Context) = c.applicationContext.getSharedPreferences(if (isCar(c)) "umit_car" else "umittv", Context.MODE_PRIVATE)
+
+    /** Audio clock sorgularında SharedPreferences okumamak için gecikmeyi bellekte tut. */
+    fun get(c: Context): Int {
+        val car = isCar(c)
+        val cached = if (car) carDelayMs else mainDelayMs
+        if (cached != UNINITIALIZED) return cached
+        // Bilinmeyen HDMI/Bluetooth/araç gecikmesine sabit 250 ms varsaymak dudak senkronunu bozabilir.
+        // Yeni kurulumda nötr başla; gerçek çıkış gecikmesi kalibrasyonla belirlenir.
+        val value = prefs(c).getInt("avdelay", 0).coerceIn(-1500, 1500)
+        if (car) carDelayMs = value else mainDelayMs = value
+        return value
+    }
+
+    fun set(c: Context, ms: Int) {
+        val value = ms.coerceIn(-1500, 1500)
+        if (isCar(c)) carDelayMs = value else mainDelayMs = value
+        prefs(c).edit().putInt("avdelay", value).apply()
+    }
 }
 
 @androidx.annotation.OptIn(UnstableApi::class)
 class AvSyncAudioSink(private val ctx: Context, sink: AudioSink) : ForwardingAudioSink(sink) {
     override fun getCurrentPositionUs(sourceEnded: Boolean): Long {
-        val p = super.getCurrentPositionUs(sourceEnded)
-        if (p == AudioSink.CURRENT_POSITION_NOT_SET) return p
-        return (p - AvSync.get(ctx) * 1000L).coerceAtLeast(0L)
+        val audioPositionUs = super.getCurrentPositionUs(sourceEnded)
+        if (audioPositionUs == AudioSink.CURRENT_POSITION_NOT_SET) return audioPositionUs
+
+        // Pozitif değer: ses geride → medya saati geriye alınır ve video kareleri bekletilir.
+        // Ses örneklerinin zaman damgaları değiştirilmez.
+        val correctionUs = AvSync.get(ctx).toLong() * 1_000L
+        return (audioPositionUs - correctionUs).coerceAtLeast(0L)
     }
 }

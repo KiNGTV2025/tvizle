@@ -323,6 +323,7 @@ class NativeVideo(
     private var decName = ""
     private var audioDecName = ""
     private var lastAudioUnderrunLogAt = 0L
+    private var lastVideoLateLogAt = 0L
     private var lastDiag = ""
     private var firstFrame = false
     private var readySince = 0L
@@ -478,6 +479,22 @@ class NativeVideo(
             }
             override fun onDroppedVideoFrames(eventTime: AnalyticsListener.EventTime, droppedFrames: Int, elapsedMs: Long) {
                 dropped += droppedFrames
+            }
+            override fun onVideoFrameProcessingOffset(
+                eventTime: AnalyticsListener.EventTime,
+                totalProcessingOffsetUs: Long,
+                frameCount: Int
+            ) {
+                if (frameCount <= 0) return
+                val averageOffsetMs = totalProcessingOffsetUs / frameCount / 1000L
+                val now = android.os.SystemClock.elapsedRealtime()
+                if (averageOffsetMs < -40L && now - lastVideoLateLogAt > 8000L) {
+                    lastVideoLateLogAt = now
+                    send(JSONObject().put("t", "dbg").put(
+                        "m",
+                        "GÖRÜNTÜ-DEKODER GECİKMESİ: ortalama ${averageOffsetMs}ms / ${frameCount} kare. Ses gecikmesinden ayrı video işleme sorunu."
+                    ))
+                }
             }
             override fun onAudioSinkError(eventTime: AnalyticsListener.EventTime, audioSinkError: Exception) {
                 healAudio("ses çıkışı hatası")

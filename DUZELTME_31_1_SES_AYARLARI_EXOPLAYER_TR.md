@@ -16,3 +16,10 @@ Sorun: "Yeni Özellikler" sayfasındaki ekolayzer, "Ölç" (kanal seviyesi), oto
 - AC3/DTS HDMI passthrough'da ses işlenmez (ham gider).
 
 Sürüm 31.1 / versionCode 3101. APK derlenmedi, cihazda test edilmedi.
+
+
+## 31.2 — A/V senkron tanı ve saat düzeltmesi
+- AvSync gecikmesi artık ses saati sorgusunda SharedPreferences'tan tekrar tekrar okunmaz; bellek önbelleği kullanılır. Ayar değişikliği anında etkinleşir ve kalıcı kaydedilir.
+- Gecikme düzeltmesi ses örneklerinin PTS değerlerini değiştirmez; ExoPlayer'ın ses medya saatini kaydırarak video renderer'ın kare sunum zamanını düzeltir.
+- Video kareleri hedef zamana 40 ms'den fazla geç yetişirse tanı kaydı üretilir. Ses tamponu underrun kaydıyla birlikte incelenerek ses yolu ve video dekoder sorunu ayrıştırılabilir.
+- Bu tanı, kaynak akışın hatalı PTS zaman damgalarını otomatik düzeltemez. Farklı yayınlarda farklı kayma varsa kanal/kaynak bazlı düzeltme gerekir.
