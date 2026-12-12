@@ -87,4 +87,30 @@ object ExoConfig {
             .setBackBuffer(0, false)
             .build()
     }
+
+    /**
+     * 30.2: Görüntü kalitesi. Varsayılan ExoPlayer ABR'si canlı yayında düşük kaliteyle başlayıp yüksek kaliteye geç
+     * ve temkinli çıkıyordu (bant genişliğinin %70'i, 10 sn tampon şartı, düşük başlangıç tahmini).
+     * Burada: yüksek başlangıç tahmini, bant genişliğinin %85'i, yüksek kaliteye 2 sn tamponla geçiş.
+     * Aşağı geçiş (ağ kötüleşince) korunur; büyük tampon (25 sn+) takılmayı zaten önler.
+     */
+    @OptIn(UnstableApi::class)
+    fun bandwidthMeter(context: Context): androidx.media3.exoplayer.upstream.DefaultBandwidthMeter {
+        val low = DevicePerformance.isLowEnd(context)
+        return androidx.media3.exoplayer.upstream.DefaultBandwidthMeter.Builder(context)
+            .setInitialBitrateEstimate(if (low) 6_000_000L else 12_000_000L)
+            .build()
+    }
+
+    @OptIn(UnstableApi::class)
+    fun trackSelector(context: Context): androidx.media3.exoplayer.trackselection.DefaultTrackSelector =
+        androidx.media3.exoplayer.trackselection.DefaultTrackSelector(
+            context,
+            androidx.media3.exoplayer.trackselection.AdaptiveTrackSelection.Factory(
+                2_000,    // minDurationForQualityIncreaseMs: eskiden 10 000
+                25_000,   // maxDurationForQualityDecreaseMs
+                25_000,   // minDurationToRetainAfterDiscardMs
+                0.85f     // bandwidthFraction: eskiden 0.7
+            )
+        )
 }

@@ -666,6 +666,8 @@ class PlayerActivity : Activity() {
         val loadControl = ExoConfig.loadControl(this)
         val p = ExoPlayer.Builder(this, renderers)
             .setLoadControl(loadControl)
+            .setBandwidthMeter(ExoConfig.bandwidthMeter(this))
+            .setTrackSelector(ExoConfig.trackSelector(this))
             .setAudioAttributes(
                 androidx.media3.common.AudioAttributes.Builder()
                     .setUsage(C.USAGE_MEDIA)

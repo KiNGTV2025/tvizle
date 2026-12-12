@@ -391,6 +391,8 @@ class NativeVideo(
         val loadControl = ExoConfig.loadControl(act)   // harici oynatıcıyla aynı tampon ayarı
         val p = ExoPlayer.Builder(act, renderers)
             .setLoadControl(loadControl)
+            .setBandwidthMeter(ExoConfig.bandwidthMeter(act))
+            .setTrackSelector(ExoConfig.trackSelector(act))
             .setAudioAttributes(AudioAttributes.Builder()
                 .setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), false) // false: audio focus'u yönetme; WebView ses/önizleme odak alınca ExoPlayer sesi %20'ye düşüp geri gelmiyordu
             .setHandleAudioBecomingNoisy(true)
@@ -704,7 +706,7 @@ class NativeVideo(
         val p = ensurePlayer()
         adaptiveEngine.beginSession()
         lastAdaptiveReportAt = 0L
-        curUrl = url; everReady = false; retries = 0; dropped = 0; droppedAt4k = 0; capped4k = false
+        curUrl = url; everReady = false; retries = 0; dropped = 0; droppedAt4k = 0; capped4k = false; win4kAt = 0L
         altTried = false; lastUa = ua; lastRef = referer; lastKind = kind
         configureVavooProxy(kind)
         firstFrame = false; readySince = 0L; swTried = false; hwRebuilds = 0; hasVideoTrack = false; readyStableAt = 0L; frameFix = 0
@@ -917,7 +919,8 @@ class NativeVideo(
     /** Sayfadan gelen en yüksek çözünürlük sınırı (0 = varsayılan: TV'de 1080p, telefonda sınırsız). */
     private var maxH = 0
     private fun applyCap(b: androidx.media3.common.TrackSelectionParameters.Builder): androidx.media3.common.TrackSelectionParameters.Builder =
-        if (maxH > 0) b.setMaxVideoSize(Int.MAX_VALUE, if (maxH >= 1080) 1088 else maxH)
+        if (capped4k) b.setMaxVideoSize(Int.MAX_VALUE, 1088)   // 30.2: kasma koruması devredeyken sayfa 4K istese de 1080p'de kal
+        else if (maxH > 0) b.setMaxVideoSize(Int.MAX_VALUE, if (maxH >= 1080) 1088 else maxH)
         else DecoderTweaks.cap(act, b)
     fun setMaxHeight(h: Int) {
         maxH = if (h in 144..4320) h else 0
@@ -1366,19 +1369,32 @@ class NativeVideo(
         }
     }
 
-    /** Zayıf TV'de 4K TextureView çok kare düşürürse (kasma) çözünürlük sınırını 1080p'ye çek; renk bozulmaz, akıcılık gelir.
+    /** 4K kasma koruması (30.2): TV/box'ta 4K yayında kare kaybı sürekli yüksekse (kasma/donma + ses-görüntü kayması)
+     *  çözünürlük sınırı bu yayın için 1080p'ye çekilir. Eskiden yalnızca zayıf TV'de ve kullanıcı 4K seçmemişken çalışıyordu;
+     *  şimdi her TV/box'ta ve sayfa 4K'ya izin verse bile devrede. Kapatmak için prefs "umittv"/"auto1080" = "off".
      *  Yalnızca birden çok kalite sunan (adaptif) yayınlarda etkilidir; tek 4K kalite varsa değişmez. */
+    private var win4kAt = 0L
+    private var win4kDrop = 0
     private fun guard4k() {
         val p = player ?: return
-        if (capped4k || maxH > 0 || !useTex || !firstFrame) return
-        if (p.videoSize.height < 2000) { droppedAt4k = dropped; return }
-        if (dropped - droppedAt4k < 150) return
-        val lowTv = runCatching { DecoderTweaks.isTv(act) && DevicePerformance.isLowEnd(act) }.getOrDefault(false)
-        if (!lowTv) { droppedAt4k = dropped; return }
+        if (capped4k || !firstFrame) return
+        if (maxH in 1..1999) return
+        if (p.videoSize.height < 2000) { droppedAt4k = dropped; win4kAt = 0L; return }
+        val tv = runCatching { DecoderTweaks.isTv(act) }.getOrDefault(false)
+        val auto = runCatching {
+            !"off".equals(act.getSharedPreferences("umittv", android.content.Context.MODE_PRIVATE).getString("auto1080", "on"), ignoreCase = true)
+        }.getOrDefault(true)
+        if (!tv || !auto) { droppedAt4k = dropped; return }
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (win4kAt == 0L) { win4kAt = now + 3000L; win4kDrop = dropped; return }   // ilk 3 sn: dekoder ısınması, sayılmaz
+        if (now - win4kAt < 8000L) return
+        val d = dropped - win4kDrop
+        win4kAt = now; win4kDrop = dropped
+        if (d < 40 && dropped - droppedAt4k < 150) return   // 8 sn'de ≥40 (≈5 kare/sn) veya toplam ≥150 kare kaybı
         capped4k = true
         runCatching {
             p.trackSelectionParameters = p.trackSelectionParameters.buildUpon().setMaxVideoSize(Int.MAX_VALUE, 1088).build()
-            send(JSONObject().put("t", "dbg").put("m", "4K akıcı değil; 1080p'ye düşürüldü"))
+            send(JSONObject().put("t", "dbg").put("m", "4K akıcı değil (kare kaybı $d/8sn); 1080p'ye düşürüldü"))
         }
     }
 
