@@ -1,9 +1,6 @@
 package com.umitm0d.tvizle
 
-import android.Manifest
 import android.app.NotificationManager
-import android.content.pm.PackageManager
-import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -22,7 +19,6 @@ class CarMainActivity : MainActivity() {
     companion object {
         @Volatile
         var current: CarMainActivity? = null
-        private const val REQ_NAV_LOC = 7301
     }
 
     private var presentation: CarPresentation? = null
@@ -34,11 +30,10 @@ class CarMainActivity : MainActivity() {
     private var reattachCount = 0
     private var reattachWindowStart = 0L
 
-    /** 21.9: bölünmüş modun sağ paneli (yerleşik navigasyon). İlk açılışta tembel oluşturulur. */
+    /** Video oynatıcı projection ekranı; navigasyon paneli devre dışı. */
     private val navHolder by lazy { FrameLayout(this) }
     private var navView: CarNavView? = null
     private var surfaceOn = true
-    private var waitingPerm = false
 
     /** Telefon ekranı kapansa / başka uygulama öne gelse de yayın araç ekranında sürsün. */
     override val carHosted: Boolean get() = true
@@ -58,41 +53,9 @@ class CarMainActivity : MainActivity() {
         runCatching { window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) }
         runCatching { getSystemService(NotificationManager::class.java)?.cancel(CarMirror.NOTIF_ID) }
         CarMirror.loadSplit(applicationContext)
-        askLocationOnce()
+        // ÜmitTV Android Auto sürümü yalnızca video oynatıcıdır; eski bölünmüş navigasyon tercihini sıfırla.
+        CarMirror.setSplitMode(applicationContext, false)
         CarMirror.display?.let { if (it.isValid) attachToDisplay(it) }
-    }
-
-    /** Yerleşik navigasyon telefonun GPS'ini ve (sesli komut için) mikrofonunu kullanır: eksik izinler araç bağlanınca
-     *  telefonda sorulur (her biri en çok 2 kez). */
-    private fun askLocationOnce() {
-        if (Build.VERSION.SDK_INT < 23) return
-        val sp = getSharedPreferences("umit_car", MODE_PRIVATE)
-        val need = ArrayList<String>()
-        if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED &&
-            sp.getInt("loc_asked", 0) < 2) { need.add(Manifest.permission.ACCESS_FINE_LOCATION); sp.edit().putInt("loc_asked", sp.getInt("loc_asked", 0) + 1).apply() }
-        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED &&
-            sp.getInt("mic_asked", 0) < 2) { need.add(Manifest.permission.RECORD_AUDIO); sp.edit().putInt("mic_asked", sp.getInt("mic_asked", 0) + 1).apply() }
-        if (need.isEmpty()) return
-        waitingPerm = true
-        runCatching { requestPermissions(need.toTypedArray(), REQ_NAV_LOC) }
-            .onFailure { waitingPerm = false }
-        // Kullanıcı yanıtlamazsa telefon ekranında takılı kalmasın
-        Handler(Looper.getMainLooper()).postDelayed({
-            if (waitingPerm) {
-                waitingPerm = false
-                if (!isFinishing && !isDestroyed && presentation != null) runCatching { moveTaskToBack(true) }
-            }
-        }, 20000L)
-    }
-
-    override fun onRequestPermissionsResult(code: Int, perms: Array<out String>, res: IntArray) {
-        super.onRequestPermissionsResult(code, perms, res)
-        if (code != REQ_NAV_LOC) return
-        waitingPerm = false
-        applySplit(CarMirror.split)   // izin verildiyse konum akışı başlar
-        Handler(Looper.getMainLooper()).postDelayed({
-            if (!isFinishing && !isDestroyed && presentation != null) runCatching { moveTaskToBack(true) }
-        }, 500L)
     }
 
     /** Arayüz kökünü verilen sanal ekrandaki Presentation penceresine taşır. Ana iş parçacığında çağrılır. */
@@ -123,7 +86,7 @@ class CarMainActivity : MainActivity() {
             CarKeepAliveService.start(applicationContext)
             // Etkinlik telefonda görünür kalmasın: saydam tema + arka plana al (telefon kilidi/önceki ekran geri gelir).
             Handler(Looper.getMainLooper()).postDelayed({
-                if (!isFinishing && !isDestroyed && presentation != null && !waitingPerm) runCatching { moveTaskToBack(true) }
+                if (!isFinishing && !isDestroyed && presentation != null) runCatching { moveTaskToBack(true) }
             }, 500L)
             android.util.Log.i("UmitCar", "Arayüz Presentation'a taşındı; display=${d.displayId}")
         } catch (t: Throwable) {

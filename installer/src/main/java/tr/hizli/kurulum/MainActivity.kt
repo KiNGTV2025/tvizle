@@ -20,6 +20,7 @@ import android.view.View
 import android.view.WindowInsets
 import android.widget.Button
 import android.widget.LinearLayout
+import android.widget.ImageView
 import android.widget.ScrollView
 import android.widget.TextView
 import androidx.core.content.ContextCompat
@@ -340,11 +341,11 @@ class MainActivity : Activity() {
         resultCard.visibility = if (st == InstallUtils.AAStatus.NOT_INSTALLED) View.GONE else View.VISIBLE
         when (st) {
             InstallUtils.AAStatus.COMPATIBLE -> {
-                resultTv.text = "✅  Kurulum kaynağı uygun görünüyor"
+                resultTv.text = "Kurulum kaynağı uygun görünüyor"
                 resultTv.setTextColor(GREEN)
             }
             InstallUtils.AAStatus.INCOMPATIBLE -> {
-                resultTv.text = "❌  Android Auto bu kurulumu kabul etmiyor\n\n" + InstallUtils.sourceSummary(this, i.pkg)
+                resultTv.text = "Android Auto bu kurulumu kabul etmiyor\n\n" + InstallUtils.sourceSummary(this, i.pkg)
                 resultTv.setTextColor(RED)
             }
             InstallUtils.AAStatus.PENDING -> {
@@ -356,7 +357,7 @@ class MainActivity : Activity() {
 
         // Sorun tespiti: düğme her zaman görünür; uyumsuzsa rapor kendiliğinden yazılır
         diagBtn.visibility = View.VISIBLE
-        diagBtn.text = if (diagTv.visibility == View.VISIBLE) "🔎 Yeniden kontrol et" else "🔎 Telefonumu kontrol et"
+        diagBtn.text = if (diagTv.visibility == View.VISIBLE) "Yeniden kontrol et" else "Telefonumu kontrol et"
         if (st == InstallUtils.AAStatus.INCOMPATIBLE) showDiag()
 
         // Diğer yöntemler (sadece uyumsuzsa)
@@ -465,27 +466,56 @@ class MainActivity : Activity() {
         textSize = if (big) 22f else 17f
         setTextColor(Color.WHITE)
         if (big) typeface = Typeface.DEFAULT_BOLD
-        background = round(color, if (big) 20 else 14)
+        background = GradientDrawable(
+            GradientDrawable.Orientation.LEFT_RIGHT,
+            if (color == ACCENT) intArrayOf(0xFF9B6BFF.toInt(), 0xFF7545E8.toInt()) else intArrayOf(color, color)
+        ).apply { cornerRadius = dp(if (big) 22 else 16).toFloat() }
+        elevation = dp(2).toFloat()
         stateListAnimator = null
         setOnClickListener { click() }
-        layoutParams = LinearLayout.LayoutParams(-1, dp(if (big) 72 else 54)).apply { topMargin = dp(10) }
+        layoutParams = LinearLayout.LayoutParams(-1, dp(if (big) 68 else 52)).apply { topMargin = dp(12) }
     }
 
-    private fun card(title: String): LinearLayout = LinearLayout(this).apply {
+    private fun card(title: String, iconRes: Int? = null): LinearLayout = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
-        background = round(CARD)
-        setPadding(dp(18), dp(16), dp(18), dp(18))
+        background = GradientDrawable(
+            GradientDrawable.Orientation.TL_BR,
+            intArrayOf(0xFF261747.toInt(), 0xFF1D1436.toInt())
+        ).apply { cornerRadius = dp(22).toFloat(); setStroke(dp(1), 0xFF49336F.toInt()) }
+        setPadding(dp(18), dp(18), dp(18), dp(20))
+        elevation = dp(2).toFloat()
         layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(14) }
-        if (title.isNotEmpty()) addView(text(title, 18f, LAV, bold = true))
+        if (title.isNotEmpty()) {
+            val head = LinearLayout(this@MainActivity).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+            }
+            if (iconRes != null) {
+                val iv = ImageView(this@MainActivity).apply {
+                    setImageResource(iconRes)
+                    imageTintList = android.content.res.ColorStateList.valueOf(LAV)
+                    scaleType = ImageView.ScaleType.FIT_CENTER
+                }
+                head.addView(iv, LinearLayout.LayoutParams(dp(23), dp(23)).apply { rightMargin = dp(10) })
+            }
+            head.addView(text(title, 18f, LAV, bold = true))
+            addView(head)
+        }
     }
 
     private fun buildUi() {
-        window.statusBarColor = BG
-        window.navigationBarColor = BG
-        scroll = ScrollView(this).apply { setBackgroundColor(BG); isFillViewport = true }
+        window.statusBarColor = 0xFF100B22.toInt()
+        window.navigationBarColor = 0xFF100B22.toInt()
+        window.decorView.systemUiVisibility = 0
+        scroll = ScrollView(this).apply {
+            background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+                intArrayOf(0xFF100B22.toInt(), 0xFF160D2D.toInt()))
+            isFillViewport = true
+            clipToPadding = false
+        }
         val col = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(18), dp(18), dp(18), dp(24))
+            setPadding(dp(20), dp(22), dp(20), dp(30))
         }
         scroll.addView(col)
         scroll.setOnApplyWindowInsetsListener { v, insets ->
@@ -499,104 +529,120 @@ class MainActivity : Activity() {
             insets
         }
 
-        col.addView(text("Kurulum", 15f, LAV))
-        titleTv = text("ÜmitTV", 28f, bold = true)
+        // Üst marka alanı
+        val eyebrow = text("ÜMİTMOD  /  KURULUM MERKEZİ", 11f, 0xFFB8A2E8.toInt(), bold = true)
+        eyebrow.letterSpacing = 0.12f
+        col.addView(eyebrow)
+        titleTv = text("ÜmitTV", 34f, Color.WHITE, bold = true).apply {
+            setPadding(0, dp(5), 0, 0)
+        }
         col.addView(titleTv)
+        col.addView(text("Android Auto için hızlı ve güvenli kurulum", 14f, 0xFFB8AECF.toInt()).apply {
+            setPadding(0, dp(2), 0, dp(4))
+        })
 
         // 1) Yükle
-        val c1 = card("1 · Yükle")
-        stateTv = text("Hazırlanıyor…", 16f, LAV)
+        val c1 = card("Uygulamayı yükle", R.drawable.ic_install)
+        stateTv = text("Hazırlanıyor…", 14f, 0xFFD6C9F2.toInt()).apply {
+            setPadding(0, dp(12), 0, dp(2))
+        }
         c1.addView(stateTv)
         installBtn = button("YÜKLE", ACCENT, big = true) { install(null) }
         c1.addView(installBtn)
-        hintTv = text("", 15f).apply { visibility = View.GONE; setPadding(0, dp(10), 0, 0) }
+        hintTv = text("", 14f).apply {
+            visibility = View.GONE
+            setPadding(0, dp(12), 0, 0)
+        }
         c1.addView(hintTv)
         col.addView(c1)
 
         // 2) Kontrol
-        resultCard = card("2 · Kontrol").apply { visibility = View.GONE }
-        resultTv = text("", 17f, bold = true).apply { setPadding(0, dp(8), 0, 0) }
+        resultCard = card("Kurulum durumu", R.drawable.ic_status).apply { visibility = View.GONE }
+        resultTv = text("", 15f, bold = true).apply { setPadding(0, dp(12), 0, 0) }
         resultCard.addView(resultTv)
         altBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; visibility = View.GONE }
         resultCard.addView(altBox)
         col.addView(resultCard)
 
-        // Takıldıysanız: kurulumdan önce de, sonra da her zaman görünür
-        helpCard = card("🔎 Takıldıysanız")
-        helpCard.addView(text("Kurulum olmazsa ya da ÜmitTV Android Auto'da görünmezse telefonunuz bu kutudan taranır; neyin eksik olduğu ve ne yapılacağı sırayla yazılır.", 14f).apply { setPadding(0, dp(6), 0, 0) })
-        diagBtn = button("🔎 Telefonumu kontrol et", ACCENT) { showDiag(); scrollTo(helpCard) }
+        // Yardım / tanılama
+        helpCard = card("Yardım ve tanılama", R.drawable.ic_search)
+        helpCard.addView(text(
+            "Kurulum tamamlanmazsa veya ÜmitTV Android Auto'da görünmezse telefonunuzu tarayın. Eksik ayarlar ve önerilen adımlar burada gösterilir.",
+            14f, 0xFFE5DDF5.toInt()
+        ).apply { setPadding(0, dp(10), 0, 0) })
+        diagBtn = button("Telefonu kontrol et", ACCENT) { showDiag(); scrollTo(helpCard) }
         helpCard.addView(diagBtn)
-        diagTv = text("", 15f).apply { visibility = View.GONE; setPadding(0, dp(12), 0, 0); setTextIsSelectable(true) }
+        diagTv = text("", 14f).apply {
+            visibility = View.GONE
+            setPadding(0, dp(14), 0, 0)
+            setTextIsSelectable(true)
+            setLineSpacing(dp(2).toFloat(), 1.08f)
+        }
         helpCard.addView(diagTv)
-        copyBtn = button("Raporu kopyala", 0xFF3B1F8F.toInt()) {
+        copyBtn = button("Tanılama raporunu kopyala", 0xFF38245E.toInt()) {
             val cm = getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
             cm.setPrimaryClip(android.content.ClipData.newPlainText("ÜmitTV rapor", diagTv.text))
-            android.widget.Toast.makeText(this, "Kopyalandı", android.widget.Toast.LENGTH_SHORT).show()
+            android.widget.Toast.makeText(this, "Rapor kopyalandı", android.widget.Toast.LENGTH_SHORT).show()
         }
         copyBtn.visibility = View.GONE
         helpCard.addView(copyBtn)
         col.addView(helpCard)
 
         // Shizuku yardım
-        shizukuCard = card("Shizuku").apply { visibility = View.GONE }
-        shizukuTv = text("", 15f).apply { setPadding(0, dp(6), 0, 0) }
+        shizukuCard = card("Shizuku bağlantısı", R.drawable.ic_shield).apply { visibility = View.GONE }
+        shizukuTv = text("", 14f, 0xFFE5DDF5.toInt()).apply { setPadding(0, dp(10), 0, 0) }
         shizukuCard.addView(shizukuTv)
-        shizukuBtn = button("", 0xFF3B1F8F.toInt()) {}
+        shizukuBtn = button("Shizuku'yu aç", 0xFF38245E.toInt()) {}
         shizukuCard.addView(shizukuBtn)
         shizukuCard.addView(text(
             "Shizuku nasıl başlatılır (Android 11 ve üstü, Wi-Fi gerekir):\n" +
-                "1. Ayarlar → Telefon hakkında → \"Derleme numarası\"na 7 kez dokunun.\n" +
-                "2. Geliştirici seçenekleri → \"Kablosuz hata ayıklama\"yı açın.\n" +
-                "3. Shizuku'yu açın → \"Kablosuz hata ayıklama ile başlat\" → eşleştirme kodunu girin.\n" +
-                "4. Shizuku \"çalışıyor\" yazınca buraya dönüp \"Shizuku izni ver\"e dokunun.",
-            14f
+                "1. Ayarlar → Telefon hakkında → Derleme numarası'na 7 kez dokunun.\n" +
+                "2. Geliştirici seçenekleri → Kablosuz hata ayıklama'yı açın.\n" +
+                "3. Shizuku'yu açın, eşleştirme koduyla başlatın.\n" +
+                "4. Shizuku çalışınca buraya dönüp izin verin.", 13f, 0xFFC9BEDF.toInt()
         ).apply { setPadding(0, dp(12), 0, 0) })
-        shizukuCard.addView(button("Geliştirici seçeneklerini aç", 0xFF3B1F8F.toInt()) {
+        shizukuCard.addView(button("Geliştirici seçeneklerini aç", 0xFF38245E.toInt()) {
             try { startActivity(Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS)) }
             catch (_: Exception) { try { startActivity(Intent(Settings.ACTION_DEVICE_INFO_SETTINGS)) } catch (_: Exception) {} }
         })
         col.addView(shizukuCard)
 
-        // 3) Android Auto ayarı
-        aaCard = card("3 · Android Auto ayarı (bir kerelik)").apply { visibility = View.GONE }
+        // Android Auto ayarı
+        aaCard = card("Android Auto ayarı", R.drawable.ic_car).apply { visibility = View.GONE }
         aaCard.addView(text(
-            "1. Aşağıdaki düğmeyle Android Auto ayarlarını açın.\n" +
-                "2. En alttaki \"Sürüm\" satırına 10 kez dokunun ve geliştirici modunu onaylayın.\n" +
-                "3. Sağ üstteki ⋮ menüsünden \"Geliştirici ayarları\"na girin.\n" +
-                "4. \"Bilinmeyen kaynaklar\" seçeneğini açın.\n" +
-                "5. Telefonu araca yeniden bağlayın. ÜmitTV uygulama listesinde görünmelidir; " +
-                "görünmezse Android Auto ayarlarında \"Başlatıcıyı özelleştir\"den açın.",
-            15f
-        ).apply { setPadding(0, dp(8), 0, 0) })
+            "1. Android Auto ayarlarını açın.\n" +
+                "2. Sürüm satırına 10 kez dokunup geliştirici modunu etkinleştirin.\n" +
+                "3. Menüden Geliştirici ayarları'na girin.\n" +
+                "4. Bilinmeyen kaynaklar seçeneğini açın.\n" +
+                "5. Telefonu araca yeniden bağlayın; gerekirse Başlatıcıyı özelleştir bölümünden ÜmitTV'yi etkinleştirin.",
+            14f, 0xFFE5DDF5.toInt()
+        ).apply { setPadding(0, dp(10), 0, 0) })
         aaCard.addView(button("Android Auto ayarlarını aç", ACCENT) { openAndroidAutoSettings() })
-        aaCard.addView(button("ÜmitTV'yi aç", 0xFF3B1F8F.toInt()) {
+        aaCard.addView(button("ÜmitTV'yi aç", 0xFF38245E.toInt()) {
             info?.pkg?.let { p -> packageManager.getLaunchIntentForPackage(p)?.let { startActivity(it) } }
         })
         col.addView(aaCard)
 
-        // Sık sorunlar ve çözümleri
-        val fc = card("🛠 Sorun çözümleri")
+        // Sık sorunlar
+        val fc = card("Sorun giderme", R.drawable.ic_tools)
         fc.addView(text(
-            "• Android Auto'da hiç görünmüyor\n" +
-            "   Uygulamayı silip Kurulum'dan baştan yükleyin. Ayarlar → Uygulamalar → ÜmitTV'de en altta \"Yükleyen\" satırı Play Store olmalı.\n\n" +
-            "• Samsung (A serisi dahil) açılmıyor / görünmüyor\n" +
-            "   Ayarlar → Güvenlik ve gizlilik → Auto Blocker'ı kapatın, uygulamayı silip yeniden kurun. Pil ayarını \"Kısıtlama yok\" yapın.\n\n" +
-            "• Kuruldu ama listede yok\n" +
-            "   Android Auto → sürüm satırına 10 kez dokun → ⋮ → Geliştirici ayarları → \"Bilinmeyen kaynaklar\" açık olsun. Android Auto önbelleğini temizleyip arabaya yeniden bağlanın.\n\n" +
-            "• Başlatıcıda gizli\n" +
-            "   Android Auto → Ayarlar → Başlatıcıyı özelleştir'de ÜmitTV işaretli olsun.\n\n" +
-            "• Güncelleme gelmiyor\n" +
-            "   Güncellemeyi bu Kurulum uygulamasından yapın; Kurulum telefonda kurulu kalmalı.\n\n" +
-            "• Hâlâ olmuyor\n" +
-            "   2 numaralı kutudaki \"Sorun tespit et\" → \"Raporu kopyala\" ile raporu gönderin.",
-            14f
-        ).apply { setPadding(0, dp(8), 0, 0) })
+            "Android Auto'da görünmüyor\n" +
+            "Kurulum kaynağını ve Android Auto geliştirici ayarlarındaki Bilinmeyen kaynaklar seçeneğini kontrol edin.\n\n" +
+            "Samsung cihazlarda\n" +
+            "Güvenlik ve gizlilik ayarlarından Auto Blocker durumunu kontrol edin. Gerekirse ÜmitTV için pil kullanımını Kısıtlama yok yapın.\n\n" +
+            "Kuruldu ama başlatıcıda yok\n" +
+            "Android Auto → Başlatıcıyı özelleştir bölümünde ÜmitTV'nin işaretli olduğunu doğrulayın.\n\n" +
+            "Güncelleme\n" +
+            "Yeni sürümü bu Kurulum uygulamasından yükleyin; kurulum yardımcısını telefonda tutun.\n\n" +
+            "Sorun devam ederse\n" +
+            "Yardım ve tanılama bölümünden rapor oluşturup destek ekibine gönderin.",
+            14f, 0xFFE5DDF5.toInt()
+        ).apply { setPadding(0, dp(12), 0, 0); setLineSpacing(dp(2).toFloat(), 1.08f) })
         col.addView(fc)
 
         col.addView(text(
-            "Bu kurulum aracı KingInstaller (fcaronte, GPL-3.0) kodu temel alınarak hazırlanmıştır.",
-            12f, 0x99C9B6F5.toInt()
-        ).apply { setPadding(0, dp(22), 0, 0); gravity = Gravity.CENTER })
+            "ÜmitTV  •  ÜmitMod", 12f, 0xFF8F80AD.toInt()
+        ).apply { setPadding(0, dp(24), 0, dp(8)); gravity = Gravity.CENTER })
 
         setContentView(scroll)
     }

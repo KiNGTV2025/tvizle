@@ -27,9 +27,9 @@ object Diag {
     fun build(c: Context, pkg: String?): String {
         val out = StringBuilder()
         val tips = mutableListOf<String>()
-        fun line(ok: Boolean?, s: String) { out.append(if (ok == true) "✅ " else if (ok == false) "❌ " else "➖ ").append(s).append('\n') }
+        fun line(ok: Boolean?, s: String) { out.append(if (ok == true) "[OK] " else if (ok == false) "[UYARI] " else "[BİLGİ] ").append(s).append('\n') }
 
-        out.append("📱 ${Build.MANUFACTURER} ${Build.MODEL}\n")
+        out.append("Cihaz: ${Build.MANUFACTURER} ${Build.MODEL}\n")
         out.append("Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})")
         oneUi()?.let { out.append(" · $it") }
         out.append("\n\n")
