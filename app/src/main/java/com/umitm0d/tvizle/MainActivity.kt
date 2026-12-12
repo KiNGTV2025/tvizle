@@ -99,11 +99,15 @@ open class MainActivity : Activity() {
      *  örnekleridir — telefonda kanal değiştirmek araçtaki yayını kendiliğinden değiştirmiyordu. Telefonda kanal
      *  seçilince (VideoBridge.load) aynı kanal, araç örneği açıksa ona da gönderilir. Yalnızca telefon → araç
      *  yönünde: araçtaki örnek kendi load()'unda bunu tekrar çağırmaz (CarMainActivity burada erken çıkar). */
-    private fun mirrorLoadToCar(url: String, ua: String, referer: String, startMs: Long, autoplay: Boolean, kind: String) {
+    fun mirrorLoadToCar(url: String, ua: String, referer: String, startMs: Long, autoplay: Boolean, kind: String) {
         if (this is CarMainActivity) return
         val car = CarMainActivity.current ?: return
         if (car.isFinishing || car.isDestroyed) return
-        car.runOnUiThread { runCatching { car.nv.load(url, ua, referer, startMs, autoplay, kind) } }
+        car.runOnUiThread {
+            // 29.4: aynı kanal zaten araçta yükleniyorsa yeniden yükleme (çift yükleme = donma/kasılma)
+            if (car.nv.isSameRequest(url)) return@runOnUiThread
+            runCatching { car.nv.load(url, ua, referer, startMs, autoplay, kind) }
+        }
     }
 
     /** Arayüz kökü (WebView + video katmanları); henüz kurulmadıysa (ör. mod engeli ekranı) null. */
@@ -1154,10 +1158,9 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
                     earlyAdopted = true
                     earlyAdoptAt = android.os.SystemClock.elapsedRealtime()
                     // sayfa, erken başlatılan kanalın aynısını istiyor: yeniden yükleme, yayını devral
-                    if (url == earlyUrl && nv.earlyHealthy()) { nv.resendInfo(); return@ui }
+                    if (url == earlyUrl && nv.earlyHealthy()) { nv.resendInfo(); mirrorLoadToCar(url, ua, referer, startMs.toLong(), autoplay, kind); return@ui }
                 }
-                nv.load(url, ua, referer, startMs.toLong(), autoplay, kind)
-                mirrorLoadToCar(url, ua, referer, startMs.toLong(), autoplay, kind)
+                nv.load(url, ua, referer, startMs.toLong(), autoplay, kind)   // araca yansıtma NativeVideo.load içinde (29.4)
             }
         }
 
@@ -1435,6 +1438,11 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
         @JavascriptInterface fun openYoutube(): Boolean = openYoutubeScreen()
         /** HTML player shim: gerçek ExoPlayer durumunu döndürür. */
         @JavascriptInterface fun isPlaying(): Boolean = nv.isPlayingForPip
+        /** 29.5: araç ses/görüntü senkron ayarı (ms, 0..1500); ses geriden geliyorsa artırın. */
+        @JavascriptInterface fun setCarAvDelay(ms: Int) {
+            getSharedPreferences("umit_car", MODE_PRIVATE).edit().putInt("avdelay", ms.coerceIn(0, 1500)).apply()
+        }
+        @JavascriptInterface fun getCarAvDelay(): Int = getSharedPreferences("umit_car", MODE_PRIVATE).getInt("avdelay", 250)
         @JavascriptInterface fun play() = ui { nv.play() }
         /** Kullanıcı arayüzünden gelen pause komutu; açılış korumasına takılmaz. */
         @JavascriptInterface fun pauseUser() = ui { nv.pause() }

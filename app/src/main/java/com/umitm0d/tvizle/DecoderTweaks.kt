@@ -6,6 +6,7 @@ import android.content.pm.PackageManager
 import android.content.res.Configuration
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.audio.AudioSink
+import androidx.media3.exoplayer.audio.ForwardingAudioSink
 import androidx.media3.exoplayer.audio.DefaultAudioSink
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.mediacodec.MediaCodecInfo
@@ -93,7 +94,7 @@ object DecoderTweaks {
                 )
                 // 28.1: Araçta (Android Auto) ses sade yoldan gitsin: PCM yükseltici, float çıkış ve
                 // AudioTrack hız parametreleri araç ses rotasında "ses çıkışı hatası" üretiyordu.
-                if (ctx is CarMainActivity) return super.buildAudioSink(context, false, false)
+                if (ctx is CarMainActivity) return CarSyncAudioSink(ctx, super.buildAudioSink(context, false, false)!!)
                 return DefaultAudioSink.Builder(context)
                     .setEnableFloatOutput(enableFloatOutput)
                     .setEnableAudioOutputPlaybackParameters(enableAudioOutputPlaybackParameters)
@@ -108,4 +109,21 @@ object DecoderTweaks {
      */
     fun cap(ctx: Context, b: TrackSelectionParameters.Builder): TrackSelectionParameters.Builder =
         if (isTv(ctx)) b.setMaxVideoSize(Int.MAX_VALUE, 1088) else b
+}
+
+
+/**
+ * 29.5: Araç ses rotası (Android Auto / head unit) gecikmesini bildirmez; ses görüntüden geride kalır (dudak senkronu bozulur).
+ * Ses saatini "avdelay" ms geriye göstererek görüntü kareleri o kadar geç çizilir. Ayar: SharedPreferences "umit_car"/"avdelay"
+ * (0..1500 ms, varsayılan 250); çalışırken değişirse anında uygulanır.
+ */
+@androidx.annotation.OptIn(UnstableApi::class)
+class CarSyncAudioSink(private val ctx: Context, sink: AudioSink) : ForwardingAudioSink(sink) {
+    private val prefs = ctx.applicationContext.getSharedPreferences("umit_car", Context.MODE_PRIVATE)
+    override fun getCurrentPositionUs(sourceEnded: Boolean): Long {
+        val p = super.getCurrentPositionUs(sourceEnded)
+        if (p == AudioSink.CURRENT_POSITION_NOT_SET) return p
+        val d = prefs.getInt("avdelay", 250).coerceIn(0, 1500) * 1000L
+        return (p - d).coerceAtLeast(0L)
+    }
 }

@@ -630,7 +630,14 @@ class NativeVideo(
     }
 
     // ───────────── Sayfadan gelen komutlar (hepsi ana iş parçacığında çağrılır) ─────────────
+    /** 29.4: son istenen kaynak (Vavoo çözümünden önceki adres); telefon → araç yansıtmasında çift yüklemeyi önler. */
+    @Volatile private var lastReqUrl = ""
+    fun isSameRequest(url: String): Boolean = loaded && lastReqUrl == url
+
     fun load(url: String, ua: String, referer: String, startMs: Long, autoplay: Boolean, kind: String) {
+        lastReqUrl = url
+        // 29.4: telefonda kanal hangi yoldan değişirse değişsin (tam ekran dahil) araçtaki örnek de aynı kanala geçer.
+        if (act is MainActivity && act !is CarMainActivity) runCatching { act.mirrorLoadToCar(url, ua, referer, startMs, autoplay, kind) }
         val gen = ++resolveGen
         proactiveRefreshGen++
         handler.removeCallbacks(proactiveVavooRefresh)
