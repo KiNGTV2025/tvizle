@@ -81,7 +81,9 @@ object ExoConfig {
             )
             .setTargetBufferBytes(if (low) 64 * 1024 * 1024 else 128 * 1024 * 1024)
             .setPrioritizeTimeOverSizeThresholds(true)
-            .setBackBuffer(0, false)
+            // Geri sarma anlık olsun: oynatılan kısım bir süre bellekte kalır (0 iken her geri sarma yeniden indiriyordu).
+            // Anahtar kareden tutulur; üst sınır yine targetBufferBytes.
+            .setBackBuffer(if (low) 20000 else 60000, true)
             .build()
     }
 

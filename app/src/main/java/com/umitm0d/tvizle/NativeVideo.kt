@@ -401,8 +401,8 @@ class NativeVideo(
                 .setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), false) // false: audio focus'u yönetme; WebView ses/önizleme odak alınca ExoPlayer sesi %20'ye düşüp geri gelmiyordu
             .setHandleAudioBecomingNoisy(true)
             .build()
-        // Anlık sarma: hedefin ±3,5 sn içindeki anahtar kareye atla (tam kareye kadar çözmeyi beklemez).
-        p.setSeekParameters(SeekParameters(3_500_000L, 3_500_000L))
+        // Anlık sarma: hedefe en yakın anahtar kareye atla (±3,5 sn içinde anahtar kare yoksa uzun çözme bekletiyordu).
+        p.setSeekParameters(SeekParameters.CLOSEST_SYNC)
         p.addListener(object : Player.Listener {
             override fun onPlaybackStateChanged(state: Int) {
                 adaptiveEngine.onPlaybackState(state)
