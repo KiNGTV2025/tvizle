@@ -225,28 +225,7 @@ function vp(){try{var h=d.head||d.documentElement;if(!h)return;var m=d.querySele
 vp();
 try{new MutationObserver(vp).observe(d.documentElement,{childList:true,subtree:true,attributes:true,attributeFilter:['content']});}catch(e){}
 d.addEventListener('DOMContentLoaded',function(){vp();try{var st=d.createElement('style');
- st.textContent='html.umit-car *,html.umit-car *::before,html.umit-car *::after{animation:none!important;transition:none!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important;filter:none!important;text-shadow:none!important;box-shadow:none!important;scroll-behavior:auto!important}'+
- 'html.umit-car,html.umit-car body,html.umit-car #app{width:100%!important;height:100%!important;margin:0!important;overflow:hidden!important;background:#000!important;background-image:none!important}'+
- /* HizliTV araç düzeni: solda sade kanal listesi, sağda geniş yayın alanı. */
- 'html.umit-car #body{display:flex!important;flex-direction:row!important;gap:8px!important;padding:6px!important;box-sizing:border-box!important;min-height:0!important;background:#000!important}'+
- /* Kategori rayını koru: kanal grupları araçta da erişilebilir kalsın. */
- 'html.umit-car #sidebar{display:flex!important;flex:0 0 58px!important;width:58px!important;min-width:58px!important;padding:5px 3px!important;gap:3px!important;overflow-y:auto!important;background:#09090c!important;border:0!important}'+
- 'html.umit-car #sidebar .catbtn{width:52px!important;min-height:44px!important;padding:3px 2px!important;border-radius:6px!important;box-shadow:none!important}'+
- 'html.umit-car #chpanel{display:flex!important;position:relative!important;flex:0 0 30%!important;width:30%!important;max-width:370px!important;min-width:220px!important;min-height:0!important;border:0!important;border-radius:8px!important;box-shadow:none!important;background:#101014!important;overflow:hidden!important}'+
- 'html.umit-car #chpanel-search{padding:5px 6px!important;min-height:0!important;border:0!important;background:#101014!important}'+
- 'html.umit-car #chpanel-search input{height:34px!important;min-height:34px!important;font-size:14px!important}'+
- 'html.umit-car #chFlipWrap{position:relative!important;flex:1 1 auto!important;min-height:0!important;overflow:hidden!important}'+
- 'html.umit-car #chlist{position:absolute!important;inset:0!important;display:flex!important;flex-direction:column!important;align-content:stretch!important;justify-content:flex-start!important;gap:4px!important;padding:6px!important;overflow-y:auto!important;overscroll-behavior:contain!important;touch-action:pan-y!important}'+
- 'html.umit-car #chlist .chi,html.umit-car #chlist .chi.list,html.umit-car #chlist .chi.grid{position:relative!important;display:flex!important;flex:0 0 48px!important;flex-direction:row!important;align-items:center!important;justify-content:flex-start!important;gap:8px!important;width:100%!important;height:48px!important;min-height:48px!important;max-height:48px!important;padding:4px 8px!important;margin:0!important;left:auto!important;right:auto!important;top:auto!important;border:1px solid transparent!important;border-radius:6px!important;background:#19191f!important;box-shadow:none!important;transform:none!important;contain:layout paint style!important;box-sizing:border-box!important}'+
- 'html.umit-car #chlist .chi.on,html.umit-car #chlist .chi.kbd-hi,html.umit-car #chlist .chi:focus{background:#292936!important;border-color:#8b5cf6!important;outline:2px solid #8b5cf6!important;outline-offset:-2px!important}'+
- 'html.umit-car #chlist .chi-logo{position:relative!important;width:34px!important;height:34px!important;min-width:34px!important;max-width:34px!important;flex:0 0 34px!important;aspect-ratio:1/1!important;border-radius:5px!important;margin:0!important;box-shadow:none!important;transform:none!important}'+
- 'html.umit-car #chlist .chi-inf{flex:1 1 auto!important;min-width:0!important;overflow:hidden!important}'+
- 'html.umit-car #chlist .chi-nm{font-size:14px!important;font-weight:600!important;line-height:1.2!important;white-space:nowrap!important;overflow:hidden!important;text-overflow:ellipsis!important}'+
- 'html.umit-car #chlist .chi-ep,html.umit-car #chlist .chi-actions{display:none!important}'+
- 'html.umit-car #main{display:flex!important;flex:1 1 0!important;width:auto!important;min-width:0!important;min-height:0!important;position:relative!important;overflow:hidden!important;background:#000!important;border:0!important;border-radius:8px!important;box-shadow:none!important}'+
- 'html.umit-car #pw{width:100%!important;height:100%!important;min-width:0!important;min-height:0!important;border:0!important;border-radius:6px!important;box-shadow:none!important;background:#000!important;background-image:none!important}'+
- 'html.umit-car #pw video,html.umit-car video{border-radius:0!important;box-shadow:none!important;filter:none!important}'+
- 'html.umit-car #chpanel,html.umit-car #main,html.umit-car #chlist{scroll-behavior:auto!important}';
+ st.textContent='html.umit-car *,html.umit-car *::before,html.umit-car *::after{animation:none!important;transition:none!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important;filter:none!important;text-shadow:none!important;box-shadow:none!important;scroll-behavior:auto!important}html.umit-car,html.umit-car body{width:100%!important;height:100%!important;margin:0!important;overflow:hidden!important;background:#000}';
  (d.head||d.documentElement).appendChild(st);}catch(e){}});
 var t=null;
 function settle(){clearTimeout(t);t=setTimeout(function(){

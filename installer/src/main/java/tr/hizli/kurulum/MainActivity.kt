@@ -52,13 +52,6 @@ class MainActivity : Activity() {
     companion object {
         const val SHIZUKU_REQ = 41
         val SHIZUKU_PKGS = listOf("moe.shizuku.privileged.api", "moe.shizuku.manager", "rikka.shizuku", "moe.shizuku.manager.dev")
-        // Şifre çözme anahtarının parçaları, sdeobf çağrılmadan ÖNCE başlatılmalı.
-        // Aksi halde companion object ilk yüklenirken S_P1..S_P4 null kalır ve uygulama açılışta çöker.
-        private const val S_MASK = 0x7E
-        private val S_P1 = intArrayOf(2, 107, 150, 153, 63, 36, 85, 248)
-        private val S_P2 = intArrayOf(89, 141, 206, 157, 242, 101, 75, 108)
-        private val S_P3 = intArrayOf(137, 42, 164, 216, 187, 239, 55, 95)
-        private val S_P4 = intArrayOf(159, 205, 163, 170, 157, 218, 218, 111)
         val LATEST_APK_URL = sdeobf("Wr+BpNa3bQqJTYW6hJnSPjzkaorIZaAykMM+UnpiwXqe3gl5mePG3b8Z7ehGDobjZt0CBSE1fYY7/9PQMaHFhsiHKQO+nijdoA==")   // https://gncel5.goldtowerumit1.workers.dev/apk
         const val MAX_APK_BYTES = 300L * 1024L * 1024L
         const val SHIZUKU_NEXT_URL = "https://github.com/rushiranpise/Shizuku-Next/releases"
@@ -66,6 +59,11 @@ class MainActivity : Activity() {
         // her ikisi de imzalanıyor, bu yüzden aynı SHA-256 beklenir. Kurulum yardımcısı başka bir anahtarla yeniden
         // imzalanmışsa (modlanmışsa) bu karşılaştırma başarısız olur ve uygulama çalışmayı reddeder.
         private val EXPECTED_SIG_SHA256 = sdeobf("TxmzIJG59Ex9hRjuLS/VMHxoS3bsgveHZrn++SDrOgKtVy4A6K6AxHkg/DruQxuo3a/0eoPblshnnBTZh2zhf07dH/PkumJiPocOul8nWVjG8gdsEl44UjL0O5Q=")
+        private const val S_MASK = 0x7E
+        private val S_P1 = intArrayOf(2, 107, 150, 153, 63, 36, 85, 248)
+        private val S_P2 = intArrayOf(89, 141, 206, 157, 242, 101, 75, 108)
+        private val S_P3 = intArrayOf(137, 42, 164, 216, 187, 239, 55, 95)
+        private val S_P4 = intArrayOf(159, 205, 163, 170, 157, 218, 218, 111)
         private fun sKey(): ByteArray {
             val seed = ByteArray(32)
             var i = 0
