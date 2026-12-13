@@ -116,6 +116,8 @@ dependencies {
     // Sabit (değişmeyen) sürüm etiketine sabitlendi.
     implementation("com.github.recloudstream.cloudstream:library:v4.8.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
+    // CloudflareKiller shim (okhttp3.Interceptor) için derleme sınıf yolunda gerekli
+    implementation("com.squareup.okhttp3:okhttp:4.12.0")
 }
 // Library Kotlin 2.4 ile derlenmiş olabilir; Kotlin 2.2 derleyicisi metadata sürüm denetimine takılmasın.
 kotlin {

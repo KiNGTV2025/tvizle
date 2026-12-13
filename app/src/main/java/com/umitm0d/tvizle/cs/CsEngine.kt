@@ -82,6 +82,8 @@ object CsEngine {
         inited = true
         appCtx = ctx.applicationContext
         runCatching { com.lagradost.api.setContext(java.lang.ref.WeakReference(appCtx)) }
+        // Eklentilerin CloudStreamApp.getKey/setKey çağrıları (çerez/ayar saklama) için bağlam
+        runCatching { com.lagradost.cloudstream3.CloudStreamApp.context = appCtx }
         scope.launch { runCatching { loadAllInstalled() } }
     }
 
@@ -306,11 +308,24 @@ object CsEngine {
             }
         val results = coroutineScope {
             targets.map { (i, req) ->
-                async { i to withTimeoutOrNull(25_000) { runCatching { a.getMainPage(page, req) }.getOrNull() } }
+                async {
+                    var err: String? = null
+                    var finished = false
+                    val r = withTimeoutOrNull(25_000) {
+                        try { a.getMainPage(page, req).also { finished = true } } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (t: Throwable) {
+                            android.util.Log.w(TAG, "getMainPage ${a.name}/${req.name}", t)
+                            err = (t.message ?: "").let { m -> t.javaClass.simpleName + if (m.isNotBlank()) ": $m" else "" }; null
+                        }
+                    }
+                    if (!finished && err == null) err = "zaman aşımı (25 sn)"
+                    Triple(i, r, err)
+                }
             }.awaitAll()
         }
         val sections = JSONArray()
-        results.forEach { (i, resp) ->
+        val errors = LinkedHashSet<String>()
+        results.forEach { (i, resp, err) ->
+            if (err != null) errors.add(err)
             resp?.items?.forEach { hl ->
                 val items = JSONArray()
                 hl.list.take(60).forEach { items.put(srJson(it, a)) }
@@ -319,6 +334,7 @@ object CsEngine {
             }
         }
         out.put("sections", sections)
+        out.put("errors", JSONArray(errors.toList().take(3)))
         return out.toString()
     }
 
