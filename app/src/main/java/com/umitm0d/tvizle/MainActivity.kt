@@ -1414,6 +1414,8 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
         fun enterPip(): Boolean {
             pipLastError = ""
             lastPipFailure = ""
+            // Zaten PiP'deyse hata sayma, "PiP başarısız" uyarısı gösterme.
+            if (android.os.Build.VERSION.SDK_INT >= 24 && isInPictureInPictureMode) return true
             if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
                 pipLastError = "Android 8.0 veya üzeri gerekli"
                 return false
