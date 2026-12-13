@@ -44,7 +44,10 @@ object DecoderTweaks {
         // telefon özelliği (SIM/telefon) yok + geniş ekran ise kutu say.
         val noPhone = !pm.hasSystemFeature(PackageManager.FEATURE_TELEPHONY)
         val wide = ctx.resources.configuration.smallestScreenWidthDp >= 520
-        return noPhone && wide
+        // 33.7: Wi-Fi'lı tabletler de "telefonsuz + geniş ekran" olduğu için TV sayılıp TV düzenine (tv-device) düşüyordu →
+        // dikeyde arayüz bozuluyordu. Tabletlerde ivmeölçer var, TV kutularında yok; ivmeölçer varsa TV sayma.
+        val hasAccel = pm.hasSystemFeature(PackageManager.FEATURE_SENSOR_ACCELEROMETER)
+        return noPhone && wide && !hasAccel
     }
 
     /** 30.9.1: Gerçek dokunmatik el cihazı (tablet/telefon). Wi-Fi'lı tabletler isTv() tarafından "geniş ekran + telefonsuz = kutu"
