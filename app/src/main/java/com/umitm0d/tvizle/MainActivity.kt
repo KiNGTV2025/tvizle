@@ -2800,6 +2800,7 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
             noPipUntil = System.currentTimeMillis() + 3000L
         }
         current = java.lang.ref.WeakReference(this)
+        com.lagradost.cloudstream3.CommonActivity.activity = this   // .cs3 eklentileri için
         publishMicFg(); registerMicReceiver()
         mediaSession?.isActive = true            // direksiyon medya tuşları bu uygulamaya gelsin
         if (!btnReceiverOn) {

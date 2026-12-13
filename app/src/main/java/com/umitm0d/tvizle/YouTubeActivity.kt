@@ -306,12 +306,14 @@ class YouTubeActivity : Activity() {
                     web.loadUrl("https://m.youtube.com/")
                 }
                 2 -> {
-                    // Pro yine boş → çerez/site verisini temizleyip Pro ile bir kez daha dene (kalıcı düz moda geçilmez)
+                    // YALNIZCA YouTube'un verisi silinir. deleteAllData()/removeAllCookies() ÜmitTV sayfasının da
+                    // üyelik kaydını siliyor, kullanıcı "Erişim engellendi" ile üyelikten atılıyordu.
                     Toast.makeText(this, "YouTube verisi temizleniyor, Pro tekrar deneniyor", Toast.LENGTH_LONG).show()
                     try {
                         web.stopLoading()
-                        CookieManager.getInstance().removeAllCookies(null)
-                        android.webkit.WebStorage.getInstance().deleteAllData()
+                        val ws = android.webkit.WebStorage.getInstance()
+                        ws.deleteOrigin("https://m.youtube.com")
+                        ws.deleteOrigin("https://www.youtube.com")
                         web.clearCache(true); web.clearHistory()
                     } catch (_: Throwable) {}
                     web.loadUrl("https://m.youtube.com/")
@@ -684,7 +686,7 @@ class YouTubeActivity : Activity() {
             "b.onclick=function(e){e.preventDefault();e.stopPropagation();try{Android.gohome('')}catch(x){}};" +
             "document.body.appendChild(b)}catch(e){}}setInterval(mk,700);}catch(e){}})();"
         /** Ana sayfada gerçek video/shorts bağlantısı sayısı; 0 = hâlâ iskelet (gri kutular). */
-        private const val CHECK_JS = "(function(){try{var n=0,l=document.links;for(var i=0;i<l.length;i++){var h=l[i].getAttribute('href')||'';" +
+        private const val CHECK_JS = "(function(){try{if(document.querySelector('ytm-feed-nudge-renderer'))return 1;var n=0,l=document.links;for(var i=0;i<l.length;i++){var h=l[i].getAttribute('href')||'';" +
             "if(h.indexOf('/watch')>-1||h.indexOf('/shorts/')>-1)n++}return n}catch(e){return -1}})()"
         private const val TT = "if (window.trustedTypes && window.trustedTypes.createPolicy && !window.trustedTypes.defaultPolicy) {" +
             "window.trustedTypes.createPolicy('default', {createHTML: (string) => string,createScriptURL: string => string, createScript: string => string, });}"
