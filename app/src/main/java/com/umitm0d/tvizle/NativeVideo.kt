@@ -65,6 +65,11 @@ class NativeVideo(
     companion object {
         /** 29.8: açık NativeVideo örnekleri (telefon + araç); araç bağlanınca/kopunca telefon sesini yeniden ayarlamak için. */
         private val instances = java.util.Collections.newSetFromMap(java.util.WeakHashMap<NativeVideo, Boolean>())
+        /** Arayüz kökü araç penceresine taşınınca: görüntü yüzeyini yeni pencereye yeniden bağla. */
+        fun rebindCarVideo() {
+            val list = synchronized(instances) { instances.toList() }
+            for (n in list) n.onCarWindowChanged()
+        }
         fun refreshAllVolumes() {
             val list = synchronized(instances) { instances.toList() }
             for (n in list) n.handler.post { runCatching { n.player?.let { n.applyVolume(it) } } }
@@ -1190,6 +1195,29 @@ class NativeVideo(
     /** Activity tamamen görünmez oldu: video yüzeyi yok edilecek. */
     fun onSurfaceLost() { if (loaded) videoLost = true }
 
+    private val carRebindRun = Runnable {
+        if (!holder.isAttachedToWindow) return@Runnable
+        // TextureView yalnızca donanım hızlandırmalı pencerede çizer; değilse SurfaceView kullan.
+        forceTex = holder.isHardwareAccelerated
+        setTexture(forceTex)
+        val stamp = frameStamp
+        rebindVideo()
+        handler.postDelayed({
+            // Hâlâ kare yoksa (ses var, görüntü yok) diğer yüzey türünü bir kez dene.
+            if (loaded && !hostPaused && hasVideoTrack && frameStamp == stamp && player?.playbackState == Player.STATE_READY) {
+                forceTex = !useTex && holder.isHardwareAccelerated
+                setTexture(!useTex && holder.isHardwareAccelerated)
+                reattachSurface()
+            }
+        }, 5000L)
+    }
+
+    fun onCarWindowChanged() {
+        if (act !is CarMainActivity) return
+        handler.removeCallbacks(carRebindRun)
+        handler.postDelayed(carRebindRun, 800L)
+    }
+
     /** Görüntü çözücüsünü yeni yüzeyle SIFIRDAN kurar (kaynak ve konum korunur). Bazı çipler eski çözücüyü yeni
      *  yüzeye bağlayamıyor: ses sürüyor, ekran siyah kalıyordu. */
     private fun rebindVideo() {
@@ -1214,7 +1242,7 @@ class NativeVideo(
             val p = player
             if (p == null || gen != rebindGen || !loaded || hostPaused || frameStamp != stamp) return@postDelayed
             if (p.playbackState == Player.STATE_BUFFERING && waits < 5) { verifyFrame(gen, stamp, waits + 1); return@postDelayed }
-            if (p.playbackState == Player.STATE_READY && !useTex && holder.visibility == View.VISIBLE) {
+            if (p.playbackState == Player.STATE_READY && !useTex && holder.visibility == View.VISIBLE && holder.isHardwareAccelerated) {
                 forceTex = true; setTexture(true)
                 p.seekTo(p.currentPosition)
             }
