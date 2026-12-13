@@ -106,7 +106,9 @@ dependencies {
     // ── Cloudstream (.cs3 eklenti desteği) ──
     // .cs3 eklentileri bu kütüphanenin sınıflarına (MainAPI, ExtractorApi, app/nicehttp...) bağlıdır; ana uygulamada
     // AYNI sınıflar bulunmalı. Eklenti şablonunun kullandığı JitPack yapıtı:
-    implementation("com.github.recloudstream.cloudstream:library:pre-release")
+    // 'pre-release' hareketli bir etiket: JitPack onu derleyemeyince "Could not find ...:pre-release" hatası veriyordu.
+    // Sabit (değişmeyen) sürüm etiketine sabitlendi.
+    implementation("com.github.recloudstream.cloudstream:library:v4.9.1")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
 }
 // Library Kotlin 2.4 ile derlenmiş olabilir; Kotlin 2.2 derleyicisi metadata sürüm denetimine takılmasın.
