@@ -19,8 +19,8 @@ android {
         applicationId = "com.umitm0d.tvizle"
         minSdk = 26   // Android 8.0 ve üzeri
         targetSdk = 30
-        versionCode = (project.findProperty("vcode") as String?)?.toIntOrNull() ?: 3205
-        versionName = (project.findProperty("vname") as String?) ?: "32.5"
+        versionCode = (project.findProperty("vcode") as String?)?.toIntOrNull() ?: 3300
+        versionName = (project.findProperty("vname") as String?) ?: "33.0"
         // Sayfa anahtarı isteğini imzalayan gizli (CI secret'ı APP_HMAC_SECRET; kaynakta yok, APK'da XOR'lu)
         val appSec = System.getenv("APP_HMAC_SECRET") ?: ""
         val appSecEnc = Base64.getEncoder().encodeToString(
@@ -102,4 +102,12 @@ dependencies {
     implementation("androidx.media3:media3-ui:$media3")
     implementation("androidx.media3:media3-datasource-rtmp:$media3")
     implementation("io.put:media3-ffmpeg-decoder:1.11.1+2")
+
+    // ── Cloudstream (.cs3 eklenti desteği) ──
+    // .cs3 eklentileri bu kütüphanenin sınıflarına (MainAPI, ExtractorApi, app/nicehttp...) bağlıdır; ana uygulamada
+    // AYNI sınıflar bulunmalı. Eklenti şablonunun kullandığı JitPack yapıtı:
+    implementation("com.github.recloudstream.cloudstream:library:pre-release")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
 }
+// Library Kotlin 2.4 ile derlenmiş olabilir; Kotlin 2.2 derleyicisi metadata sürüm denetimine takılmasın.
+kotlin { compilerOptions { freeCompilerArgs.add("-Xskip-metadata-version-check") } }

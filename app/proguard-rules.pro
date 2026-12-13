@@ -114,3 +114,32 @@
 # SDK'nın tamamı artık korunduğu için, SDK'nın başvurup da projede olmayan (kullanılmayan) sınıfları derlemeyi
 # "Missing class" ile kırmasın.
 -ignorewarnings
+
+
+# ── Cloudstream (.cs3) eklentileri ──────────────────────────────────────────
+# Eklentiler (DEX) çalışma anında yüklenir ve kütüphane sınıflarına İSİMLE bağlanır (reflection/linkage).
+# R8 bunları silerse ya da adını değiştirirse eklentiler NoClassDefFoundError ile yüklenemez.
+-keep class com.lagradost.** { *; }
+-keep class com.fasterxml.jackson.** { *; }
+-keep class org.jsoup.** { *; }
+-keep class org.mozilla.javascript.** { *; }
+-keep class okhttp3.** { *; }
+-keep class okio.** { *; }
+-keep class kotlin.** { *; }
+-keep class kotlinx.** { *; }
+-keep class io.ktor.** { *; }
+-keep class org.schabi.newpipe.** { *; }
+-keep class dev.whyoleg.** { *; }
+-keep class com.ionspin.** { *; }
+-keep class me.xdrop.** { *; }
+-keep class com.google.gson.** { *; }
+-keep class com.umitm0d.tvizle.cs.** { *; }
+-dontwarn com.lagradost.**
+-dontwarn org.mozilla.javascript.**
+-dontwarn org.schabi.newpipe.**
+-dontwarn javax.script.**
+-dontwarn java.lang.invoke.**
+-dontwarn io.ktor.**
+-dontwarn dev.whyoleg.**
+-dontwarn org.jsoup.**
+-dontwarn com.fasterxml.jackson.**

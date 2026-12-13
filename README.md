@@ -1,3 +1,12 @@
+## ÜmitTV 33.0
+
+- **Cloudstream (.cs3) desteği.** Üst çubukta (YouTube'dan önce) yeni **ÜmitStream** düğmesi: Store'daki "Eklentiler → CS" repo listesini (Firebase `csRepos`) çeker, repo seç → eklenti kur → sağlayıcıda ara → bölüm seç → ÜmitTV oynatıcısında (ExoPlayer) oynat. Repo linkini elle de ekleyebilirsin (cloudstreamrepo:// de olur).
+- Yeni dosyalar: `app/src/main/java/com/umitm0d/tvizle/cs/CsEngine.kt` (repo.json çözme, .cs3 indirme + sha256 doğrulama, PathClassLoader ile yükleme, search/load/loadLinks), `cs/CsBridge.kt` (WebView köprüsü `window.UmitCS`), `com/lagradost/cloudstream3/plugins/Plugin.kt` (eklentilerin türediği Android `Plugin` sınıfı; paket adı değişmemeli).
+- `MainActivity`: `UmitCS` köprüsü eklendi; `VideoBridge.load` Cloudstream bağlantılarında eklentinin Referer/User-Agent değerini kullanır.
+- `app/build.gradle.kts`: `com.github.recloudstream.cloudstream:library:pre-release` (JitPack) + coroutines; `settings.gradle.kts`: JitPack deposu; `proguard-rules.pro`: eklentilerin bağlandığı kütüphane sınıfları için keep kuralları (APK büyür).
+- Sayfa dosyası: `tv-izle-sd-33_0-Cloudstream.html` (31_4 üzerine Cloudstream ekranı eklendi; uzak sayfa adresine bunu yükle).
+- `version.txt`: 33.0 (versionCode 3300).
+
 ## ÜmitTV 32.5
 
 - Sesli komut: mikrofona basınca "Sizi dinliyorum" modalı, oynatıcı gizliyken (Diziler/Filmler/Keşfet gibi listeler) görünmüyordu; modal oynatıcının (#pw) içindeydi. Dinlerken gövdeye (tam ekranda tam ekran öğesine) taşınıyor. Sayfa dosyası: `tv-izle-sd-31_4-AndroidAuto-IkiPanel.html`.

@@ -693,6 +693,11 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
         }
         // sayfadaki <video>/hls.js/mpegts.js çağrılarını ExoPlayer'a çeviren köprü (umit_native_video.js kullanır)
         web.addJavascriptInterface(VideoBridge(), "UmitVideo")
+        // Cloudstream (.cs3) eklenti motoru köprüsü (cs/CsEngine + cs/CsBridge)
+        runCatching { com.umitm0d.tvizle.cs.CsEngine.init(this) }
+        web.addJavascriptInterface(
+            com.umitm0d.tvizle.cs.CsBridge({ trustedForBridge() }, { js -> runOnUiThread { runCatching { web.evaluateJavascript(js, null) } } }),
+            "UmitCS")
         web.webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(v: WebView, req: WebResourceRequest): Boolean {
                 // (Not: bu istemci onCreate sonunda remoteClient() ile değiştirilir; aynı kurallar orada da uygulanır.)
@@ -1168,7 +1173,12 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
         private fun ui(f: () -> Unit) = runOnUiThread { if (trusted()) f() }
 
         @JavascriptInterface
-        fun load(url: String, ua: String, referer: String, startMs: Double, autoplay: Boolean, kind: String) = ui {
+        fun load(url0: String, ua0: String, referer0: String, startMs: Double, autoplay: Boolean, kind: String) = ui {
+            // Cloudstream bağlantısıysa eklentinin istediği Referer / User-Agent'ı kullan
+            val csMeta = com.umitm0d.tvizle.cs.CsEngine.metaFor(url0)
+            val url = url0
+            val referer = csMeta?.referer?.takeIf { it.isNotBlank() } ?: referer0
+            val ua = csMeta?.headers?.entries?.firstOrNull { it.key.equals("User-Agent", true) }?.value ?: ua0
             if (url.startsWith("http://") || url.startsWith("https://") || (url.startsWith("file:///") && isRecFile(url))) {
                 if (earlyActive && !earlyAdopted) {
                     earlyAdopted = true

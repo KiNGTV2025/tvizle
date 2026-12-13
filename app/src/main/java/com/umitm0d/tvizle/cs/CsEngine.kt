@@ -1,0 +1,297 @@
+package com.umitm0d.tvizle.cs
+
+import android.content.Context
+import android.content.res.AssetManager
+import android.content.res.Resources
+import com.lagradost.cloudstream3.APIHolder
+import com.lagradost.cloudstream3.AnimeLoadResponse
+import com.lagradost.cloudstream3.Episode
+import com.lagradost.cloudstream3.LiveStreamLoadResponse
+import com.lagradost.cloudstream3.LoadResponse
+import com.lagradost.cloudstream3.MainAPI
+import com.lagradost.cloudstream3.MovieLoadResponse
+import com.lagradost.cloudstream3.SubtitleFile
+import com.lagradost.cloudstream3.TvSeriesLoadResponse
+import com.lagradost.cloudstream3.plugins.BasePlugin
+import com.lagradost.cloudstream3.plugins.Plugin
+import com.lagradost.cloudstream3.utils.ExtractorLink
+import dalvik.system.PathClassLoader
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+import java.net.HttpURLConnection
+import java.net.URL
+import java.security.MessageDigest
+import java.util.Collections
+import java.util.concurrent.ConcurrentHashMap
+
+/**
+ * ÜmitTV Cloudstream motoru.
+ *  - repo.json → eklenti listesi (pluginLists) çözer
+ *  - .cs3 dosyasını indirir (sha256 doğrular), PathClassLoader ile yükler
+ *  - yüklenen MainAPI sağlayıcıları üzerinden arama / detay / bağlantı (loadLinks) çalıştırır
+ * Tüm ağır işler IO dispatcher'ında; sonuçlar JSON string döner (WebView köprüsü için).
+ */
+object CsEngine {
+    private const val TAG = "CsEngine"
+    private const val PREFS = "umit_cs"
+    private const val UA = "Mozilla/5.0 (Linux; Android 11) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Mobile Safari/537.36"
+
+    val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    private lateinit var appCtx: Context
+    private var inited = false
+    private val plugins = ConcurrentHashMap<String, BasePlugin>()      // dosya yolu -> örnek
+    private val loadLock = Any()
+
+    /** Oynatıcıya verilen bağlantıların başlık bilgisi (VideoBridge.load burada arar). */
+    class LinkMeta(val referer: String, val headers: Map<String, String>)
+    private val linkMeta = ConcurrentHashMap<String, LinkMeta>()
+    fun metaFor(url: String): LinkMeta? = linkMeta[url]
+
+    private fun dir(): File = File(appCtx.filesDir, "cs_plugins").also { it.mkdirs() }
+    private fun prefs() = appCtx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+
+    /** Uygulama açılışında bir kez çağır; kurulu eklentileri arka planda yükler. */
+    fun init(ctx: Context) {
+        if (inited) return
+        inited = true
+        appCtx = ctx.applicationContext
+        runCatching { com.lagradost.api.setContext(java.lang.ref.WeakReference(appCtx)) }
+        scope.launch { runCatching { loadAllInstalled() } }
+    }
+
+    // ───────────────────────── HTTP ─────────────────────────
+    private fun httpGet(url: String, maxBytes: Int = 8_000_000): String {
+        var u = url
+        repeat(5) {
+            val c = (URL(u).openConnection() as HttpURLConnection).apply {
+                connectTimeout = 20000; readTimeout = 30000
+                setRequestProperty("User-Agent", UA); instanceFollowRedirects = false
+            }
+            val code = c.responseCode
+            if (code in 300..399) { u = URL(URL(u), c.getHeaderField("Location") ?: error("redirect?")).toString(); c.disconnect(); return@repeat }
+            if (code !in 200..299) { c.disconnect(); error("HTTP $code") }
+            return c.inputStream.use { it.readBytes() }.let { if (it.size > maxBytes) error("too big") else String(it, Charsets.UTF_8) }
+        }
+        error("too many redirects")
+    }
+
+    private fun httpDownload(url: String, out: File) {
+        var u = url
+        repeat(5) {
+            val c = (URL(u).openConnection() as HttpURLConnection).apply {
+                connectTimeout = 20000; readTimeout = 60000
+                setRequestProperty("User-Agent", UA); instanceFollowRedirects = false
+            }
+            val code = c.responseCode
+            if (code in 300..399) { u = URL(URL(u), c.getHeaderField("Location") ?: error("redirect?")).toString(); c.disconnect(); return@repeat }
+            if (code !in 200..299) { c.disconnect(); error("HTTP $code") }
+            val tmp = File.createTempFile("cs", ".tmp", appCtx.cacheDir)
+            c.inputStream.use { i -> tmp.outputStream().use { o -> i.copyTo(o) } }
+            if (out.exists()) { runCatching { out.setWritable(true) }; out.delete() }
+            tmp.copyTo(out, overwrite = true); tmp.delete()
+            return
+        }
+        error("too many redirects")
+    }
+
+    private fun sha256(f: File): String {
+        val md = MessageDigest.getInstance("SHA-256")
+        f.inputStream().use { i -> val b = ByteArray(8192); while (true) { val n = i.read(b); if (n < 0) break; md.update(b, 0, n) } }
+        return "sha256-" + md.digest().joinToString("") { "%02x".format(it) }
+    }
+
+    // ───────────────────────── REPO ─────────────────────────
+    fun normalizeRepoUrl(raw: String): String? {
+        var s = raw.trim()
+        s = s.replace(Regex("^(cloudstreamrepo://)|(https://cs\\.repo/\\??)"), "")
+        if (!s.startsWith("http://") && !s.startsWith("https://")) s = "https://$s"
+        return if (s.contains(".")) s else null
+    }
+
+    /** repo.json → {name, description, plugins:[{name, internalName, url, version, status, language, tvTypes, iconUrl, fileHash, description, authors}]} */
+    fun repoPlugins(repoUrl: String): String {
+        val url = normalizeRepoUrl(repoUrl) ?: error("Geçersiz repo adresi")
+        val repo = JSONObject(httpGet(url))
+        val lists = repo.optJSONArray("pluginLists") ?: JSONArray()
+        val out = JSONArray()
+        for (i in 0 until lists.length()) {
+            val arr = runCatching { JSONArray(httpGet(lists.getString(i))) }.getOrNull() ?: continue
+            for (j in 0 until arr.length()) {
+                val p = arr.optJSONObject(j) ?: continue
+                if (p.optInt("status", 1) == 0) continue            // 0 = kapalı (Down)
+                p.put("repo", url)
+                out.put(p)
+            }
+        }
+        return JSONObject().put("name", repo.optString("name")).put("description", repo.optString("description")).put("plugins", out).toString()
+    }
+
+    // ───────────────────────── KURULU EKLENTİLER ─────────────────────────
+    private fun installedMap(): JSONObject = runCatching { JSONObject(prefs().getString("installed", "{}")!!) }.getOrDefault(JSONObject())
+    private fun saveInstalled(o: JSONObject) { prefs().edit().putString("installed", o.toString()).apply() }
+    private fun safeName(s: String) = s.replace(Regex("[^A-Za-z0-9._-]"), "_")
+
+    fun installedList(): String {
+        val m = installedMap(); val arr = JSONArray()
+        m.keys().forEach { k -> arr.put(m.getJSONObject(k)) }
+        return arr.toString()
+    }
+
+    /** Eklentiyi indir + yükle + kaydet. Dönüş: {ok, providers:[...]} */
+    fun install(pluginJson: String): String {
+        val p = JSONObject(pluginJson)
+        val internal = p.optString("internalName").ifBlank { safeName(p.optString("name")) }
+        val url = p.getString("url")
+        val file = File(dir(), safeName(internal) + ".cs3")
+        synchronized(loadLock) {
+            unloadFile(file.absolutePath)
+            httpDownload(url, file)
+            val want = p.optString("fileHash", "")
+            if (want.isNotBlank() && want != "null" && want != sha256(file)) { file.delete(); error("Dosya özeti uyuşmadı (bozuk indirme)") }
+            val before = APIHolder.allProviders.map { it.name }.toSet()
+            loadFile(file)
+            val added = APIHolder.allProviders.filter { it.name !in before }.map { it.name }
+            val m = installedMap()
+            m.put(internal, JSONObject().put("internalName", internal).put("name", p.optString("name", internal))
+                .put("version", p.optInt("version", 0)).put("url", url).put("repo", p.optString("repo"))
+                .put("language", p.optString("language")).put("iconUrl", p.optString("iconUrl"))
+                .put("fileHash", want).put("file", file.absolutePath).put("providers", JSONArray(added)))
+            saveInstalled(m)
+            return JSONObject().put("ok", true).put("providers", JSONArray(added)).toString()
+        }
+    }
+
+    fun uninstall(internalName: String): String {
+        synchronized(loadLock) {
+            val m = installedMap()
+            val o = m.optJSONObject(internalName)
+            val path = o?.optString("file") ?: File(dir(), safeName(internalName) + ".cs3").absolutePath
+            unloadFile(path); runCatching { File(path).also { it.setWritable(true) }.delete() }
+            m.remove(internalName); saveInstalled(m)
+        }
+        return "{\"ok\":true}"
+    }
+
+    private fun loadAllInstalled() {
+        val m = installedMap()
+        m.keys().forEach { k ->
+            val f = File(m.getJSONObject(k).optString("file"))
+            if (f.exists()) runCatching { synchronized(loadLock) { loadFile(f) } }
+        }
+    }
+
+    private fun unloadFile(path: String) {
+        val inst = plugins.remove(path) ?: return
+        runCatching { inst.beforeUnload() }
+        APIHolder.allProviders.removeAll { it.sourcePlugin == path }
+        runCatching { com.lagradost.cloudstream3.utils.extractorApis.removeAll { it.sourcePlugin == path } }
+    }
+
+    /** PluginManager.loadPlugin'in sadeleştirilmişi. */
+    private fun loadFile(file: File) {
+        val path = file.absolutePath
+        if (plugins.containsKey(path)) return
+        runCatching { file.setReadOnly() }   // Android 14+: yazılabilir dex yüklenmez
+        val loader = PathClassLoader(path, appCtx.classLoader)
+        val manifest = loader.getResourceAsStream("manifest.json").use { s ->
+            JSONObject(String(s?.readBytes() ?: error("manifest.json yok"), Charsets.UTF_8))
+        }
+        val cls = loader.loadClass(manifest.getString("pluginClassName"))
+        val inst = cls.getDeclaredConstructor().newInstance() as BasePlugin
+        inst.filename = path
+        if (manifest.optBoolean("requiresResources", false)) {
+            val am = AssetManager::class.java.getDeclaredConstructor().newInstance()
+            AssetManager::class.java.getMethod("addAssetPath", String::class.java).invoke(am, path)
+            @Suppress("DEPRECATION")
+            (inst as? Plugin)?.resources = Resources(am, appCtx.resources.displayMetrics, appCtx.resources.configuration)
+        }
+        plugins[path] = inst
+        try {
+            if (inst is Plugin) inst.load(appCtx) else inst.load()
+        } catch (t: Throwable) {
+            plugins.remove(path); APIHolder.allProviders.removeAll { it.sourcePlugin == path }
+            throw t
+        }
+    }
+
+    // ───────────────────────── SAĞLAYICILAR ─────────────────────────
+    fun providers(): String {
+        val arr = JSONArray()
+        APIHolder.allProviders.toList().forEach { a ->
+            arr.put(JSONObject().put("name", a.name).put("lang", a.lang).put("mainUrl", a.mainUrl)
+                .put("hasMainPage", a.hasMainPage).put("types", JSONArray(a.supportedTypes.map { it.name })))
+        }
+        return arr.toString()
+    }
+
+    private fun api(name: String): MainAPI = APIHolder.allProviders.toList().firstOrNull { it.name == name } ?: error("Sağlayıcı yüklü değil: $name")
+
+    suspend fun search(apiName: String, query: String): String {
+        val a = api(apiName)
+        val res = try { a.search(query, 1)?.items } catch (_: NotImplementedError) { null } ?: a.search(query) ?: emptyList()
+        val arr = JSONArray()
+        res.take(60).forEach { r ->
+            arr.put(JSONObject().put("name", r.name).put("url", r.url).put("apiName", a.name)
+                .put("type", r.type?.name ?: "").put("poster", r.posterUrl ?: ""))
+        }
+        return arr.toString()
+    }
+
+    private fun epJson(e: Episode, tag: String = "") = JSONObject().put("data", e.data)
+        .put("name", (e.name ?: "") + tag).put("season", e.season ?: JSONObject.NULL).put("episode", e.episode ?: JSONObject.NULL)
+        .put("poster", e.posterUrl ?: "").put("desc", e.description ?: "")
+
+    suspend fun load(apiName: String, url: String): String {
+        val a = api(apiName)
+        val r: LoadResponse = a.load(url) ?: error("İçerik açılamadı")
+        val o = JSONObject().put("name", r.name).put("url", r.url).put("apiName", a.name).put("type", r.type.name)
+            .put("poster", r.posterUrl ?: "").put("plot", r.plot ?: "").put("year", r.year ?: JSONObject.NULL)
+        val eps = JSONArray()
+        when (r) {
+            is MovieLoadResponse -> o.put("movieData", r.dataUrl)
+            is LiveStreamLoadResponse -> o.put("movieData", r.dataUrl)
+            is TvSeriesLoadResponse -> r.episodes.forEach { eps.put(epJson(it)) }
+            is AnimeLoadResponse -> r.episodes.forEach { (dub, list) ->
+                val tag = if (r.episodes.size > 1) " [${dub.name}]" else ""
+                list.forEach { eps.put(epJson(it, tag)) }
+            }
+            else -> {}
+        }
+        return o.put("episodes", eps).toString()
+    }
+
+    /** loadLinks → {links:[{url,name,source,quality,referer,headers,isM3u8,isDash,type}], subs:[{lang,url}]} (en fazla 35 sn bekler) */
+    suspend fun links(apiName: String, data: String): String {
+        val a = api(apiName)
+        val links = Collections.synchronizedList(mutableListOf<ExtractorLink>())
+        val subs = Collections.synchronizedList(mutableListOf<SubtitleFile>())
+        withTimeoutOrNull(35_000) {
+            runCatching { a.loadLinks(data, false, { s -> subs.add(s) }, { l -> links.add(l) }) }
+        }
+        val arr = JSONArray(); val seen = HashSet<String>()
+        links.toList().forEach { l ->
+            if (!seen.add(l.url)) return@forEach
+            if (l.type.name == "TORRENT" || l.type.name == "MAGNET") return@forEach
+            linkMeta[l.url] = LinkMeta(l.referer, l.headers)
+            arr.put(JSONObject().put("url", l.url).put("name", l.name).put("source", l.source).put("quality", l.quality)
+                .put("referer", l.referer).put("headers", JSONObject(l.headers as Map<*, *>))
+                .put("isM3u8", l.type.name == "M3U8").put("isDash", l.type.name == "DASH").put("type", l.type.name))
+        }
+        val sa = JSONArray()
+        subs.toList().forEach { s -> sa.put(JSONObject().put("lang", s.lang).put("url", s.url)) }
+        return JSONObject().put("links", arr).put("subs", sa).toString()
+    }
+
+    /** Sayfanın dış repo/eklenti listesi çekmesi için (CORS yok): mağaza Firebase listesini yerel okur. */
+    fun fetchText(url: String): String {
+        require(url.startsWith("https://")) { "yalnızca https" }
+        return httpGet(url)
+    }
+}
