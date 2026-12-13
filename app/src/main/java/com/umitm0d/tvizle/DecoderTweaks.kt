@@ -102,14 +102,8 @@ object DecoderTweaks {
                 // AC3/DTS HDMI passthrough'da işlemci devre dışı kalır (ses AVR/TV'ye ham gider).
                 // 30.9.1: Tablet/telefon hoparlörü kısık kalıyordu (Wi-Fi'lı tablet TV sayılıp 4x'te kalıyordu, tepe tabanlı mod da
                 // konuşması kısık yayını az yükseltiyordu). El cihazlarında RMS tabanlı, 10x'e kadar kazanç kullanılır.
-                // 33.2: Tablette ses gelmiyordu. 30.2 sürümünde (tabletler eski, sade yolu kullanıyordu) ses sorunsuzdu; sonradan eklenen
-                // RMS kazancı (30.9.1) ve ses efekt zinciri (31.1) tablette sesi kesiyor. Tablet (en kısa kenar >= 600dp) artık
-                // 30.2'deki aynı yolu kullanır: yalnızca tepe tabanlı AutoGainProcessor, efekt işlemcisi yok.
-                if (ctx !is CarMainActivity && ctx.resources.configuration.smallestScreenWidthDp >= 600) return AvSyncAudioSink(ctx, DefaultAudioSink.Builder(context)
-                    .setEnableFloatOutput(enableFloatOutput)
-                    .setEnableAudioOutputPlaybackParameters(enableAudioOutputPlaybackParameters)
-                    .setAudioProcessors(arrayOf(AutoGainProcessor(if (isTv(context)) 4f else 6f)))
-                    .build())
+                // 33.2: Bazı tabletler (Dolby/HDMI-USB-C bildirenler) AC3/E-AC3 "passthrough" destekliyor görünüp hoparlöre ham veri
+                // gönderiyor → ses hiç gelmiyor. El cihazında yalnızca PCM çıkışı kullanılır; AC3/E-AC3 yazılımla/donanımla çözülür.
                 if (ctx !is CarMainActivity && isHandheld(context)) return AvSyncAudioSink(ctx, DefaultAudioSink.Builder(context)
                     .setAudioCapabilities(androidx.media3.exoplayer.audio.AudioCapabilities.DEFAULT_AUDIO_CAPABILITIES)
                     .setEnableFloatOutput(enableFloatOutput)
