@@ -123,11 +123,33 @@ object CsEngine {
     /** repo.json → {name, description, plugins:[{name, internalName, url, version, status, language, tvTypes, iconUrl, fileHash, description, authors}]} */
     fun repoPlugins(repoUrl: String): String {
         val url = normalizeRepoUrl(repoUrl) ?: error("Geçersiz repo adresi")
-        val repo = JSONObject(httpGet(url))
-        val lists = repo.optJSONArray("pluginLists") ?: JSONArray()
+        // github.com/.../blob/... sayfa adresi → ham dosya; main/master farkı için yedek dene
+        val base = url.replace(Regex("^https://github\\.com/([^/]+)/([^/]+)/(?:blob|raw)/"), "https://raw.githubusercontent.com/$1/$2/")
+        val tries = listOf(base, base.replace("/main/", "/master/"), base.replace("/master/", "/main/")).distinct()
+        var text: String? = null
+        var used = base
+        var last: Throwable? = null
+        for (t in tries) {
+            try { text = httpGet(t).trim().removePrefix("\uFEFF").trim(); used = t; break } catch (e: Exception) { last = e }
+        }
+        val body = text ?: error("Adrese ulaşılamadı: ${last?.message}")
+        if (body.startsWith("<")) error("Bu adres repo.json değil, web sayfası döndürdü")
+        val repo = if (body.startsWith("[")) JSONObject() else JSONObject(body)
+        val arrays = mutableListOf<JSONArray>()
+        var failed = 0
+        if (body.startsWith("[")) arrays.add(JSONArray(body))     // doğrudan plugins.json
+        else {
+            val lists = repo.optJSONArray("pluginLists") ?: error("repo.json içinde pluginLists yok")
+            for (i in 0 until lists.length()) {
+                runCatching {
+                    val link = URL(URL(used), lists.getString(i)).toString()
+                    arrays.add(JSONArray(httpGet(link).trim().removePrefix("\uFEFF")))
+                }.onFailure { failed++ }
+            }
+            if (arrays.isEmpty() && failed > 0) error("Eklenti listesi indirilemedi ($failed liste)")
+        }
         val out = JSONArray()
-        for (i in 0 until lists.length()) {
-            val arr = runCatching { JSONArray(httpGet(lists.getString(i))) }.getOrNull() ?: continue
+        for (arr in arrays) {
             for (j in 0 until arr.length()) {
                 val p = arr.optJSONObject(j) ?: continue
                 if (p.optInt("status", 1) == 0) continue            // 0 = kapalı (Down)
