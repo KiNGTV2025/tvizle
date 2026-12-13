@@ -1317,6 +1317,19 @@ class NativeVideo(
         // OEM LoudnessEnhancer'ı burada kapatıp çift kazanç/cızırtı riskini önle.
         runCatching { enhancer?.release() }
         enhancer = null
+        // 33.6: Tablet hoparlörü PCM kazancına rağmen kısık kalabildiği için yalnızca tabletlerde sistem LoudnessEnhancer (+10 dB,
+        // kendi sınırlayıcısı var) eklenir. Telefon/TV kutusu etkilenmez. Cihaz tanısı sayfa hata ayıklama satırına yazılır.
+        val tablet = runCatching { DecoderTweaks.isTablet(act) }.getOrDefault(false)
+        if (tablet && act !is CarMainActivity && sessionId != 0) {
+            enhancer = runCatching {
+                android.media.audiofx.LoudnessEnhancer(sessionId).also { it.setTargetGain(1000); it.enabled = true }
+            }.getOrNull()
+        }
+        val dbg = "SES-TANI cihaz: tablet=" + tablet + " handheld=" + runCatching { DecoderTweaks.isHandheld(act) }.getOrDefault(false) +
+            " tv=" + runCatching { DecoderTweaks.isTv(act) }.getOrDefault(false) +
+            " sw=" + act.resources.configuration.smallestScreenWidthDp + "dp enh=" + (enhancer != null) +
+            " vol=" + (volume * 100).toInt() + " app=" + appVolumePct() + " model=" + Build.MODEL
+        act.runOnUiThread { runCatching { web.evaluateJavascript("window.__vlmDbg&&window.__vlmDbg('" + dbg.replace("'", "") + "')", null) } }
     }
 
     private fun refreshVisibility() {
