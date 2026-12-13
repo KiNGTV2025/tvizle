@@ -66,9 +66,6 @@ object ExoConfig {
 
     /** IPTV için: bozuk/kesik TS akışlarını toleranslı çöz, hızlı kanal açılışı. */
     fun extractors(): DefaultExtractorsFactory = DefaultExtractorsFactory()
-        .setTsExtractorFlags(
-            DefaultTsPayloadReaderFactory.FLAG_ALLOW_NON_IDR_KEYFRAMES or
-                DefaultTsPayloadReaderFactory.FLAG_DETECT_ACCESS_UNITS)
         .setConstantBitrateSeekingEnabled(true)
 
     fun loadControl(context: Context? = null): DefaultLoadControl {

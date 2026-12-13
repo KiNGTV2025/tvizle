@@ -1658,6 +1658,9 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
         /** Uygulama içi YouTube ekranını açar (UmitNative.openYoutube). */
         @JavascriptInterface
         fun openYoutube(): Boolean = openYoutubeScreen()
+        /** APK güncelleme kartı açık/indiriliyor mu? Sayfa bu sırada kendi "yeni sürüm" bildirimini göstermez. */
+        @JavascriptInterface
+        fun apkUpdatePending(): Boolean = updArgs != null
         @JavascriptInterface
         fun checkUpdateNow() {
             runOnUiThread {
@@ -3066,7 +3069,7 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
     private var updState = UPD_IDLE
     private var updReadyApk: File? = null
     private class UpdArgs(val url: String, val ver: String, val size: Long, val notes: String, val code: Int)
-    private var updArgs: UpdArgs? = null
+    @Volatile private var updArgs: UpdArgs? = null   // JS köprüsü arka plan thread'inden de okur
 
     private var rendererGoneAt = 0L
     private var rendererGoneCount = 0

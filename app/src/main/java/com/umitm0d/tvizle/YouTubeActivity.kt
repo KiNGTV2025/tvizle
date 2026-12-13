@@ -486,7 +486,7 @@ class YouTubeActivity : Activity() {
 
     // ---------------------------------------------------------------- PiP
 
-    // Ekran yönü cihaz türüne göre sabittir: telefon daima dikey, TV daima yatay.
+    // Ekran yönü cihaz türüne göre sabittir: telefon dikey, tablet ve TV yatay (bkz. YtOrientation.kt).
     // YouTube tam ekran/Shorts istekleri cihaz yönünü değiştiremez; böylece
     // WebView resize + YouTube fullscreen olaylarının birbirini tetiklediği döngü önlenir.
     private var ytFullscreen = false
@@ -501,10 +501,18 @@ class YouTubeActivity : Activity() {
         }
     }
     private fun applyYtOrientation() {
-        requestedOrientation = if (tvMode) {
-            ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
-        } else {
-            ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+        // PiP/bölünmüş ekranda smallestScreenWidthDp pencereyi ölçer; yön kararını değiştirmesin.
+        if (Build.VERSION.SDK_INT >= 24 && (isInPictureInPictureMode || isInMultiWindowMode)) return
+        @Suppress("DEPRECATION")
+        val mode = windowManager.defaultDisplay.mode   // physicalWidth/Height dönüşten bağımsızdır
+        requestedOrientation = when (ytOrientationFor(
+            tvMode || DecoderTweaks.isTv(this),
+            resources.configuration.smallestScreenWidthDp,
+            mode.physicalWidth > mode.physicalHeight
+        )) {
+            YtOrientation.PORTRAIT -> ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+            YtOrientation.LANDSCAPE -> ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
+            YtOrientation.SENSOR_LANDSCAPE -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
         }
     }
 

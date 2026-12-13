@@ -105,6 +105,10 @@ object DecoderTweaks {
                 enableFloatOutput: Boolean,
                 enableAudioOutputPlaybackParameters: Boolean
             ): AudioSink? {
+                // 34.1: Sade ses yolu (Vavoo_Stream gibi): telefon/tablet/TV'de ek işlemci, hız parametresi ve
+                // ses saati kaydırması yok; ExoPlayer'ın kendi senkronu kullanılır. Araç yolu aşağıda aynen kalır.
+                if (ctx !is CarMainActivity)
+                    return super.buildAudioSink(context, enableFloatOutput, enableAudioOutputPlaybackParameters)
                 // 30.2: Tüm cihazlarda çızırtısız otomatik kazanç (AutoGainProcessor). Kazanç PCM'de, oynatıcı
                 // sesinden ÖNCE uygulanır; kumanda/uygulama ses +/- yine sesi kısıp açar.
                 // AC3/DTS HDMI passthrough'da işlemci devre dışı kalır (ses AVR/TV'ye ham gider).

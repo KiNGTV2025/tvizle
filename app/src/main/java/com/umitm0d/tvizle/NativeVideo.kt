@@ -606,13 +606,13 @@ class NativeVideo(
         val isDash = low.contains(".mpd")
         if (isHls || isDash) {
             // Canlı yayın kenarına yaklaş: 5 sn hedef, ağ kötüleşirse 3-15 sn aralığında esne.
-            // 0.98-1.05 hız düzeltmesi, geride kalındığında kontrollü biçimde canlıya yetiştirir.
+            // 34.1: Canlıya yetişmek için hız değiştirilmez (ses/görüntü senkronu).
             item.setLiveConfiguration(MediaItem.LiveConfiguration.Builder()
                 .setTargetOffsetMs(12_000)
                 .setMinOffsetMs(8_000)
                 .setMaxOffsetMs(30_000)
-                .setMinPlaybackSpeed(0.97f)
-                .setMaxPlaybackSpeed(1.03f)
+                .setMinPlaybackSpeed(1.0f)
+                .setMaxPlaybackSpeed(1.0f)
                 .build())
         }
         if (isHls && vavooSrc.isNotBlank()) {
