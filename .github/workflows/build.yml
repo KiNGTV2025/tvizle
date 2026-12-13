@@ -19,6 +19,8 @@ jobs:
           rm -rf java/com/umitm0d/tvizle/dpi java/io jniLibs res/xml/umit_mic_access.xml assets/umitdpi_sites.list assets/umitdpi_strategies.list
           # Projection sınıfları auto varyantına taşındı; depoda kalan eski main kopyalarını sil.
           rm -f java/com/umitm0d/tvizle/UmitProjectionActivity.kt java/com/umitm0d/tvizle/UmitProjectionService.kt
+          # Kaldırılmış eski auto paneli: carJs/useCarSurface artık yok, derlemeyi kırıyor.
+          rm -f ../auto/java/com/umitm0d/tvizle/CarTvPanel.kt
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: 17 }
       - uses: gradle/actions/setup-gradle@v4
