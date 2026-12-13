@@ -1,5 +1,9 @@
 # ÜmitTV / ÜmitStream düzeltmeleri
 
+## 35.1
+
+- Kaynak seçim ekranı geç geliyordu: `CsEngine.links()` tüm çıkarıcıların bitmesini (en fazla 35 sn) bekliyordu. Artık ilk link geldikten 1,2 sn sonra toplanan liste döndürülür, kalan çıkarıcılar iptal edilir.
+
 Bu kaynak pakette aşağıdaki değişiklikler uygulanmıştır:
 
 - ÜmitStream sağlayıcı seçimi, dikey kaydırılabilir bir açılır çekmeceye taşındı. Seçili sağlayıcı adı gösterilir; TV kumandasıyla gezinme ve geri tuşuyla çekmeceyi kapatma desteklenir.

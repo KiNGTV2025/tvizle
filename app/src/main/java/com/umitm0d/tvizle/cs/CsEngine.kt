@@ -25,6 +25,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONArray
@@ -366,9 +367,23 @@ object CsEngine {
         val a = api(apiName)
         val links = Collections.synchronizedList(mutableListOf<ExtractorLink>())
         val subs = Collections.synchronizedList(mutableListOf<SubtitleFile>())
-        withTimeoutOrNull(35_000) {
-            runCatching { a.loadLinks(data, false, { s -> subs.add(s) }, { l -> links.add(l) }) }
+        /* Hızlı dönüş: loadLinks tüm çıkarıcılar bitene kadar (en fazla 35 sn) beklemek yerine,
+           ilk link geldikten sonra kısa bir toplama süresi (GRACE) verip listeyi hemen döndürür. */
+        val job = scope.launch {
+            withTimeoutOrNull(35_000) {
+                runCatching { a.loadLinks(data, false, { s -> subs.add(s) }, { l -> links.add(l) }) }
+            }
         }
+        val t0 = System.currentTimeMillis()
+        var firstAt = 0L
+        while (job.isActive) {
+            delay(50)
+            val now = System.currentTimeMillis()
+            if (firstAt == 0L && links.isNotEmpty()) firstAt = now
+            if (firstAt != 0L && now - firstAt >= 1_200L) break   /* ilk linkten sonra 1,2 sn */
+            if (now - t0 >= 35_000L) break
+        }
+        if (job.isActive) job.cancel()
         val arr = JSONArray(); val seen = HashSet<String>()
         links.toList().forEach { l ->
             if (l.url.isBlank()) return@forEach
