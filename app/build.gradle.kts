@@ -7,7 +7,7 @@ plugins {
 }
 android {
     namespace = "com.umitm0d.tvizle"
-    compileSdk = 36   // Media3 1.11.x ve güncel AndroidX bağımlılıkları için (targetSdk 30 aynen kalır)
+    compileSdk = 36   // Media3 1.11.x için (targetSdk 30 aynen kalır)
     ndkVersion = "27.0.12077973"   // CI'daki (build.yml) sdkmanager kurulumuyla AYNI sürüm olmalı
     flavorDimensions += "distribution"
     productFlavors {

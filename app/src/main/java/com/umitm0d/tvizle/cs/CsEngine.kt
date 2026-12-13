@@ -92,7 +92,7 @@ object CsEngine {
             val code = c.responseCode
             if (code in 300..399) { u = URL(URL(u), c.getHeaderField("Location") ?: error("redirect?")).toString(); c.disconnect(); return@repeat }
             if (code !in 200..299) { c.disconnect(); error("HTTP $code") }
-            val tmp = File.createTempFile("cs", ".tmp", appCtx.cacheDir)
+            val tmp = File.createTempFile("cs3_", ".tmp", appCtx.cacheDir)
             c.inputStream.use { i -> tmp.outputStream().use { o -> i.copyTo(o) } }
             if (out.exists()) { runCatching { out.setWritable(true) }; out.delete() }
             tmp.copyTo(out, overwrite = true); tmp.delete()
