@@ -17,6 +17,7 @@ import com.lagradost.cloudstream3.TvSeriesLoadResponse
 import com.lagradost.cloudstream3.plugins.BasePlugin
 import com.lagradost.cloudstream3.plugins.Plugin
 import com.lagradost.cloudstream3.utils.ExtractorLink
+import com.lagradost.cloudstream3.utils.DrmExtractorLink
 import dalvik.system.PathClassLoader
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -54,8 +55,21 @@ object CsEngine {
     private val plugins = ConcurrentHashMap<String, BasePlugin>()      // dosya yolu -> örnek
     private val loadLock = Any()
 
-    /** Oynatıcıya verilen bağlantıların başlık bilgisi (VideoBridge.load burada arar). */
-    class LinkMeta(val referer: String, val headers: Map<String, String>)
+    /** Oynatıcıya aktarılması gereken CS3 bağlantı meta verileri. */
+    data class DrmMeta(
+        val uuid: String,
+        val kid: String?,
+        val key: String?,
+        val kty: String?,
+        val licenseUrl: String?,
+        val keyRequestParameters: Map<String, String>,
+    )
+    data class LinkMeta(
+        val referer: String,
+        val headers: Map<String, String>,
+        val type: String = "VIDEO",
+        val drm: DrmMeta? = null,
+    )
     private val linkMeta = ConcurrentHashMap<String, LinkMeta>()
     fun metaFor(url: String): LinkMeta? = linkMeta[url]
 
@@ -341,11 +355,24 @@ object CsEngine {
         }
         val arr = JSONArray(); val seen = HashSet<String>()
         links.toList().forEach { l ->
+            if (l.url.isBlank()) return@forEach
             if (!seen.add(l.url)) return@forEach
             if (l.type.name == "TORRENT" || l.type.name == "MAGNET") return@forEach
-            linkMeta[l.url] = LinkMeta(l.referer, l.headers)
+            val drmLink = l as? DrmExtractorLink
+            val drm = drmLink?.let {
+                DrmMeta(
+                    uuid = it.uuid.toString(),
+                    kid = it.kid,
+                    key = it.key,
+                    kty = it.kty,
+                    licenseUrl = it.licenseUrl,
+                    keyRequestParameters = it.keyRequestParameters.toMap(),
+                )
+            }
+            linkMeta[l.url] = LinkMeta(l.referer, l.headers.toMap(), l.type.name, drm)
+            val headerJson = JSONObject().apply { l.headers.forEach { (k, v) -> put(k, v) } }
             arr.put(JSONObject().put("url", l.url).put("name", l.name).put("source", l.source).put("quality", l.quality)
-                .put("referer", l.referer).put("headers", JSONObject(l.headers as Map<*, *>))
+                .put("referer", l.referer).put("headers", headerJson)
                 .put("isM3u8", l.type.name == "M3U8").put("isDash", l.type.name == "DASH").put("type", l.type.name))
         }
         val sa = JSONArray()

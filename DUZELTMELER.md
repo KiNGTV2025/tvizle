@@ -1,0 +1,19 @@
+# ÜmitTV / ÜmitStream düzeltmeleri
+
+Bu kaynak pakette aşağıdaki değişiklikler uygulanmıştır:
+
+- ÜmitStream sağlayıcı seçimi, dikey kaydırılabilir bir açılır çekmeceye taşındı. Seçili sağlayıcı adı gösterilir; TV kumandasıyla gezinme ve geri tuşuyla çekmeceyi kapatma desteklenir.
+- Repo eklenti kurma/kaldırma akışında eklenti kimliği tek kurala bağlandı. `internalName` boşsa Android tarafındaki `safeName(name)` kuralı kullanılır. Böylece seçilenleri kur/kaldır işlemleri aynı eklenti kimliğini hedefler.
+- Toplu kaldırma sıralı çalışır; her eklenti için başarı/hata sayılır, işlem sonunda kurulu eklenti listesi yeniden okunur. Kaldırma öncesi onay ve işlem sürerken yinelenen çağrı engeli vardır.
+- CS3 bağlantılarında eklentinin verdiği Referer ve HTTP başlıkları yerel oynatıcıya aktarılır. HLS/DASH tür bilgisi URL uzantısından bağımsız kullanılır.
+- CS3 `DrmExtractorLink` meta verileri (DRM UUID, ClearKey KID/key, lisans URL'si ve anahtar isteği parametreleri) standart Media3 DRM oturumuna aktarılır. HLS AES şifreleme ve lisans sunucusuyla kullanılan DRM türleri, cihaz/codec ve sağlayıcı desteği ölçüsünde işlenir. Koruma/erişim kontrolü atlatılmaz.
+
+## Kontrol durumu
+
+- ÜmitStream JavaScript bloğu `node --check` ile sözdizimi kontrolünden geçti.
+- Kotlin kaynakları, Android/Media3 bağımlılıkları bu çalışma ortamında olmadığı için tam derlenemedi. `kotlinc` denetiminde Kotlin sözdizimi/parse hatası bulunmadı; Android API ve Gradle derlemesi ayrıca yapılmalıdır.
+- Proje, CI yapılandırmasındaki Gradle 8.13, Android SDK 36, NDK 27.0.12077973 ve CMake 3.22.1 ortamıyla derlenmelidir. İmzalama ve HMAC değerleri kaynakta tutulmaz; CI ortam değişkenleriyle verilmelidir.
+
+## HTML sayfası
+
+`umitstream-fixed.html`, yüklenen HTML dosyasının güncellenmiş sürümüdür. Uygulamanın ana sayfası uzaktan şifreli sayfa mekanizmasıyla alındığı için bu HTML'nin kullanılan web sayfası/deployment kaynağına da yayımlanması gerekir; yalnızca APK kaynak koduna eklemek sayfayı otomatik değiştirmez.

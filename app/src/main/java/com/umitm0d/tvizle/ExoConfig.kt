@@ -25,14 +25,26 @@ object ExoConfig {
     // DefaultHttpDataSource kullanılır; Cronet sağlayıcısı/QUIC farklılıkları
     // nedeniyle segment isteklerinin cihazdan cihaza değişmesi önlenir.
     @OptIn(UnstableApi::class)
-    fun http(context: Context, ua: String, referer: String): DataSource.Factory {
-        val userAgent = if (ua.isNotBlank()) ua else DEFAULT_UA
-        val headers = buildMap {
-            put("User-Agent", userAgent)
-            if (referer.isNotBlank()) put("Referer", referer)
-            put("Accept", "*/*")
-            put("Connection", "keep-alive")
+    fun http(
+        context: Context,
+        ua: String,
+        referer: String,
+        extraHeaders: Map<String, String> = emptyMap(),
+    ): DataSource.Factory {
+        val headers = linkedMapOf<String, String>()
+        headers["User-Agent"] = if (ua.isNotBlank()) ua else DEFAULT_UA
+        if (referer.isNotBlank()) headers["Referer"] = referer
+        headers["Accept"] = "*/*"
+        headers["Connection"] = "keep-alive"
+        // CS3 bağlantılarında Cookie, Origin, Authorization vb. başlıklar manifest,
+        // anahtar ve segment isteklerinin tamamına uygulanmalıdır.
+        extraHeaders.forEach { (name, value) ->
+            if (name.isNotBlank() && value.isNotBlank()) {
+                headers.keys.filter { it.equals(name, ignoreCase = true) }.toList().forEach(headers::remove)
+                headers[name] = value
+            }
         }
+        val userAgent = headers.entries.firstOrNull { it.key.equals("User-Agent", true) }?.value ?: DEFAULT_UA
         return DefaultHttpDataSource.Factory()
             .setAllowCrossProtocolRedirects(true)
             .setConnectTimeoutMs(10000)

@@ -99,7 +99,10 @@ open class MainActivity : Activity() {
      *  örnekleridir — telefonda kanal değiştirmek araçtaki yayını kendiliğinden değiştirmiyordu. Telefonda kanal
      *  seçilince (VideoBridge.load) aynı kanal, araç örneği açıksa ona da gönderilir. Yalnızca telefon → araç
      *  yönünde: araçtaki örnek kendi load()'unda bunu tekrar çağırmaz (CarMainActivity burada erken çıkar). */
-    fun mirrorLoadToCar(url: String, ua: String, referer: String, startMs: Long, autoplay: Boolean, kind: String) {
+    fun mirrorLoadToCar(
+        url: String, ua: String, referer: String, startMs: Long, autoplay: Boolean, kind: String,
+        csMeta: com.umitm0d.tvizle.cs.CsEngine.LinkMeta? = null,
+    ) {
         if (this is CarMainActivity) return
         val car = CarMainActivity.current ?: return
         if (car.isFinishing || car.isDestroyed) return
@@ -111,7 +114,7 @@ open class MainActivity : Activity() {
             val js = "(function(u){try{if(typeof channels==='undefined'||typeof playIdx!=='function')return 0;" +
                 "var i=channels.findIndex(function(c){return c&&c.url===u});if(i<0)return 0;playIdx(i);return 1;}catch(e){return 0;}})(" +
                 org.json.JSONObject.quote(url) + ")"
-            val fallback = { runCatching { car.nv.loadFresh(url, ua, referer, startMs, autoplay, kind) }; Unit }
+            val fallback = { runCatching { car.nv.loadFresh(url, ua, referer, startMs, autoplay, kind, csMeta) }; Unit }
             try {
                 car.runWebJs(js) { r -> if (r?.trim() != "1") car.runOnUiThread { fallback() } }
             } catch (_: Throwable) { fallback() }
@@ -1198,14 +1201,19 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
             val url = url0
             val referer = csMeta?.referer?.takeIf { it.isNotBlank() } ?: referer0
             val ua = csMeta?.headers?.entries?.firstOrNull { it.key.equals("User-Agent", true) }?.value ?: ua0
+            val sourceKind = when (csMeta?.type?.uppercase()) {
+                "M3U8" -> "hls"
+                "DASH" -> "dash"
+                else -> kind
+            }
             if (url.startsWith("http://") || url.startsWith("https://") || (url.startsWith("file:///") && isRecFile(url))) {
                 if (earlyActive && !earlyAdopted) {
                     earlyAdopted = true
                     earlyAdoptAt = android.os.SystemClock.elapsedRealtime()
                     // sayfa, erken başlatılan kanalın aynısını istiyor: yeniden yükleme, yayını devral
-                    if (url == earlyUrl && nv.earlyHealthy()) { nv.resendInfo(); mirrorLoadToCar(url, ua, referer, startMs.toLong(), autoplay, kind); return@ui }
+                    if (url == earlyUrl && nv.earlyHealthy()) { nv.resendInfo(); mirrorLoadToCar(url, ua, referer, startMs.toLong(), autoplay, sourceKind, csMeta); return@ui }
                 }
-                nv.load(url, ua, referer, startMs.toLong(), autoplay, kind)   // araca yansıtma NativeVideo.load içinde (29.4)
+                nv.load(url, ua, referer, startMs.toLong(), autoplay, sourceKind, csMeta)
             }
         }
 

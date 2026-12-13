@@ -34,6 +34,10 @@ import androidx.media3.datasource.HttpDataSource
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.drm.DefaultDrmSessionManager
+import androidx.media3.exoplayer.drm.FrameworkMediaDrm
+import androidx.media3.exoplayer.drm.HttpMediaDrmCallback
+import androidx.media3.exoplayer.drm.LocalMediaDrmCallback
 import androidx.media3.exoplayer.SeekParameters
 import androidx.media3.exoplayer.analytics.AnalyticsListener
 import androidx.media3.exoplayer.mediacodec.MediaCodecInfo
@@ -44,6 +48,7 @@ import androidx.media3.extractor.DefaultExtractorsFactory
 import androidx.media3.extractor.ts.DefaultTsPayloadReaderFactory
 import org.json.JSONArray
 import org.json.JSONObject
+import java.util.UUID
 
 /**
  * ÜmitTV ana oynatıcı motoru: ExoPlayer (Media3), sayfanın KENDİ video alanında çalışır.
@@ -233,6 +238,7 @@ class NativeVideo(
     private var fitMode = "contain"
     private var altTried = false
     @Volatile private var lastUa = ""; @Volatile private var lastRef = ""; private var lastKind = ""
+    @Volatile private var lastCsMeta: com.umitm0d.tvizle.cs.CsEngine.LinkMeta? = null
     private var videoRatio = 0f
     private var dropped = 0
     private var volume = 1f
@@ -590,23 +596,25 @@ class NativeVideo(
         send(JSONObject().put("t", "dbg").put("m", "Ses yeniden başlatılıyor: $why"))
     }
 
-    private fun buildSource(url: String, ua: String, referer: String, kind: String): androidx.media3.exoplayer.source.MediaSource {
-        val http = ExoConfig.http(act, ua, referer)          // harici oynatıcıyla aynı bağlantı ayarı
+    @OptIn(androidx.media3.common.util.UnstableApi::class)
+    private fun buildSource(
+        url: String,
+        ua: String,
+        referer: String,
+        kind: String,
+        csMeta: com.umitm0d.tvizle.cs.CsEngine.LinkMeta? = lastCsMeta,
+    ): androidx.media3.exoplayer.source.MediaSource {
+        val http = ExoConfig.http(act, ua, referer, csMeta?.headers ?: emptyMap())
         val extractors = ExoConfig.extractors()
         val item = MediaItem.Builder().setUri(url)
         val low = url.lowercase()
+        val isHls = low.contains(".m3u8") || kind == "hls" || csMeta?.type == "M3U8"
+        val isDash = low.contains(".mpd") || kind == "dash" || csMeta?.type == "DASH"
         when {
-            kind == "hls" || low.contains(".m3u8") -> item.setMimeType(MimeTypes.APPLICATION_M3U8)
-            low.contains(".mpd") -> item.setMimeType(MimeTypes.APPLICATION_MPD)
+            isHls -> item.setMimeType(MimeTypes.APPLICATION_M3U8)
+            isDash -> item.setMimeType(MimeTypes.APPLICATION_MPD)
         }
-        // Canlı yayında geçici parça/liste hatası oynatıcıyı düşürmesin: 8 deneme, 1 sn aralıkla (varsayılan 3 deneme, katlanarak artan bekleme)
-        // (Eski satır-içi politika sonsuz yeniden denemeye yol açabiliyordu; ortak, sınırlı politika ExoConfig'de.)
-        val policy = ExoConfig.loadErrorPolicy()
-        val isHls = low.contains(".m3u8") || kind == "hls"
-        val isDash = low.contains(".mpd")
         if (isHls || isDash) {
-            // Canlı yayın kenarına yaklaş: 5 sn hedef, ağ kötüleşirse 3-15 sn aralığında esne.
-            // 34.1: Canlıya yetişmek için hız değiştirilmez (ses/görüntü senkronu).
             item.setLiveConfiguration(MediaItem.LiveConfiguration.Builder()
                 .setTargetOffsetMs(12_000)
                 .setMinOffsetMs(8_000)
@@ -615,8 +623,10 @@ class NativeVideo(
                 .setMaxPlaybackSpeed(1.0f)
                 .build())
         }
-        if (isHls && vavooSrc.isNotBlank()) {
-            // Vavoo_Stream HlsMediaSource'u "chunkless preparation" ile kuruyor: ilk parçayı beklemeden playlist'ten başlar.
+        val policy = ExoConfig.loadErrorPolicy()
+        val drm = csMeta?.drm
+        if (isHls && vavooSrc.isNotBlank() && drm == null) {
+            // Vavoo HLS için mevcut hızlı başlatma yolu korunur.
             return androidx.media3.exoplayer.hls.HlsMediaSource.Factory(DefaultDataSource.Factory(act, http))
                 .setAllowChunklessPreparation(true)
                 .setLoadErrorHandlingPolicy(policy)
@@ -624,7 +634,43 @@ class NativeVideo(
         }
         val factory = DefaultMediaSourceFactory(DefaultDataSource.Factory(act, http), extractors)
         factory.setLoadErrorHandlingPolicy(policy)
+        if (drm != null) {
+            val uuid = parseDrmUuid(drm.uuid)
+            val clearKeyUuid = UUID.fromString("e2719d58-a985-b3c9-781a-b030af78d30e")
+            val callback = if (uuid == clearKeyUuid) {
+                val kid = drm.kid?.takeIf { it.isNotBlank() }
+                    ?: throw IllegalArgumentException("ClearKey DRM için KID bilgisi eksik")
+                val key = drm.key?.takeIf { it.isNotBlank() }
+                    ?: throw IllegalArgumentException("ClearKey DRM için anahtar bilgisi eksik")
+                val clearKeyJson = JSONObject()
+                    .put("keys", org.json.JSONArray().put(JSONObject()
+                        .put("kty", drm.kty?.takeIf { it.isNotBlank() } ?: "oct")
+                        .put("k", key)
+                        .put("kid", kid)))
+                    .put("type", "temporary")
+                LocalMediaDrmCallback(clearKeyJson.toString().toByteArray(Charsets.UTF_8))
+            } else {
+                val licenseUrl = drm.licenseUrl?.takeIf { it.startsWith("https://") || it.startsWith("http://") }
+                    ?: throw IllegalArgumentException("DRM lisans adresi eksik veya geçersiz; erişim koruması aşılamaz")
+                HttpMediaDrmCallback(licenseUrl, http)
+            }
+            val manager = DefaultDrmSessionManager.Builder()
+                .setPlayClearSamplesWithoutKeys(true)
+                .setMultiSession(uuid != clearKeyUuid)
+                .setKeyRequestParameters(HashMap(drm.keyRequestParameters))
+                .setUuidAndExoMediaDrmProvider(uuid, FrameworkMediaDrm.DEFAULT_PROVIDER)
+                .build(callback)
+            factory.setDrmSessionManagerProvider { manager }
+        }
         return factory.createMediaSource(item.build())
+    }
+
+    private fun parseDrmUuid(value: String): UUID {
+        val raw = value.trim().replace("-", "")
+        val canonical = if (raw.length == 32 && raw.all { it.isDigit() || it.lowercaseChar() in 'a'..'f' }) {
+            "${raw.substring(0, 8)}-${raw.substring(8, 12)}-${raw.substring(12, 16)}-${raw.substring(16, 20)}-${raw.substring(20)}"
+        } else value.trim()
+        return UUID.fromString(canonical)
     }
 
     // ───────────── Erken başlatma: uygulama açılırken sayfa yüklenmeden son kanal ─────────────
@@ -677,18 +723,25 @@ class NativeVideo(
     fun isSameRequest(url: String): Boolean = loaded && lastReqUrl == url
 
     /** 29.8: telefondan gelen kanal değişiminde araç oynatıcısını sıfırdan kur (eski dekoder durumu yeşil/pembe bozuk kare üretiyordu). */
-    fun loadFresh(url: String, ua: String, referer: String, startMs: Long, autoplay: Boolean, kind: String) {
+    fun loadFresh(
+        url: String, ua: String, referer: String, startMs: Long, autoplay: Boolean, kind: String,
+        csMeta: com.umitm0d.tvizle.cs.CsEngine.LinkMeta? = null,
+    ) {
         freezeCapturePending = false; pendingStopAfterFreeze = false; pendingLoadAfterFreeze = null   // bekleyen donuk-kare işlemi yeni yüklemeyi kilitlemesin
         runCatching { player?.let { it.stop(); it.release() } }
         player = null
         loaded = false
-        load(url, ua, referer, startMs, autoplay, kind)
+        load(url, ua, referer, startMs, autoplay, kind, csMeta)
     }
 
-    fun load(url: String, ua: String, referer: String, startMs: Long, autoplay: Boolean, kind: String) {
+    fun load(
+        url: String, ua: String, referer: String, startMs: Long, autoplay: Boolean, kind: String,
+        csMeta: com.umitm0d.tvizle.cs.CsEngine.LinkMeta? = null,
+    ) {
         lastReqUrl = url
+        lastCsMeta = csMeta
         // 29.4: telefonda kanal hangi yoldan değişirse değişsin (tam ekran dahil) araçtaki örnek de aynı kanala geçer.
-        (act as? MainActivity)?.let { m -> if (m !is CarMainActivity) runCatching { m.mirrorLoadToCar(url, ua, referer, startMs, autoplay, kind) } }
+        (act as? MainActivity)?.let { m -> if (m !is CarMainActivity) runCatching { m.mirrorLoadToCar(url, ua, referer, startMs, autoplay, kind, csMeta) } }
         val gen = ++resolveGen
         proactiveRefreshGen++
         handler.removeCallbacks(proactiveVavooRefresh)
@@ -753,7 +806,15 @@ class NativeVideo(
             handler.postDelayed(proactiveVavooRefresh, VAVOO_REFRESH_MS)
         }
         handler.removeCallbacks(retryRun)
-        p.setMediaSource(buildSource(playbackUrl(kind), ua, referer, kind))
+        val mediaSource = try {
+            buildSource(playbackUrl(kind), ua, referer, kind)
+        } catch (e: Exception) {
+            loaded = false
+            send(JSONObject().put("t", "er").put("cat", "net").put("c", 0).put("hc", 0)
+                .put("m", e.message ?: "Yayın kaynağı hazırlanamadı"))
+            return
+        }
+        p.setMediaSource(mediaSource)
         if (startMs > 0) p.seekTo(startMs)
         p.playWhenReady = autoplay
         p.prepare()
