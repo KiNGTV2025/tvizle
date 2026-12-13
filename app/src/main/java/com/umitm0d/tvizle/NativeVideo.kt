@@ -1372,7 +1372,10 @@ class NativeVideo(
         val c = CarMainActivity.current ?: return false
         return !c.isFinishing && !c.isDestroyed
     }
-    private fun applyVolume(p: ExoPlayer) { p.volume = if (muted || appMuted || yieldToCar()) 0f else (curve(volume) * appCurve(appGain)).coerceIn(0f, 1f) }
+    private fun applyVolume(p: ExoPlayer) {
+        p.volume = if (muted || appMuted || yieldToCar()) 0f else (curve(volume) * appCurve(appGain)).coerceIn(0f, 1f)
+        syncEnhancer(p.audioSessionId)
+    }
 
     // ───────────── Uygulama ses seviyesi (kumanda ses +/-/sessiz) + ses yükseltici ─────────────
     private val appPrefs by lazy { act.getSharedPreferences("umit_audio", android.content.Context.MODE_PRIVATE) }
@@ -1421,19 +1424,37 @@ class NativeVideo(
 
     fun toggleAppMute(): Boolean = setAppMuted(!appMuted)
 
-    private fun attachEnhancer(sessionId: Int) {
-        // Ses yükseltme artık telefonlarda ExoPlayer PCM işlemcisinden yapılır.
-        // OEM LoudnessEnhancer'ı burada kapatıp çift kazanç/cızırtı riskini önle.
-        runCatching { enhancer?.release() }
-        enhancer = null
-        // 33.6: Tablet hoparlörü PCM kazancına rağmen kısık kalabildiği için yalnızca tabletlerde sistem LoudnessEnhancer (+10 dB,
-        // kendi sınırlayıcısı var) eklenir. Telefon/TV kutusu etkilenmez. Cihaz tanısı sayfa hata ayıklama satırına yazılır.
-        val tablet = runCatching { DecoderTweaks.isTablet(act) }.getOrDefault(false)
-        if (tablet && act !is CarMainActivity && sessionId != 0) {
-            enhancer = runCatching {
-                android.media.audiofx.LoudnessEnhancer(sessionId).also { it.setTargetGain(1000); it.enabled = true }
-            }.getOrNull()
+    /** %100 üstü ses yükseltme (100..200). Sayfadaki ses panelinden gelir. */
+    private var boostPct = 100
+    private var enhancerSession = 0
+
+    fun setBoost(percent: Int) {
+        boostPct = percent.coerceIn(100, 200)
+        player?.let { syncEnhancer(it.audioSessionId) }
+    }
+
+    /**
+     * Tek LoudnessEnhancer (kendi sınırlayıcısı var, sert kırpma yapmaz): tablet taban kazancı + kullanıcı yükseltmesi.
+     * %200 = +9 dB. Kazanç gerekmiyorsa efekt hiç bağlanmaz, ses yolu sade kalır.
+     */
+    private fun syncEnhancer(sessionId: Int) {
+        val tablet = act !is CarMainActivity && runCatching { DecoderTweaks.isTablet(act) }.getOrDefault(false)
+        val gainMb = (if (tablet) 1000 else 0) + (boostPct - 100) * 9
+        if (gainMb <= 0 || sessionId == 0 || sessionId != enhancerSession) {
+            runCatching { enhancer?.release() }
+            enhancer = null
         }
+        if (gainMb <= 0 || sessionId == 0) return
+        if (enhancer == null) {
+            enhancer = runCatching { android.media.audiofx.LoudnessEnhancer(sessionId) }.getOrNull()
+            enhancerSession = sessionId
+        }
+        runCatching { enhancer?.setTargetGain(gainMb); enhancer?.enabled = true }
+    }
+
+    private fun attachEnhancer(sessionId: Int) {
+        syncEnhancer(sessionId)
+        val tablet = runCatching { DecoderTweaks.isTablet(act) }.getOrDefault(false)
         val dbg = "SES-TANI cihaz: tablet=" + tablet + " handheld=" + runCatching { DecoderTweaks.isHandheld(act) }.getOrDefault(false) +
             " tv=" + runCatching { DecoderTweaks.isTv(act) }.getOrDefault(false) +
             " sw=" + act.resources.configuration.smallestScreenWidthDp + "dp enh=" + (enhancer != null) +
