@@ -9,6 +9,8 @@ import com.lagradost.cloudstream3.Episode
 import com.lagradost.cloudstream3.LiveStreamLoadResponse
 import com.lagradost.cloudstream3.LoadResponse
 import com.lagradost.cloudstream3.MainAPI
+import com.lagradost.cloudstream3.MainPageRequest
+import com.lagradost.cloudstream3.SearchResponse
 import com.lagradost.cloudstream3.MovieLoadResponse
 import com.lagradost.cloudstream3.SubtitleFile
 import com.lagradost.cloudstream3.TvSeriesLoadResponse
@@ -19,6 +21,9 @@ import dalvik.system.PathClassLoader
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONArray
@@ -242,6 +247,43 @@ object CsEngine {
                 .put("type", r.type?.name ?: "").put("poster", r.posterUrl ?: ""))
         }
         return arr.toString()
+    }
+
+    // ───────────────────────── ANA SAYFA (Cloudstream gibi) ─────────────────────────
+    private fun srJson(r: SearchResponse, a: MainAPI) = JSONObject().put("name", r.name).put("url", r.url).put("apiName", a.name)
+        .put("type", r.type?.name ?: "").put("poster", r.posterUrl ?: "")
+
+    /**
+     * Sağlayıcının ana sayfası. idx < 0 → ilk 5 kategori paralel; idx >= 0 → yalnızca o kategori (sayfa: page, 1'den başlar).
+     * Dönen JSON: {pages:[kategori adları], sections:[{name, idx, hasNext, items:[{name,url,apiName,type,poster}]}]}
+     */
+    suspend fun mainPage(apiName: String, idx: Int, page: Int): String {
+        val a = api(apiName)
+        val defs = a.mainPage
+        val out = JSONObject()
+        out.put("pages", JSONArray(defs.map { it.name }))
+        val targets: List<Pair<Int, MainPageRequest>> =
+            if (defs.isEmpty()) listOf(0 to MainPageRequest("", "", false))
+            else {
+                val idxs = if (idx in defs.indices) listOf(idx) else defs.indices.take(5)
+                idxs.map { i -> i to MainPageRequest(defs[i].name, defs[i].data, defs[i].horizontalImages) }
+            }
+        val results = coroutineScope {
+            targets.map { (i, req) ->
+                async { i to withTimeoutOrNull(25_000) { runCatching { a.getMainPage(page, req) }.getOrNull() } }
+            }.awaitAll()
+        }
+        val sections = JSONArray()
+        results.forEach { (i, resp) ->
+            resp?.items?.forEach { hl ->
+                val items = JSONArray()
+                hl.list.take(60).forEach { items.put(srJson(it, a)) }
+                if (items.length() > 0) sections.put(JSONObject().put("name", hl.name).put("idx", i)
+                    .put("hasNext", resp.hasNext).put("items", items))
+            }
+        }
+        out.put("sections", sections)
+        return out.toString()
     }
 
     private fun epJson(e: Episode, tag: String = "") = JSONObject().put("data", e.data)

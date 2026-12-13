@@ -30,6 +30,7 @@ class CsBridge(
                     "uninstall" -> CsEngine.uninstall(a.getString("internalName"))
                     "installed" -> CsEngine.installedList()
                     "providers" -> CsEngine.providers()
+                    "mainPage" -> CsEngine.mainPage(a.getString("api"), a.optInt("idx", -1), a.optInt("page", 1))
                     "search" -> CsEngine.search(a.getString("api"), a.getString("q"))
                     "load" -> CsEngine.load(a.getString("api"), a.getString("url"))
                     "links" -> CsEngine.links(a.getString("api"), a.getString("data"))
