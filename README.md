@@ -1,3 +1,9 @@
+## ÜmitTV 32.4
+
+- Liste açılışı (sayfa `tv-izle-sd-31_3-AndroidAuto-IkiPanel.html`): Reco gibi süreli/tokenli listeler artık her açılışta ağdan sıfırdan indirilip beklenmiyor; kayıtlı snapshot'tan anında açılır, yeni liste arkaplanda tek sefer indirilip Worker'da ayrıştırılır ve yayın adresleri ekran yeniden çizilmeden yerinde güncellenir.
+- Aynı listeyi art arda açma / aynı URL'yi eşzamanlı indirme engellendi (tek indirme, mevcut yüklemeye katılır). Yarım kalan eski yükleme artık sonradan "Kayıtlı listeler" ekranını açıp arkada yayın sesi bırakamaz.
+- `version.txt`: 32.4 (versionCode 3204). Uygulama (Kotlin) tarafında davranış değişmedi; düzeltme sayfa dosyasında.
+
 ## ÜmitTV 24.7
 
 - Ses: seviye ayarı yayın sesinde duyulur değişiklik yapmıyordu. Sebep: ExoPlayer çıkışına doğrusal (lineer) genlik uygulanıyordu; kulak sesi logaritmik algıladığı için %72 → %50 gibi düşüşler yalnızca -3/-6 dB idi ve +4.5 dB ses yükseltici farkı daha da örtüyordu. Artık seviye algısal (kare) eğriyle uygulanır: genlik = seviye^1.5, 0'dan büyük her seviyede en az -38 dB: %5 hafif duyulur, %15 ≈ -25 dB, %50 ≈ -9 dB, %72 ≈ -4.3 dB; yalnızca %0/sessiz tam susturur (önceki kare eğri %15 altında sesi tamamen kesiyordu).
