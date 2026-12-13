@@ -111,7 +111,9 @@ object DecoderTweaks {
                 if (ctx !is CarMainActivity) return BoostAudioSink(DefaultAudioSink.Builder(context)
                     .setEnableFloatOutput(enableFloatOutput)
                     .setEnableAudioOutputPlaybackParameters(enableAudioOutputPlaybackParameters)
-                    .setAudioProcessors(arrayOf<androidx.media3.common.audio.AudioProcessor>(UmitBoostProcessor()))
+                    .setAudioProcessors(arrayOf<androidx.media3.common.audio.AudioProcessor>(
+                        // 35.5: telefon/tablette %100 üstünde ses yüksekliğine göre ek kazanç; TV kutusunda eskisi gibi sabit kazanç.
+                        UmitBoostProcessor(loudnessLift = isHandheld(context))))
                     .build())
                 // 30.2: Tüm cihazlarda çızırtısız otomatik kazanç (AutoGainProcessor). Kazanç PCM'de, oynatıcı
                 // sesinden ÖNCE uygulanır; kumanda/uygulama ses +/- yine sesi kısıp açar.
