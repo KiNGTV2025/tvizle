@@ -1,3 +1,8 @@
+## ÜmitTV 32.5
+
+- Sesli komut: mikrofona basınca "Sizi dinliyorum" modalı, oynatıcı gizliyken (Diziler/Filmler/Keşfet gibi listeler) görünmüyordu; modal oynatıcının (#pw) içindeydi. Dinlerken gövdeye (tam ekranda tam ekran öğesine) taşınıyor. Sayfa dosyası: `tv-izle-sd-31_4-AndroidAuto-IkiPanel.html`.
+- `version.txt`: 32.5 (versionCode 3205). Kotlin tarafında değişiklik yok.
+
 ## ÜmitTV 32.4
 
 - Liste açılışı (sayfa `tv-izle-sd-31_3-AndroidAuto-IkiPanel.html`): Reco gibi süreli/tokenli listeler artık her açılışta ağdan sıfırdan indirilip beklenmiyor; kayıtlı snapshot'tan anında açılır, yeni liste arkaplanda tek sefer indirilip Worker'da ayrıştırılır ve yayın adresleri ekran yeniden çizilmeden yerinde güncellenir.
