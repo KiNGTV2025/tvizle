@@ -1539,17 +1539,10 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
             ui { nv.rect(x, y, w, h, iw, ih, show, fit) }
         @JavascriptInterface
         fun fx(c: Float, s: Float) = ui { nv.fx(c, s) }
-        /** Sayfa arka plan rengi ("rgb(r, g, b)"): video saydam deliğinin dışında kalan alan bu renkte görünsün. */
+        /** Sayfa arka plan rengi bildirimi: dizi/film izlerken video dışında kalan alan (letterbox) tema renginde
+         *  (kırmızı/pembe/kahve vb.) değil, HER ZAMAN siyah olsun. */
         @JavascriptInterface
-        fun bg(css: String) = ui {
-            val m = Regex("""rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)""").find(css)
-            if (m != null) {
-                val r = m.groupValues[1].toInt(); val g = m.groupValues[2].toInt(); val b = m.groupValues[3].toInt()
-                val mx = maxOf(r, g, b); val mn = minOf(r, g, b)
-                // Parlak/canlı tema rengi (ör. Pembe) video katmanı gizliyken (kanal bağlanırken) tüm ekranı boyuyordu → siyah kal.
-                nv.background(if (mx > 90 && mx - mn > 60) Color.BLACK else Color.rgb(r, g, b))
-            }
-        }
+        fun bg(css: String) = ui { nv.background(Color.BLACK) }
     }
 
     // ─────────────────────────────────────────────────────────────
