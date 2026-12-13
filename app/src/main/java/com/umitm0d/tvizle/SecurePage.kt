@@ -9,6 +9,9 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.security.KeyStore
 import java.security.SecureRandom
+import java.util.Arrays
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import java.util.zip.GZIPInputStream
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
@@ -27,28 +30,107 @@ import javax.crypto.spec.SecretKeySpec
 object SecurePage {
     private const val KS_ALIAS = "utv_pk_wrap"
 
-    @Volatile private var refreshing = false
+    // Önbellek bu süreden eskiyse soğuk açılışta taze blobu en fazla COLD_WAIT_MS kadar beklenir (yeni sürüm
+    // eski sayfa açılıp "Yenile" şeridi çıkmadan doğrudan gelsin). Güncel önbellekte beklemeden açılır.
+    private const val STALE_AFTER_MS = 15 * 60 * 1000L
+    private const val COLD_WAIT_MS = 1_200L
+    // Sayfa yenilemesi (Yenile düğmesi / otomatik tekrar): sürmekte olan indirmeyi en fazla bu kadar bekle.
+    private const val RELOAD_WAIT_MS = 8_000L
+    // Az önce tamamlanmış bir yenilemeyi bu süre içinde tekrar indirme (art arda yenilemede ağ/CPU israfı olmasın).
+    private const val REFRESH_REUSE_MS = 3_000L
+
+    private val refreshLock = Any()
+    @Volatile private var refreshLatch: CountDownLatch? = null
+    @Volatile private var refreshFinishedAt = 0L
 
     /**
-     * cacheFirst=true: önbellekte şifreli blob + sarılı anahtar varsa HTML ağa hiç gitmeden hemen döner;
-     * taze blob arka planda indirilip önbelleğe yazılır (yeni sürüm bir sonraki açılışta devreye girer).
+     * cacheFirst=true: önbellekte şifreli blob + sarılı anahtar varsa HTML ağa gitmeden hemen döner;
+     * taze blob arka planda (düşük öncelikli, tek seferde) indirilip önbelleğe yazılır.
+     * awaitFresh=true (sayfa yenileme): sürmekte olan/yeni başlatılan indirmeyi bekleyip EN TAZE sürümü verir;
+     * böylece "Yenile" bir basışta yeni sürümü getirir, eski kopya + tekrar yenileme döngüsü olmaz.
      * Önbellek yoksa/çözülemezse eski davranış: ağdan indir.
      */
-    fun load(ctx: Context, blobUrl: String, keyUrls: List<String>, appSecret: String, certSha: String, cacheFirst: Boolean = false): ByteArray? {
+    fun load(ctx: Context, blobUrl: String, keyUrls: List<String>, appSecret: String, certSha: String,
+             cacheFirst: Boolean = false, awaitFresh: Boolean = false): ByteArray? {
         if (cacheFirst) {
+            val cacheFile = File(ctx.filesDir, ".pg")
+            val stale = cacheFile.exists() && System.currentTimeMillis() - cacheFile.lastModified() > STALE_AFTER_MS
+            if (awaitFresh || stale) {
+                val latch = startRefresh(ctx, blobUrl, keyUrls, appSecret, certSha)
+                runCatching { latch.await(if (awaitFresh) RELOAD_WAIT_MS else COLD_WAIT_MS, TimeUnit.MILLISECONDS) }
+                runCatching { loadCached(ctx) }.getOrNull()?.let { return it }
+                return loadNet(ctx, blobUrl, keyUrls, appSecret, certSha)
+            }
             val cached = runCatching { loadCached(ctx) }.getOrNull()
             if (cached != null) {
-                if (!refreshing) {
-                    refreshing = true
-                    Thread {
-                        try { runCatching { loadNet(ctx, blobUrl, keyUrls, appSecret, certSha) } }
-                        finally { refreshing = false }
-                    }.start()
-                }
+                startRefresh(ctx, blobUrl, keyUrls, appSecret, certSha)
                 return cached
             }
         }
         return loadNet(ctx, blobUrl, keyUrls, appSecret, certSha)
+    }
+
+    /** Tek bir arka plan yenilemesi çalıştırır; sürüyorsa (ya da az önce bittiyse) aynı kilidi döndürür. */
+    private fun startRefresh(ctx: Context, blobUrl: String, keyUrls: List<String>, appSecret: String, certSha: String): CountDownLatch {
+        val app = ctx.applicationContext
+        return synchronized(refreshLock) {
+            val running = refreshLatch
+            val reusable = running != null &&
+                (running.count > 0L || System.currentTimeMillis() - refreshFinishedAt < REFRESH_REUSE_MS)
+            if (reusable && running != null) {
+                running
+            } else {
+                val latch = CountDownLatch(1)
+                refreshLatch = latch
+                Thread(Runnable {
+                    try {
+                        runCatching { android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND) }
+                        runCatching { refreshCache(app, blobUrl, keyUrls, appSecret, certSha) }
+                    } finally {
+                        refreshFinishedAt = System.currentTimeMillis()
+                        latch.countDown()
+                    }
+                }, "utv-page-refresh").start()
+                latch
+            }
+        }
+    }
+
+    /**
+     * Taze blobu indirir; önbellektekiyle birebir aynıysa şifre çözme/anahtar işi yapmadan çıkar (açılışta WebView
+     * sayfayı ayrıştırırken CPU'yu boşuna yormaz). Farklıysa GCM doğrulamasıyla sınar ve ATOMİK yazar
+     * (güncelleme sırasında süreç öldürülse bile yarım/bozuk önbellek kalmaz).
+     */
+    private fun refreshCache(ctx: Context, blobUrl: String, keyUrls: List<String>, appSecret: String, certSha: String) {
+        val dir = ctx.filesDir
+        val cacheBlob = File(dir, ".pg")
+        val bust = blobUrl + (if (blobUrl.contains('?')) "&" else "?") + "_=" + System.currentTimeMillis()
+        val fresh = download(bust)
+        if (fresh.size < 4 + 16 + 12 + 16 || String(fresh, 0, 4, Charsets.US_ASCII) != "UTV1") return
+        val idHex = hex(fresh.copyOfRange(4, 20))
+        val cached = runCatching { if (cacheBlob.exists()) cacheBlob.readBytes() else null }.getOrNull()
+        if (cached != null && Arrays.equals(cached, fresh) && File(dir, ".pk_$idHex").exists()) {
+            runCatching { cacheBlob.setLastModified(System.currentTimeMillis()) }   // "az önce doğrulandı"
+            return
+        }
+        val key = getKey(ctx, fresh.copyOfRange(4, 20), keyUrls, appSecret, certSha) ?: return
+        runCatching { decrypt(fresh, key) }.getOrNull() ?: return
+        writeAtomically(cacheBlob, fresh)
+        pruneKeys(dir, idHex)
+    }
+
+    private fun writeAtomically(target: File, bytes: ByteArray) {
+        val tmp = File(target.parentFile, target.name + ".tmp")
+        tmp.writeBytes(bytes)
+        if (!tmp.renameTo(target)) {
+            target.delete()
+            if (!tmp.renameTo(target)) { target.writeBytes(bytes); tmp.delete() }
+        }
+    }
+
+    /** Eski build anahtarlarını, yeni blob güvenle yazıldıktan SONRA temizle. */
+    private fun pruneKeys(dir: File, keepIdHex: String) {
+        dir.listFiles { x -> x.name.startsWith(".pk_") && x.name != ".pk_$keepIdHex" }?.forEach { it.delete() }
     }
 
     /** Yalnızca yerel veriyle (ağ yok): önbellekteki blob + Keystore ile sarılı anahtar. */
@@ -75,7 +157,7 @@ object SecurePage {
             val buildId = blob.copyOfRange(4, 20)
             val key = getKey(ctx, buildId, keyUrls, appSecret, certSha) ?: continue
             val html = runCatching { decrypt(blob, key) }.getOrNull() ?: continue
-            if (isFresh) runCatching { cacheBlob.writeBytes(blob) }
+            if (isFresh) runCatching { writeAtomically(cacheBlob, blob); pruneKeys(dir, hex(buildId)) }
             return html
         }
         return null
@@ -100,8 +182,7 @@ object SecurePage {
         }
         if (body == null) return null
         val key = unhex(body)
-        // eski build anahtarlarını temizle, yenisini sarıp sakla
-        ctx.filesDir.listFiles { x -> x.name.startsWith(".pk_") }?.forEach { it.delete() }
+        // yenisini sarıp sakla (eski anahtarlar, yeni blob yazıldıktan sonra pruneKeys ile silinir)
         runCatching { f.writeBytes(wrap(key)) }
         return key
     }

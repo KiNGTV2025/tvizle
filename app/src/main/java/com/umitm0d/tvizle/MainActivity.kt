@@ -906,10 +906,11 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
     private fun launchAllowed(req: WebResourceRequest): Boolean =
         pageTrusted() || (Build.VERSION.SDK_INT >= 24 && req.hasGesture())
 
-    private fun newPageTask(): FutureTask<ByteArray?> {
+    /** reload=true: sayfa çalışırken yenileniyor (Yenile düğmesi/otomatik tekrar) → en taze blob beklenir (bkz. SecurePage.load). */
+    private fun newPageTask(reload: Boolean = false): FutureTask<ByteArray?> {
         val app = applicationContext
         val sig = sigSha256()
-        return FutureTask<ByteArray?> { SecurePage.load(app, BLOB_URL, KEY_URLS, APP_SEC, sig, PAGE_CACHE_FIRST) }.also { Thread(it).start() }
+        return FutureTask<ByteArray?> { SecurePage.load(app, BLOB_URL, KEY_URLS, APP_SEC, sig, PAGE_CACHE_FIRST, reload) }.also { Thread(it).start() }
     }
 
     /** Soğuk açılışın yerel zaman çizelgesi; kayıt onvolog.txt'ye gider. */
@@ -937,7 +938,7 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
 
     /** REMOTE_URL (ana sayfa) isteğini ağa göndermeden, çözülmüş HTML ile bellekten yanıtlar. */
     private fun servePage(): WebResourceResponse {
-        val t = pageTask ?: newPageTask()
+        val t = pageTask ?: newPageTask(reload = true)
         pageTask = null
         val waitStarted = SystemClock.elapsedRealtime()
         val bytes = try { t.get(30, TimeUnit.SECONDS) } catch (e: Exception) { null }

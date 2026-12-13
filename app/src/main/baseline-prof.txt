@@ -1,0 +1,14 @@
+# Açılış yolundaki sınıflar/metotlar (R8 sonrası AGP isimleri eşler; bulunamayan satırlar yok sayılır)
+Lcom/umitm0d/tvizle/MainActivity;
+Lcom/umitm0d/tvizle/SecurePage;
+Lcom/umitm0d/tvizle/SlopWebView;
+Lcom/umitm0d/tvizle/NativeGuard;
+Lcom/umitm0d/tvizle/NativeVideo;
+Lcom/umitm0d/tvizle/GridVideo;
+Lcom/umitm0d/tvizle/CrashReporter;
+Lcom/umitm0d/tvizle/DevicePerformance;
+Lcom/umitm0d/tvizle/ExoConfig;
+Lcom/umitm0d/tvizle/UpdateUtil;
+HSPLcom/umitm0d/tvizle/MainActivity;->onCreate(Landroid/os/Bundle;)V
+HSPLcom/umitm0d/tvizle/MainActivity;->onResume()V
+HSPLcom/umitm0d/tvizle/MainActivity;->onNewIntent(Landroid/content/Intent;)V

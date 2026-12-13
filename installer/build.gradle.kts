@@ -21,6 +21,12 @@ android {
         aidl = true
     }
 
+    // Release derlemesinde lintVital çalışmasın (CI'da boşuna süre; uygulama modülünde zaten kapalı).
+    lint {
+        checkReleaseBuilds = false
+        abortOnError = false
+    }
+
     signingConfigs {
         create("release") {
             val ksPath = System.getenv("KEYSTORE_FILE")

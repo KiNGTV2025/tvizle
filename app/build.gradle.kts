@@ -19,8 +19,8 @@ android {
         applicationId = "com.umitm0d.tvizle"
         minSdk = 26   // Android 8.0 ve üzeri
         targetSdk = 30
-        versionCode = (project.findProperty("vcode") as String?)?.toIntOrNull() ?: 3410
-        versionName = (project.findProperty("vname") as String?) ?: "34.1"
+        versionCode = (project.findProperty("vcode") as String?)?.toIntOrNull() ?: 3406
+        versionName = (project.findProperty("vname") as String?) ?: "34.6"
         // Sayfa anahtarı isteğini imzalayan gizli (CI secret'ı APP_HMAC_SECRET; kaynakta yok, APK'da XOR'lu)
         val appSec = System.getenv("APP_HMAC_SECRET") ?: ""
         val appSecEnc = Base64.getEncoder().encodeToString(
@@ -85,6 +85,9 @@ dependencies {
     implementation("androidx.car.app:app:1.7.0")
     implementation("androidx.lifecycle:lifecycle-common:2.6.2")
     implementation("androidx.core:core-ktx:1.13.1")
+    // Baseline profil: APK elle/kurulum yardımcısıyla yüklenince (Play Store dışı) ART profili ilk açılışta devreye girsin;
+    // güncelleme sonrası ilk açılışın "yorumlama (interpreter) modunda" yavaş kalmasını azaltır.
+    implementation("androidx.profileinstaller:profileinstaller:1.4.1")
     implementation("com.google.android.gms:play-services-code-scanner:16.1.0")   // kumanda QR tarama (WebView kamerası yerine)
     // Kendi oynatıcımız (Televizo da ExoPlayer motorunu kullanıyor; bu açık kaynak sürümü)
     // Media3 1.11.1: tüm Media3 modülleri aynı sürümde tutulur.
