@@ -118,4 +118,10 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
 }
 // Library Kotlin 2.4 ile derlenmiş olabilir; Kotlin 2.2 derleyicisi metadata sürüm denetimine takılmasın.
-kotlin { compilerOptions { freeCompilerArgs.add("-Xskip-metadata-version-check") } }
+kotlin {
+    compilerOptions {
+        freeCompilerArgs.add("-Xskip-metadata-version-check")
+        // DrmExtractorLink.uuid -> kotlin.uuid.Uuid (deneysel API); CsEngine.kt kullanıyor
+        optIn.add("kotlin.uuid.ExperimentalUuidApi")
+    }
+}
