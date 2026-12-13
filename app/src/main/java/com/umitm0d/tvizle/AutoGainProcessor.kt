@@ -23,7 +23,10 @@ import kotlin.math.tanh
 internal class AutoGainProcessor(
     private val maxGain: Float = 4f,
     /** 30.9.1: 0 = eski tepe tabanlı mod (TV/araç). >0 = ses yüksekliği (RMS) tabanlı mod: tablet/telefon hoparlörü için. */
-    private val targetRms: Float = 0f
+    private val targetRms: Float = 0f,
+    /** 33.5: RMS modunda kazancın tepeyi tavandan ne kadar aşabileceği (1.0 = aşmaz). >1: yumuşak sınırlayıcı kalan tepeleri
+     *  yuvarlar; yüksek tepeli (konuşması kısık) yayınlar tablet hoparlöründe de yeterince yükselir. */
+    private val peakOvershoot: Float = 1.0f
 ) : BaseAudioProcessor() {
     private var envelope = 0f
     private var gain = 1f
@@ -37,7 +40,6 @@ internal class AutoGainProcessor(
 
     private val target = 0.70f       // hedef tepe seviyesi (~ -3 dBFS)
     private val knee = 0.80f         // bu seviyeden sonra yumuşak sınırlama başlar
-    private val peakOvershoot = 1.0f // RMS modu: kazanç, tepeyi tavanı aşmayacak şekilde sınırlar → sınırlayıcı neredeyse hiç devreye girmez (cızırtı yok)
     private val ceiling = 0.98f      // mutlak tavan
     private val floor = 0.004f       // bunun altı sessizlik sayılır: gürültü yükseltilmez
 

@@ -57,6 +57,11 @@ object DecoderTweaks {
         return pm.hasSystemFeature(PackageManager.FEATURE_TOUCHSCREEN) && !pm.hasSystemFeature(PackageManager.FEATURE_LEANBACK)
     }
 
+    /** 33.5: Tablet (en kısa kenar >= 600dp, dokunmatik el cihazı). Tablet hoparlörü telefondan belirgin kısık kaldığı için
+     *  yalnızca tabletlerde daha güçlü kazanç + 5.1→stereo indirgeme kullanılır; telefon davranışı değişmez. */
+    fun isTablet(ctx: Context): Boolean =
+        isHandheld(ctx) && ctx.resources.configuration.smallestScreenWidthDp >= 600
+
     /** Allwinner OMX H.264/HEVC dekoderi bazı kutularda yeşil/mor (kroma hatalı) görüntü üretiyor; en sona itilir. */
     fun isBrokenHw(name: String): Boolean = name.startsWith("OMX.allwinner", ignoreCase = true)
 
@@ -104,6 +109,14 @@ object DecoderTweaks {
                 // konuşması kısık yayını az yükseltiyordu). El cihazlarında RMS tabanlı, 10x'e kadar kazanç kullanılır.
                 // 33.2: Bazı tabletler (Dolby/HDMI-USB-C bildirenler) AC3/E-AC3 "passthrough" destekliyor görünüp hoparlöre ham veri
                 // gönderiyor → ses hiç gelmiyor. El cihazında yalnızca PCM çıkışı kullanılır; AC3/E-AC3 yazılımla/donanımla çözülür.
+                // 33.5: Tablet (POCO Pad vb.): 5.1/7.1 → stereo (merkez/konuşma korunur) + daha yüksek RMS hedefi, 14x'e kadar kazanç
+                // ve tepe aşımına izin veren yumuşak sınırlama. Telefon ve TV kutusu yolları aşağıda aynen kalır.
+                if (ctx !is CarMainActivity && isTablet(context)) return AvSyncAudioSink(ctx, DefaultAudioSink.Builder(context)
+                    .setAudioCapabilities(androidx.media3.exoplayer.audio.AudioCapabilities.DEFAULT_AUDIO_CAPABILITIES)
+                    .setEnableFloatOutput(enableFloatOutput)
+                    .setEnableAudioOutputPlaybackParameters(enableAudioOutputPlaybackParameters)
+                    .setAudioProcessors(arrayOf(StereoDownmixProcessor(), UmitAudioFxProcessor(), AutoGainProcessor(14f, 0.30f, 1.6f)))
+                    .build())
                 if (ctx !is CarMainActivity && isHandheld(context)) return AvSyncAudioSink(ctx, DefaultAudioSink.Builder(context)
                     .setAudioCapabilities(androidx.media3.exoplayer.audio.AudioCapabilities.DEFAULT_AUDIO_CAPABILITIES)
                     .setEnableFloatOutput(enableFloatOutput)
