@@ -297,9 +297,6 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
     }
 
     private lateinit var web: WebView
-    protected fun evalPage(js: String, result: (String) -> Unit) {
-        if (this::web.isInitialized) web.evaluateJavascript(js) { result(it ?: "") }
-    }
     @Volatile private var pageTask: FutureTask<ByteArray?>? = null
     private lateinit var root: FrameLayout
     /** Açılış anında (WebView ilk kareyi çizene kadar) gösterilen logo; siyah ekran beklemesini kısaltır. */
@@ -1417,8 +1414,6 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
         fun enterPip(): Boolean {
             pipLastError = ""
             lastPipFailure = ""
-            // Zaten PiP'deyse hata sayma, "PiP başarısız" uyarısı gösterme.
-            if (android.os.Build.VERSION.SDK_INT >= 24 && isInPictureInPictureMode) return true
             if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
                 pipLastError = "Android 8.0 veya üzeri gerekli"
                 return false
