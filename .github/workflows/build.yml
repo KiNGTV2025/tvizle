@@ -24,38 +24,25 @@ jobs:
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: 17 }
       - uses: gradle/actions/setup-gradle@v4
-        with: { gradle-version: "8.13", add-job-summary: on-failure }
-      - name: Android SDK yolunu al
-        run: echo "SDK_DIR=$ANDROID_SDK_ROOT" >> "$GITHUB_ENV"
-      # NDK/CMake her çalıştırmada ~45 sn indiriliyordu; önbellekten ~birkaç sn'de gelir.
-      - name: NDK + CMake önbelleği
-        id: ndkcache
-        uses: actions/cache/restore@v4
+        with: { gradle-version: "8.13" }
+      - name: NDK + CMake önbelleğini yükle
+        uses: actions/cache@v4
         with:
           path: |
-            ${{ env.SDK_DIR }}/ndk/27.0.12077973
-            ${{ env.SDK_DIR }}/cmake/3.22.1
-          key: android-ndk-27.0.12077973-cmake-3.22.1-${{ runner.os }}
-      - name: NDK + CMake kur (yalnızca eksikse)
-        id: ndk
+            /usr/local/lib/android/sdk/ndk/27.0.12077973
+            /usr/local/lib/android/sdk/cmake/3.22.1
+          key: ${{ runner.os }}-android-ndk-27.0.12077973-cmake-3.22.1-v1
+      - name: NDK + CMake (yalnızca eksikse kur)
         run: |
-          SM="$ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
-          NEED=()
-          [ -d "$ANDROID_SDK_ROOT/ndk/27.0.12077973" ] || NEED+=("ndk;27.0.12077973")
-          [ -d "$ANDROID_SDK_ROOT/cmake/3.22.1" ] || NEED+=("cmake;3.22.1")
-          if [ ${#NEED[@]} -gt 0 ]; then
-            yes | "$SM" --licenses >/dev/null || true
-            "$SM" --install "${NEED[@]}"
-            echo "installed=true" >> "$GITHUB_OUTPUT"
+          yes | "$ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null || true
+          PACKAGES=()
+          [ -d "$ANDROID_SDK_ROOT/ndk/27.0.12077973" ] || PACKAGES+=("ndk;27.0.12077973")
+          [ -d "$ANDROID_SDK_ROOT/cmake/3.22.1" ] || PACKAGES+=("cmake;3.22.1")
+          if [ ${#PACKAGES[@]} -gt 0 ]; then
+            "$ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" --install "${PACKAGES[@]}"
+          else
+            echo "NDK ve CMake önbellekten hazır; kurulum atlandı."
           fi
-      - name: NDK + CMake önbelleğe yaz
-        if: steps.ndk.outputs.installed == 'true' && steps.ndkcache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
-        with:
-          path: |
-            ${{ env.SDK_DIR }}/ndk/27.0.12077973
-            ${{ env.SDK_DIR }}/cmake/3.22.1
-          key: android-ndk-27.0.12077973-cmake-3.22.1-${{ runner.os }}
       - name: Sürümü version.txt'den oku
         id: ver
         run: |
@@ -77,10 +64,12 @@ jobs:
           fi
       - name: Keystore'u hazırla
         run: echo "${{ secrets.KEYSTORE_BASE64 }}" | base64 -d > "$RUNNER_TEMP/release.jks"
-      # Birim testleri + iki APK TEK Gradle çalıştırmasında: Kotlin/kaynak derlemesi ve Gradle başlatması bir kez yapılır
-      # (eskiden test adımı ayrı çalışıp ~46 sn harcıyor, sonra her şey yeniden derleniyordu).
-      - name: Birim testleri + ÜmitTV ve Kurulum APK'larını derle ve imzala
-        run: gradle testAutoReleaseUnitTest assembleAutoRelease :installer:assembleRelease -Pvcode=${{ steps.ver.outputs.vcode }} -Pvname=${{ steps.ver.outputs.vname }}
+      - name: Testleri çalıştır, ÜmitTV ve Kurulum APK'larını tek Gradle çağrısında derle
+        run: >-
+          gradle testAutoReleaseUnitTest assembleAutoRelease :installer:assembleRelease
+          -Pvcode=${{ steps.ver.outputs.vcode }}
+          -Pvname=${{ steps.ver.outputs.vname }}
+          --build-cache --parallel --configuration-cache --configuration-cache-problems=warn
         env:
           KEYSTORE_FILE: ${{ runner.temp }}/release.jks
           APP_HMAC_SECRET: ${{ secrets.APP_HMAC_SECRET }}
@@ -91,7 +80,6 @@ jobs:
         id: upload
         with:
           name: UmitTV-ve-Kurulum-${{ steps.ver.outputs.vname }}
-          compression-level: 0
           path: |
             app/build/outputs/apk/auto/release/app-auto-release.apk
             installer/build/outputs/apk/release/installer-release.apk

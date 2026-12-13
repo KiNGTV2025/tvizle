@@ -302,7 +302,10 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
     /** Açılış anında (WebView ilk kareyi çizene kadar) gösterilen logo; siyah ekran beklemesini kısaltır. */
     private var launchSplash: View? = null
     private fun hideLaunchSplash(force: Boolean = false) {
-        if (earlyActive && !earlyRevealed && !force) return   // erken başlatılan videonun ilk karesini bekle
+        // WebView'in ilk commit/finish olayı DOM'un ve ana arayüzün hazır olduğu anlamına gelmez.
+        // Normal açılışta splash yalnızca JavaScript pageReady() sinyali geldikten sonra kalkar.
+        // Erken TV yayınında ise ilk video karesi için mevcut force=true yolu korunur.
+        if (!force && (!pageIsReady || (earlyActive && !earlyRevealed))) return
         val v = launchSplash ?: return
         launchSplash = null
         runCatching { v.animate().alpha(0f).setDuration(120).withEndAction { runCatching { root.removeView(v) } }.start() }
@@ -608,8 +611,7 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
         // 20 saniyede hâlâ içerik yoksa WebView'i çevrimdışı/yeniden dene ekranına al.
         uiHandler.postDelayed({
             if (launchSplash != null && !pageIsReady && !isFinishing && !isDestroyed) {
-                runCatching { web.stopLoading() }
-                runCatching { web.loadDataWithBaseURL(null, OFFLINE_HTML, "text/html", "UTF-8", null) }
+                showOfflinePage("boot_timeout_20s")
             }
         }, 20_000L)
         // Arayüzü gizleyen erken kanal oynatımı devre dışı; ana sayfa önce açılır.
@@ -906,11 +908,26 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
     private fun launchAllowed(req: WebResourceRequest): Boolean =
         pageTrusted() || (Build.VERSION.SDK_INT >= 24 && req.hasGesture())
 
-    /** reload=true: sayfa çalışırken yenileniyor (Yenile düğmesi/otomatik tekrar) → en taze blob beklenir (bkz. SecurePage.load). */
-    private fun newPageTask(reload: Boolean = false): FutureTask<ByteArray?> {
+    private fun newPageTask(cacheFirst: Boolean = PAGE_CACHE_FIRST): FutureTask<ByteArray?> {
         val app = applicationContext
         val sig = sigSha256()
-        return FutureTask<ByteArray?> { SecurePage.load(app, BLOB_URL, KEY_URLS, APP_SEC, sig, PAGE_CACHE_FIRST, reload) }.also { Thread(it).start() }
+        return FutureTask<ByteArray?> { SecurePage.load(app, BLOB_URL, KEY_URLS, APP_SEC, sig, cacheFirst) }.also { Thread(it, "UmitPageLoad").start() }
+    }
+
+    /** İlk açılışta hızlı yerel önbellek; kullanıcı sayfayı yenilediğinde önce sunucudaki yeni sürüm. */
+    private fun showOfflinePage(reason: String) {
+        if (isFinishing || isDestroyed) return
+        pageIsReady = true
+        bootPerf("offline_fallback", reason)
+        runCatching {
+            web.stopLoading()
+            web.settings.cacheMode = WebSettings.LOAD_DEFAULT
+            web.loadDataWithBaseURL(null, OFFLINE_HTML, "text/html", "UTF-8", null)
+        }.onFailure {
+            hideLaunchSplash(true)
+        }
+        // Bazı eski WebView sürümleri data: belge için commit callback'i vermeyebiliyor.
+        uiHandler.postDelayed({ if (launchSplash != null) hideLaunchSplash(true) }, 500L)
     }
 
     /** Soğuk açılışın yerel zaman çizelgesi; kayıt onvolog.txt'ye gider. */
@@ -938,7 +955,9 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
 
     /** REMOTE_URL (ana sayfa) isteğini ağa göndermeden, çözülmüş HTML ile bellekten yanıtlar. */
     private fun servePage(): WebResourceResponse {
-        val t = pageTask ?: newPageTask(reload = true)
+        // pageTask yalnızca ilk açılışta önbellekten çalışır. Sonraki ana sayfa isteği
+        // (yenileme/tekrar dene) güncel blob'u ağdan ister; ağ yoksa SecurePage eski cache'e döner.
+        val t = pageTask ?: newPageTask(cacheFirst = false)
         pageTask = null
         val waitStarted = SystemClock.elapsedRealtime()
         val bytes = try { t.get(30, TimeUnit.SECONDS) } catch (e: Exception) { null }
@@ -1084,8 +1103,7 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
                 return
             }
             phase = 2
-            v.settings.cacheMode = WebSettings.LOAD_DEFAULT
-            v.loadDataWithBaseURL(null, OFFLINE_HTML, "text/html", "UTF-8", null)
+            showOfflinePage("webview_network_error_$code")
         }
     }
 
@@ -1240,8 +1258,10 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
         @JavascriptInterface
         fun pageReady() = ui {
             runCatching { getSharedPreferences("umittv", MODE_PRIVATE).edit().putBoolean("boot_ok", true).apply() }
+            val firstReady = !pageIsReady
             pageIsReady = true
-            earlyReveal()
+            if (firstReady) bootPerf("page_ready")
+            if (earlyActive) earlyReveal() else hideLaunchSplash(true)
         }
 
         /** file:/// yalnızca kayıt klasöründeki dosyalar için; köprüden rastgele yerel dosya açılamasın. */
@@ -1539,10 +1559,17 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
             ui { nv.rect(x, y, w, h, iw, ih, show, fit) }
         @JavascriptInterface
         fun fx(c: Float, s: Float) = ui { nv.fx(c, s) }
-        /** Sayfa arka plan rengi bildirimi: dizi/film izlerken video dışında kalan alan (letterbox) tema renginde
-         *  (kırmızı/pembe/kahve vb.) değil, HER ZAMAN siyah olsun. */
+        /** Sayfa arka plan rengi ("rgb(r, g, b)"): video saydam deliğinin dışında kalan alan bu renkte görünsün. */
         @JavascriptInterface
-        fun bg(css: String) = ui { nv.background(Color.BLACK) }
+        fun bg(css: String) = ui {
+            val m = Regex("""rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)""").find(css)
+            if (m != null) {
+                val r = m.groupValues[1].toInt(); val g = m.groupValues[2].toInt(); val b = m.groupValues[3].toInt()
+                val mx = maxOf(r, g, b); val mn = minOf(r, g, b)
+                // Parlak/canlı tema rengi (ör. Pembe) video katmanı gizliyken (kanal bağlanırken) tüm ekranı boyuyordu → siyah kal.
+                nv.background(if (mx > 90 && mx - mn > 60) Color.BLACK else Color.rgb(r, g, b))
+            }
+        }
     }
 
     // ─────────────────────────────────────────────────────────────

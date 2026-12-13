@@ -4,6 +4,11 @@ plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
 }
+// Configuration cache uyumu: imza bilgilerini Gradle'ın izlediği Provider API'sinden al.
+val signingKeyStorePath = providers.environmentVariable("KEYSTORE_FILE").orNull
+val signingKeyStorePassword = providers.environmentVariable("KEYSTORE_PASSWORD").orNull
+val signingKeyAlias = providers.environmentVariable("KEY_ALIAS").orNull
+val signingKeyPassword = providers.environmentVariable("KEY_PASSWORD").orNull
 
 android {
     namespace = "tr.hizli.kurulum"
@@ -21,20 +26,14 @@ android {
         aidl = true
     }
 
-    // Release derlemesinde lintVital çalışmasın (CI'da boşuna süre; uygulama modülünde zaten kapalı).
-    lint {
-        checkReleaseBuilds = false
-        abortOnError = false
-    }
-
     signingConfigs {
         create("release") {
-            val ksPath = System.getenv("KEYSTORE_FILE")
+            val ksPath = signingKeyStorePath
             if (!ksPath.isNullOrBlank()) {
                 storeFile = file(ksPath)
-                storePassword = System.getenv("KEYSTORE_PASSWORD")
-                keyAlias = System.getenv("KEY_ALIAS")
-                keyPassword = System.getenv("KEY_PASSWORD")
+                storePassword = signingKeyStorePassword
+                keyAlias = signingKeyAlias
+                keyPassword = signingKeyPassword
             }
         }
     }
@@ -42,7 +41,7 @@ android {
     buildTypes {
         getByName("release") {
             isMinifyEnabled = false
-            if (!System.getenv("KEYSTORE_FILE").isNullOrBlank()) {
+            if (!signingKeyStorePath.isNullOrBlank()) {
                 signingConfig = signingConfigs.getByName("release")
             }
         }

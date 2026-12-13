@@ -3,14 +3,16 @@ package com.umitm0d.tvizle
 import android.content.Context
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
+import android.system.Os
 import java.io.ByteArrayInputStream
 import java.io.File
+import java.io.FileOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
 import java.security.KeyStore
 import java.security.SecureRandom
-import java.util.Arrays
-import java.util.concurrent.CountDownLatch
+import java.util.concurrent.ExecutorCompletionService
+import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.zip.GZIPInputStream
 import javax.crypto.Cipher
@@ -30,107 +32,32 @@ import javax.crypto.spec.SecretKeySpec
 object SecurePage {
     private const val KS_ALIAS = "utv_pk_wrap"
 
-    // Önbellek bu süreden eskiyse soğuk açılışta taze blobu en fazla COLD_WAIT_MS kadar beklenir (yeni sürüm
-    // eski sayfa açılıp "Yenile" şeridi çıkmadan doğrudan gelsin). Güncel önbellekte beklemeden açılır.
-    private const val STALE_AFTER_MS = 15 * 60 * 1000L
-    private const val COLD_WAIT_MS = 1_200L
-    // Sayfa yenilemesi (Yenile düğmesi / otomatik tekrar): sürmekte olan indirmeyi en fazla bu kadar bekle.
-    private const val RELOAD_WAIT_MS = 8_000L
-    // Az önce tamamlanmış bir yenilemeyi bu süre içinde tekrar indirme (art arda yenilemede ağ/CPU israfı olmasın).
-    private const val REFRESH_REUSE_MS = 3_000L
-
-    private val refreshLock = Any()
-    @Volatile private var refreshLatch: CountDownLatch? = null
-    @Volatile private var refreshFinishedAt = 0L
+    @Volatile private var refreshing = false
 
     /**
-     * cacheFirst=true: önbellekte şifreli blob + sarılı anahtar varsa HTML ağa gitmeden hemen döner;
-     * taze blob arka planda (düşük öncelikli, tek seferde) indirilip önbelleğe yazılır.
-     * awaitFresh=true (sayfa yenileme): sürmekte olan/yeni başlatılan indirmeyi bekleyip EN TAZE sürümü verir;
-     * böylece "Yenile" bir basışta yeni sürümü getirir, eski kopya + tekrar yenileme döngüsü olmaz.
+     * cacheFirst=true: önbellekte şifreli blob + sarılı anahtar varsa HTML ağa hiç gitmeden hemen döner;
+     * taze blob arka planda indirilip önbelleğe yazılır; sonraki manuel yenileme taze sürümü öne alır.
      * Önbellek yoksa/çözülemezse eski davranış: ağdan indir.
      */
-    fun load(ctx: Context, blobUrl: String, keyUrls: List<String>, appSecret: String, certSha: String,
-             cacheFirst: Boolean = false, awaitFresh: Boolean = false): ByteArray? {
+    @Synchronized
+    fun load(ctx: Context, blobUrl: String, keyUrls: List<String>, appSecret: String, certSha: String, cacheFirst: Boolean = false): ByteArray? {
         if (cacheFirst) {
-            val cacheFile = File(ctx.filesDir, ".pg")
-            val stale = cacheFile.exists() && System.currentTimeMillis() - cacheFile.lastModified() > STALE_AFTER_MS
-            if (awaitFresh || stale) {
-                val latch = startRefresh(ctx, blobUrl, keyUrls, appSecret, certSha)
-                runCatching { latch.await(if (awaitFresh) RELOAD_WAIT_MS else COLD_WAIT_MS, TimeUnit.MILLISECONDS) }
-                runCatching { loadCached(ctx) }.getOrNull()?.let { return it }
-                return loadNet(ctx, blobUrl, keyUrls, appSecret, certSha)
-            }
             val cached = runCatching { loadCached(ctx) }.getOrNull()
             if (cached != null) {
-                startRefresh(ctx, blobUrl, keyUrls, appSecret, certSha)
+                if (!refreshing) {
+                    refreshing = true
+                    Thread({
+                        val started = android.os.SystemClock.elapsedRealtime()
+                        try {
+                            val updated = runCatching { loadNet(ctx, blobUrl, keyUrls, appSecret, certSha) }.getOrNull()
+                            android.util.Log.i("UmitBootPerf", "background_refresh_ms=${android.os.SystemClock.elapsedRealtime() - started} updated=${updated != null}")
+                        } finally { refreshing = false }
+                    }, "UmitPageRefresh").start()
+                }
                 return cached
             }
         }
         return loadNet(ctx, blobUrl, keyUrls, appSecret, certSha)
-    }
-
-    /** Tek bir arka plan yenilemesi çalıştırır; sürüyorsa (ya da az önce bittiyse) aynı kilidi döndürür. */
-    private fun startRefresh(ctx: Context, blobUrl: String, keyUrls: List<String>, appSecret: String, certSha: String): CountDownLatch {
-        val app = ctx.applicationContext
-        return synchronized(refreshLock) {
-            val running = refreshLatch
-            val reusable = running != null &&
-                (running.count > 0L || System.currentTimeMillis() - refreshFinishedAt < REFRESH_REUSE_MS)
-            if (reusable && running != null) {
-                running
-            } else {
-                val latch = CountDownLatch(1)
-                refreshLatch = latch
-                Thread(Runnable {
-                    try {
-                        runCatching { android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND) }
-                        runCatching { refreshCache(app, blobUrl, keyUrls, appSecret, certSha) }
-                    } finally {
-                        refreshFinishedAt = System.currentTimeMillis()
-                        latch.countDown()
-                    }
-                }, "utv-page-refresh").start()
-                latch
-            }
-        }
-    }
-
-    /**
-     * Taze blobu indirir; önbellektekiyle birebir aynıysa şifre çözme/anahtar işi yapmadan çıkar (açılışta WebView
-     * sayfayı ayrıştırırken CPU'yu boşuna yormaz). Farklıysa GCM doğrulamasıyla sınar ve ATOMİK yazar
-     * (güncelleme sırasında süreç öldürülse bile yarım/bozuk önbellek kalmaz).
-     */
-    private fun refreshCache(ctx: Context, blobUrl: String, keyUrls: List<String>, appSecret: String, certSha: String) {
-        val dir = ctx.filesDir
-        val cacheBlob = File(dir, ".pg")
-        val bust = blobUrl + (if (blobUrl.contains('?')) "&" else "?") + "_=" + System.currentTimeMillis()
-        val fresh = download(bust)
-        if (fresh.size < 4 + 16 + 12 + 16 || String(fresh, 0, 4, Charsets.US_ASCII) != "UTV1") return
-        val idHex = hex(fresh.copyOfRange(4, 20))
-        val cached = runCatching { if (cacheBlob.exists()) cacheBlob.readBytes() else null }.getOrNull()
-        if (cached != null && Arrays.equals(cached, fresh) && File(dir, ".pk_$idHex").exists()) {
-            runCatching { cacheBlob.setLastModified(System.currentTimeMillis()) }   // "az önce doğrulandı"
-            return
-        }
-        val key = getKey(ctx, fresh.copyOfRange(4, 20), keyUrls, appSecret, certSha) ?: return
-        runCatching { decrypt(fresh, key) }.getOrNull() ?: return
-        writeAtomically(cacheBlob, fresh)
-        pruneKeys(dir, idHex)
-    }
-
-    private fun writeAtomically(target: File, bytes: ByteArray) {
-        val tmp = File(target.parentFile, target.name + ".tmp")
-        tmp.writeBytes(bytes)
-        if (!tmp.renameTo(target)) {
-            target.delete()
-            if (!tmp.renameTo(target)) { target.writeBytes(bytes); tmp.delete() }
-        }
-    }
-
-    /** Eski build anahtarlarını, yeni blob güvenle yazıldıktan SONRA temizle. */
-    private fun pruneKeys(dir: File, keepIdHex: String) {
-        dir.listFiles { x -> x.name.startsWith(".pk_") && x.name != ".pk_$keepIdHex" }?.forEach { it.delete() }
     }
 
     /** Yalnızca yerel veriyle (ağ yok): önbellekteki blob + Keystore ile sarılı anahtar. */
@@ -150,14 +77,19 @@ object SecurePage {
         val dir = ctx.filesDir
         val cacheBlob = File(dir, ".pg")
         // 1) ağdan taze blob; olmazsa önbellekteki şifreli kopya
-        val bust = blobUrl + (if (blobUrl.contains('?')) "&" else "?") + "_=" + System.currentTimeMillis()   // CDN kenar önbelleğini atla: yeni sürüm hemen gelsin
+        val fetchStarted = android.os.SystemClock.elapsedRealtime()
+        val bust = blobUrl + (if (blobUrl.contains('?')) "&" else "?") + "_=" + System.currentTimeMillis()
         val fresh = runCatching { download(bust) }.getOrNull()
-        for ((blob, isFresh) in listOf(fresh to true, runCatching { cacheBlob.readBytes() }.getOrNull() to false)) {
-            if (blob == null || blob.size < 4 + 16 + 12 + 16 || String(blob, 0, 4, Charsets.US_ASCII) != "UTV1") continue
+        android.util.Log.i("UmitBootPerf", "network_blob_ms=${android.os.SystemClock.elapsedRealtime() - fetchStarted} bytes=${fresh?.size ?: 0}")
+        val cached = runCatching { cacheBlob.readBytes() }.getOrNull()
+        val candidates = listOfNotNull(fresh?.let { it to true }, cached?.let { it to false })
+        for ((blob, isFresh) in candidates) {
+            if (blob.size < 4 + 16 + 12 + 16 || String(blob, 0, 4, Charsets.US_ASCII) != "UTV1") continue
             val buildId = blob.copyOfRange(4, 20)
             val key = getKey(ctx, buildId, keyUrls, appSecret, certSha) ?: continue
             val html = runCatching { decrypt(blob, key) }.getOrNull() ?: continue
-            if (isFresh) runCatching { writeAtomically(cacheBlob, blob); pruneKeys(dir, hex(buildId)) }
+            // Eski önbellek dosyası indirme ortasında kesilirse bozulmasın; yeni blob tek rename ile yayınlanır.
+            if (isFresh) runCatching { writeAtomic(cacheBlob, blob) }
             return html
         }
         return null
@@ -169,22 +101,50 @@ object SecurePage {
         val f = File(ctx.filesDir, ".pk_$idHex")
         // önbellekteki (Keystore ile sarılmış) anahtar
         runCatching { if (f.exists()) return unwrap(f.readBytes()) }
-        // Worker'dan iste
+        // Worker'dan iste. Eski kod URL'leri sırayla 12+20 sn zaman aşımıyla denerdi;
+        // tek bir erişilemeyen Worker güncelleme beklemesini dakikaya yaklaştırabiliyordu.
+        // Artık adaylar paralel sorgulanır ve ilk geçerli 32 baytlık anahtar kazanır.
         val ts = (System.currentTimeMillis() / 1000).toString()
         val nonce = ByteArray(12).also { SecureRandom().nextBytes(it) }.let(::hex)
         val sig = hex(hmac(secret.toByteArray(Charsets.UTF_8), listOf(idHex, ts, nonce, cert).joinToString(".")))
-        // Birden çok Worker: ilk geçerli cevabı veren kullanılır
-        var body: String? = null
-        for (keyUrl in keyUrls) {
-            val u = "$keyUrl?b=$idHex&t=$ts&n=$nonce&c=$cert&s=$sig"
-            val r = runCatching { String(download(u), Charsets.US_ASCII).trim() }.getOrNull()
-            if (r != null && Regex("^[0-9a-f]{64}$").matches(r)) { body = r; break }
+        if (keyUrls.isEmpty()) return null
+
+        val started = android.os.SystemClock.elapsedRealtime()
+        val pool = Executors.newFixedThreadPool(minOf(5, keyUrls.size))
+        val completion = ExecutorCompletionService<String?>(pool)
+        try {
+            keyUrls.forEach { keyUrl ->
+                completion.submit {
+                    val u = "$keyUrl?b=$idHex&t=$ts&n=$nonce&c=$cert&s=$sig"
+                    runCatching { String(downloadKey(u), Charsets.US_ASCII).trim() }.getOrNull()
+                }
+            }
+            var body: String? = null
+            val deadline = android.os.SystemClock.elapsedRealtime() + 10_000L
+            while (android.os.SystemClock.elapsedRealtime() < deadline) {
+                val remain = deadline - android.os.SystemClock.elapsedRealtime()
+                val finished = completion.poll(remain, TimeUnit.MILLISECONDS) ?: break
+                val response = runCatching { finished.get() }.getOrNull()
+                if (response != null && Regex("^[0-9a-f]{64}$").matches(response)) {
+                    body = response
+                    break
+                }
+            }
+            if (body == null) {
+                android.util.Log.w("UmitBootPerf", "key_fetch_failed_ms=${android.os.SystemClock.elapsedRealtime() - started} urls=${keyUrls.size}")
+                return null
+            }
+            val key = unhex(body)
+            // Önce yeni anahtarı atomik kaydet; sonra eski build anahtarlarını temizle.
+            val keyStored = runCatching { writeAtomic(f, wrap(key)) }.isSuccess
+            if (keyStored) {
+                ctx.filesDir.listFiles { x -> x.name.startsWith(".pk_") && x.name != f.name }?.forEach { it.delete() }
+            }
+            android.util.Log.i("UmitBootPerf", "key_fetch_ms=${android.os.SystemClock.elapsedRealtime() - started}")
+            return key
+        } finally {
+            pool.shutdownNow()
         }
-        if (body == null) return null
-        val key = unhex(body)
-        // yenisini sarıp sakla (eski anahtarlar, yeni blob yazıldıktan sonra pruneKeys ile silinir)
-        runCatching { f.writeBytes(wrap(key)) }
-        return key
     }
 
     private fun decrypt(blob: ByteArray, key: ByteArray): ByteArray {
@@ -225,6 +185,34 @@ object SecurePage {
     }
 
     // ───────────── yardımcılar ─────────────
+    private fun downloadKey(url: String): ByteArray {
+        val c = URL(url).openConnection() as HttpURLConnection
+        c.connectTimeout = 6000
+        c.readTimeout = 8000
+        c.useCaches = false
+        c.setRequestProperty("Cache-Control", "no-cache")
+        c.setRequestProperty("Accept", "text/plain")
+        try {
+            if (c.responseCode !in 200..299) error("http ${c.responseCode}")
+            return c.inputStream.use { it.readBytes() }
+        } finally { c.disconnect() }
+    }
+
+    /** Aynı dosya sisteminde fsync + rename: uygulama güncelleme ortasında kapanırsa eski cache sağlam kalır. */
+    private fun writeAtomic(target: File, bytes: ByteArray) {
+        val parent = target.parentFile ?: error("cache parent missing")
+        val temp = File.createTempFile(target.name.take(80) + ".", ".tmp", parent)
+        try {
+            FileOutputStream(temp).use { out ->
+                out.write(bytes)
+                out.fd.sync()
+            }
+            Os.rename(temp.absolutePath, target.absolutePath)
+        } finally {
+            if (temp.exists()) temp.delete()
+        }
+    }
+
     private fun download(url: String): ByteArray {
         val c = URL(url).openConnection() as HttpURLConnection
         c.connectTimeout = 12000; c.readTimeout = 20000; c.useCaches = false

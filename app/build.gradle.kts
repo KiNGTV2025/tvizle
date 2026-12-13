@@ -5,6 +5,12 @@ plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
 }
+// Configuration cache'in ortam değişikliklerini doğru izlemesi için sırları Gradle Provider ile oku.
+val appHmacSecret = providers.environmentVariable("APP_HMAC_SECRET").orElse("").get()
+val signingKeyStorePath = providers.environmentVariable("KEYSTORE_FILE").orNull
+val signingKeyStorePassword = providers.environmentVariable("KEYSTORE_PASSWORD").orNull
+val signingKeyAlias = providers.environmentVariable("KEY_ALIAS").orNull
+val signingKeyPassword = providers.environmentVariable("KEY_PASSWORD").orNull
 android {
     namespace = "com.umitm0d.tvizle"
     compileSdk = 36   // Media3 1.11.x için (targetSdk 30 aynen kalır)
@@ -19,10 +25,10 @@ android {
         applicationId = "com.umitm0d.tvizle"
         minSdk = 26   // Android 8.0 ve üzeri
         targetSdk = 30
-        versionCode = (project.findProperty("vcode") as String?)?.toIntOrNull() ?: 3407
-        versionName = (project.findProperty("vname") as String?) ?: "34.7"
+        versionCode = (project.findProperty("vcode") as String?)?.toIntOrNull() ?: 3410
+        versionName = (project.findProperty("vname") as String?) ?: "34.1"
         // Sayfa anahtarı isteğini imzalayan gizli (CI secret'ı APP_HMAC_SECRET; kaynakta yok, APK'da XOR'lu)
-        val appSec = System.getenv("APP_HMAC_SECRET") ?: ""
+        val appSec = appHmacSecret
         val appSecEnc = Base64.getEncoder().encodeToString(
             ByteArray(appSec.length) { i -> (appSec[i].code xor ((0x5A + i) and 0xFF)).toByte() })
         buildConfigField("String", "APP_SEC", "\"$appSecEnc\"")
@@ -46,18 +52,18 @@ android {
     }
     signingConfigs {
         create("release") {
-            val ksPath = System.getenv("KEYSTORE_FILE")
-            if (ksPath != null) {
+            val ksPath = signingKeyStorePath
+            if (!ksPath.isNullOrBlank()) {
                 storeFile = file(ksPath)
-                storePassword = System.getenv("KEYSTORE_PASSWORD")
-                keyAlias = System.getenv("KEY_ALIAS")
-                keyPassword = System.getenv("KEY_PASSWORD")
+                storePassword = signingKeyStorePassword
+                keyAlias = signingKeyAlias
+                keyPassword = signingKeyPassword
             }
         }
     }
     buildTypes {
         release {
-            if (System.getenv("KEYSTORE_FILE") != null) {
+            if (!signingKeyStorePath.isNullOrBlank()) {
                 signingConfig = signingConfigs.getByName("release")
             }
             // Dex'in MT Manager / jadx gibi araçlarla okunsa bile anlamsız kalması için:
@@ -85,9 +91,6 @@ dependencies {
     implementation("androidx.car.app:app:1.7.0")
     implementation("androidx.lifecycle:lifecycle-common:2.6.2")
     implementation("androidx.core:core-ktx:1.13.1")
-    // Baseline profil: APK elle/kurulum yardımcısıyla yüklenince (Play Store dışı) ART profili ilk açılışta devreye girsin;
-    // güncelleme sonrası ilk açılışın "yorumlama (interpreter) modunda" yavaş kalmasını azaltır.
-    implementation("androidx.profileinstaller:profileinstaller:1.4.1")
     implementation("com.google.android.gms:play-services-code-scanner:16.1.0")   // kumanda QR tarama (WebView kamerası yerine)
     // Kendi oynatıcımız (Televizo da ExoPlayer motorunu kullanıyor; bu açık kaynak sürümü)
     // Media3 1.11.1: tüm Media3 modülleri aynı sürümde tutulur.
