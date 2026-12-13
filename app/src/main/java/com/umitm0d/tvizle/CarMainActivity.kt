@@ -90,7 +90,6 @@ class CarMainActivity : MainActivity() {
                 if (!isFinishing && !isDestroyed && presentation != null) runCatching { moveTaskToBack(true) }
             }, 500L)
             NativeVideo.refreshAllVolumes()
-            NativeVideo.rebindCarVideo()
             CarLog.w(applicationContext, "Arayüz Presentation'a taşındı; display=${d.displayId}")
         } catch (t: Throwable) {
             CarLog.w(applicationContext, "Presentation açılamadı; display=${d.displayId}", t)
@@ -119,6 +118,9 @@ class CarMainActivity : MainActivity() {
         attachToDisplay(d)
     }
 
+    /** Araç ekranındaki yerel kanal listesi sayfadaki kanalları bu yolla okur ve oynatır. */
+    fun carJs(js: String, result: (String) -> Unit = {}) { runOnUiThread { evalPage(js, result) } }
+
     /** Projection hostundan gelen gerçek araç penceresine mevcut WebView/video kökünü taşır. */
     fun attachToProjectionHost(host: FrameLayout): Boolean {
         if (isFinishing || isDestroyed) return false
@@ -142,7 +144,6 @@ class CarMainActivity : MainActivity() {
             if (!isFinishing && !isDestroyed) runCatching { moveTaskToBack(true) }
         }, 500L)
         NativeVideo.refreshAllVolumes()
-        NativeVideo.rebindCarVideo()
         android.util.Log.i("UmitCar", "WebView/video kökü Projection Activity penceresine taşındı")
         return true
     }

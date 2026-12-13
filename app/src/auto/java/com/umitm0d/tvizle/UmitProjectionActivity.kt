@@ -46,6 +46,9 @@ class UmitProjectionActivity : CarActivity() {
                 if (main != null && !main.isFinishing) {
                     if (main.attachToProjectionHost(host)) {
                         attached = true
+                        // Arayüz altta çalışmaya devam eder; üstte araca özel liste + video yüzeyi.
+                        host.addView(CarTvPanel(this@UmitProjectionActivity), FrameLayout.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
                         Log.i(TAG, "Arayüz araç penceresine bağlandı (tik=$ticks)")
                         return
                     }

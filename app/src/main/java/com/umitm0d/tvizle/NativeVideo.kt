@@ -65,10 +65,13 @@ class NativeVideo(
     companion object {
         /** 29.8: açık NativeVideo örnekleri (telefon + araç); araç bağlanınca/kopunca telefon sesini yeniden ayarlamak için. */
         private val instances = java.util.Collections.newSetFromMap(java.util.WeakHashMap<NativeVideo, Boolean>())
-        /** Arayüz kökü araç penceresine taşınınca: görüntü yüzeyini yeni pencereye yeniden bağla. */
-        fun rebindCarVideo() {
+        /** Android Auto penceresinde oluşturulan yüzey (HizliTV yöntemi): görüntü doğrudan buraya çizilir. */
+        @Volatile var carSurface: SurfaceView? = null
+            private set
+        fun useCarSurface(sv: SurfaceView?) {
+            carSurface = sv
             val list = synchronized(instances) { instances.toList() }
-            for (n in list) n.onCarWindowChanged()
+            for (n in list) n.handler.post { n.onCarSurfaceChanged() }
         }
         fun refreshAllVolumes() {
             val list = synchronized(instances) { instances.toList() }
@@ -133,6 +136,7 @@ class NativeVideo(
         return t
     }
     private fun setTexture(on: Boolean) {
+        if (act is CarMainActivity && carSurface != null) return
         if (on == useTex) return
         val p = player ?: return
         useTex = on
@@ -530,7 +534,7 @@ class NativeVideo(
             .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)   // altyazıyı sayfa yönetiyor
             .build()
         if (prefersTextureView()) prepareTextureView()
-        if (useTex && tex != null) p.setVideoTextureView(tex) else p.setVideoSurfaceView(surface)
+        if (!bindCarSurface(p)) { if (useTex && tex != null) p.setVideoTextureView(tex) else p.setVideoSurfaceView(surface) }
         applyVolume(p)
         p.setPlaybackSpeed(rate)
         player = p
@@ -1195,27 +1199,17 @@ class NativeVideo(
     /** Activity tamamen görünmez oldu: video yüzeyi yok edilecek. */
     fun onSurfaceLost() { if (loaded) videoLost = true }
 
-    private val carRebindRun = Runnable {
-        if (!holder.isAttachedToWindow) return@Runnable
-        // TextureView yalnızca donanım hızlandırmalı pencerede çizer; değilse SurfaceView kullan.
-        forceTex = holder.isHardwareAccelerated
-        setTexture(forceTex)
-        val stamp = frameStamp
-        rebindVideo()
-        handler.postDelayed({
-            // Hâlâ kare yoksa (ses var, görüntü yok) diğer yüzey türünü bir kez dene.
-            if (loaded && !hostPaused && hasVideoTrack && frameStamp == stamp && player?.playbackState == Player.STATE_READY) {
-                forceTex = !useTex && holder.isHardwareAccelerated
-                setTexture(!useTex && holder.isHardwareAccelerated)
-                reattachSurface()
-            }
-        }, 5000L)
+    private fun onCarSurfaceChanged() {
+        if (act !is CarMainActivity || player == null) return
+        if (loaded && hasVideoTrack) rebindVideo() else reattachSurface()
     }
 
-    fun onCarWindowChanged() {
-        if (act !is CarMainActivity) return
-        handler.removeCallbacks(carRebindRun)
-        handler.postDelayed(carRebindRun, 800L)
+    /** Araç yüzeyi varsa görüntüyü ona bağlar. */
+    private fun bindCarSurface(p: ExoPlayer): Boolean {
+        val car = carSurface ?: return false
+        if (act !is CarMainActivity) return false
+        p.setVideoSurfaceView(car)
+        return true
     }
 
     /** Görüntü çözücüsünü yeni yüzeyle SIFIRDAN kurar (kaynak ve konum korunur). Bazı çipler eski çözücüyü yeni
@@ -1491,6 +1485,7 @@ class NativeVideo(
     private fun reattachSurface() {
         val p = player ?: return
         try {
+            if (bindCarSurface(p)) return
             if (useTex && tex != null) { p.clearVideoTextureView(tex); p.setVideoTextureView(tex) }
             else { p.clearVideoSurfaceView(surface); p.setVideoSurfaceView(surface) }
         } catch (_: Throwable) {}

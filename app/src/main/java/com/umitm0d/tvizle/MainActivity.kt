@@ -297,6 +297,9 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
     }
 
     private lateinit var web: WebView
+    protected fun evalPage(js: String, result: (String) -> Unit) {
+        if (this::web.isInitialized) web.evaluateJavascript(js) { result(it ?: "") }
+    }
     @Volatile private var pageTask: FutureTask<ByteArray?>? = null
     private lateinit var root: FrameLayout
     /** Açılış anında (WebView ilk kareyi çizene kadar) gösterilen logo; siyah ekran beklemesini kısaltır. */
