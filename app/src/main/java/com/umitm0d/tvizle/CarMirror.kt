@@ -262,7 +262,28 @@ class CarMirror(private val ctx: CarContext) : SurfaceCallback {
         h.postDelayed({ inject(MotionEvent.ACTION_UP, x, y) }, 50)
     }
 
+    /** 32.3: Host onScroll'da parmak konumunu vermez; eski kod sürüklemeyi son dokunulan noktadan başlatıp listeyi kaçırıyordu
+     *  (ör. Ayarlar'a dokunduktan sonra sürükleme dişli simgesinin üstünde başlıyordu). Artık önce sayfadaki kaydırılabilir
+     *  öğe (kanal listesi / ayarlar paneli) bulunup doğrudan kaydırılır (CarMainActivity.CAR_JS: __umitCarScroll).
+     *  Sayfada kaydırılabilir öğe yoksa (JS 0 döner) o hareket için eski dokunuş enjeksiyonuna düşülür. */
+    private var gestureLegacy = false
+    private val gestureEnd = Runnable { gestureLegacy = false; endDrag() }
+
+    private fun fmt(v: Float): String = java.lang.String.format(java.util.Locale.US, "%.5f", v)
+
     override fun onScroll(distanceX: Float, distanceY: Float) {
+        h.removeCallbacks(gestureEnd)
+        h.postDelayed(gestureEnd, 260)
+        val act = CarMainActivity.current
+        if (gestureLegacy || act == null || w <= 0 || hgt <= 0) { legacyScroll(distanceX, distanceY); return }
+        val js = "(window.__umitCarScroll&&window.__umitCarScroll(" + fmt(cx / w) + "," + fmt(cy / hgt) + "," +
+            fmt(distanceX / w) + "," + fmt(distanceY / hgt) + "))||0"
+        try {
+            act.runWebJs(js) { r -> if (r?.trim() != "1") gestureLegacy = true }
+        } catch (_: Throwable) { gestureLegacy = true }
+    }
+
+    private fun legacyScroll(distanceX: Float, distanceY: Float) {
         if (!dragging) { dragging = true; inject(MotionEvent.ACTION_DOWN, cx, cy) }
         cx = (cx - distanceX).coerceIn(0f, (w - 1).toFloat())
         cy = (cy - distanceY).coerceIn(0f, (hgt - 1).toFloat())
@@ -274,6 +295,18 @@ class CarMirror(private val ctx: CarContext) : SurfaceCallback {
     /** 29.10: Host hızlı kaydırmayı (flick) onScroll yerine onFling olarak gönderir; eskiden yok sayılıyordu → listeler (Ayarlar) kaymıyordu.
      *  Hızdan kısa bir parmak hareketi üretilip sayfaya aktarılır. */
     override fun onFling(velocityX: Float, velocityY: Float) {
+        val act = CarMainActivity.current
+        if (act != null && w > 0 && hgt > 0) {
+            val js = "(window.__umitCarFling&&window.__umitCarFling(" + fmt(velocityX / w) + "," + fmt(velocityY / hgt) + "))||0"
+            try {
+                act.runWebJs(js) { r -> if (r?.trim() != "1") legacyFling(velocityX, velocityY) }
+                return
+            } catch (_: Throwable) { /* JS yolu yok: eski yola düş */ }
+        }
+        legacyFling(velocityX, velocityY)
+    }
+
+    private fun legacyFling(velocityX: Float, velocityY: Float) {
         endDrag()
         val dx = (velocityX * 0.18f).coerceIn(-w * 0.6f, w * 0.6f)
         val dy = (velocityY * 0.18f).coerceIn(-hgt * 0.6f, hgt * 0.6f)
@@ -291,6 +324,7 @@ class CarMirror(private val ctx: CarContext) : SurfaceCallback {
     }
 
     fun release() {
+        h.removeCallbacks(gestureEnd)
         endDrag()
         h.removeCallbacks(hostRun)
         h.removeCallbacks(launchCheckRun)
