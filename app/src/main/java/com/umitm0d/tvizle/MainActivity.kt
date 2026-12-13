@@ -1514,10 +1514,7 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
         @JavascriptInterface fun volume(v: Double, muted: Boolean) = ui { nv.volume(v, muted) }
         /** Ses paneli %100 üstü yükseltme. */
         @JavascriptInterface fun setBoost(percent: Int) = ui { nv.setBoost(percent) }
-        @JavascriptInterface fun boostSupported(): Boolean = runCatching {
-            android.media.audiofx.AudioEffect.queryEffects()
-                ?.any { it.type == android.media.audiofx.AudioEffect.EFFECT_TYPE_LOUDNESS_ENHANCER } == true
-        }.getOrDefault(false)
+        @JavascriptInterface fun boostSupported(): Boolean = true
         @JavascriptInterface fun appVolumePct(): Int = nv.appVolumePct()
         @JavascriptInterface fun appMuted(): Boolean = nv.isAppMuted()
         @JavascriptInterface fun setAppVolume(percent: Int, muted: Boolean) = ui {

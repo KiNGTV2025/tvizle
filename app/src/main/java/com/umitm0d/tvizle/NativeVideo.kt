@@ -1429,17 +1429,24 @@ class NativeVideo(
     private var enhancerSession = 0
 
     fun setBoost(percent: Int) {
-        boostPct = percent.coerceIn(100, 200)
-        player?.let { syncEnhancer(it.audioSessionId) }
+        val before = UmitBoost.percent
+        UmitBoost.set(percent)
+        boostPct = UmitBoost.percent
+        val p = player ?: return
+        // %100 sınırı geçilirken ses AC3/DTS ise ses izi yeniden kurulur (ham aktarım ↔ PCM).
+        val mime = p.audioFormat?.sampleMimeType.orEmpty()
+        if ((before > 100) != (boostPct > 100) && listOf("ac3", "ac4", "dts", "true-hd").any { mime.contains(it) }) {
+            p.trackSelectionParameters = p.trackSelectionParameters.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, true).build()
+            handler.postDelayed({
+                player?.let { it.trackSelectionParameters = it.trackSelectionParameters.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, false).build() }
+            }, 250)
+        }
     }
 
-    /**
-     * Tek LoudnessEnhancer (kendi sınırlayıcısı var, sert kırpma yapmaz): tablet taban kazancı + kullanıcı yükseltmesi.
-     * %200 = +9 dB. Kazanç gerekmiyorsa efekt hiç bağlanmaz, ses yolu sade kalır.
-     */
+    /** Tablet hoparlörü için sabit sistem kazancı (kullanıcı yükseltmesi UmitBoostProcessor'da). */
     private fun syncEnhancer(sessionId: Int) {
         val tablet = act !is CarMainActivity && runCatching { DecoderTweaks.isTablet(act) }.getOrDefault(false)
-        val gainMb = (if (tablet) 1000 else 0) + (boostPct - 100) * 9
+        val gainMb = if (tablet) 1000 else 0
         if (gainMb <= 0 || sessionId == 0 || sessionId != enhancerSession) {
             runCatching { enhancer?.release() }
             enhancer = null

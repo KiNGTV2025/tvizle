@@ -95,7 +95,7 @@ object DecoderTweaks {
     /** 31.1: Sayfadaki ses ayarları (ekolayzer, seviye, gece/normalize) → önce UmitAudioFxProcessor, sonra otomatik kazanç. */
     @OptIn(UnstableApi::class)
     private fun fxChain(gain: AutoGainProcessor): Array<androidx.media3.common.audio.AudioProcessor> =
-        arrayOf(UmitAudioFxProcessor(), gain)
+        arrayOf(UmitAudioFxProcessor(), gain, UmitBoostProcessor())
 
     @OptIn(UnstableApi::class)
     fun renderers(ctx: Context): DefaultRenderersFactory =
@@ -107,8 +107,12 @@ object DecoderTweaks {
             ): AudioSink? {
                 // 34.1: Sade ses yolu (Vavoo_Stream gibi): telefon/tablet/TV'de ek işlemci, hız parametresi ve
                 // ses saati kaydırması yok; ExoPlayer'ın kendi senkronu kullanılır. Araç yolu aşağıda aynen kalır.
-                if (ctx !is CarMainActivity)
-                    return super.buildAudioSink(context, enableFloatOutput, enableAudioOutputPlaybackParameters)
+                // Ses paneli %100 üstü: yalnızca yükseltme işlemcisi eklenir (%100'de ses değişmeden geçer).
+                if (ctx !is CarMainActivity) return BoostAudioSink(DefaultAudioSink.Builder(context)
+                    .setEnableFloatOutput(enableFloatOutput)
+                    .setEnableAudioOutputPlaybackParameters(enableAudioOutputPlaybackParameters)
+                    .setAudioProcessors(arrayOf<androidx.media3.common.audio.AudioProcessor>(UmitBoostProcessor()))
+                    .build())
                 // 30.2: Tüm cihazlarda çızırtısız otomatik kazanç (AutoGainProcessor). Kazanç PCM'de, oynatıcı
                 // sesinden ÖNCE uygulanır; kumanda/uygulama ses +/- yine sesi kısıp açar.
                 // AC3/DTS HDMI passthrough'da işlemci devre dışı kalır (ses AVR/TV'ye ham gider).
@@ -122,7 +126,7 @@ object DecoderTweaks {
                     .setAudioCapabilities(androidx.media3.exoplayer.audio.AudioCapabilities.DEFAULT_AUDIO_CAPABILITIES)
                     .setEnableFloatOutput(enableFloatOutput)
                     .setEnableAudioOutputPlaybackParameters(enableAudioOutputPlaybackParameters)
-                    .setAudioProcessors(arrayOf(StereoDownmixProcessor(), UmitAudioFxProcessor(), AutoGainProcessor(14f, 0.30f, 1.6f)))
+                    .setAudioProcessors(arrayOf(StereoDownmixProcessor(), UmitAudioFxProcessor(), AutoGainProcessor(14f, 0.30f, 1.6f), UmitBoostProcessor()))
                     .build())
                 if (ctx !is CarMainActivity && isHandheld(context)) return AvSyncAudioSink(ctx, DefaultAudioSink.Builder(context)
                     .setAudioCapabilities(androidx.media3.exoplayer.audio.AudioCapabilities.DEFAULT_AUDIO_CAPABILITIES)
@@ -191,7 +195,7 @@ object AvSync {
 }
 
 @androidx.annotation.OptIn(UnstableApi::class)
-class AvSyncAudioSink(private val ctx: Context, sink: AudioSink) : ForwardingAudioSink(sink) {
+class AvSyncAudioSink(private val ctx: Context, sink: AudioSink) : BoostAudioSink(sink) {
     override fun getCurrentPositionUs(sourceEnded: Boolean): Long {
         val audioPositionUs = super.getCurrentPositionUs(sourceEnded)
         if (audioPositionUs == AudioSink.CURRENT_POSITION_NOT_SET) return audioPositionUs
