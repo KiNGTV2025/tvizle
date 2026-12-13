@@ -1,5 +1,9 @@
 # ÜmitTV / ÜmitStream düzeltmeleri
 
+## 35.2
+
+- Arka plandan dönünce / "Yenile" sonrası ses geliyor ama görüntü gelmiyordu; PiP'e geçince mini oynatıcı saydam kalıyordu. Eski denetimler yalnızca ilk kare hiç gelmediyse çalışıyordu (`firstFrame` zaten true olduğundan atlanıyordu). `NativeVideo` içine dekoder sayacıyla kare akışını ölçen bekçi (`ensureVideoOutput`) eklendi: kare yoksa önce yüzey yeniden bağlanır, sürerse çözücü sıfırdan kurulur (3 sn sonra TextureView yedeği). Bekçi ön plana dönüş, sayfa yenileme (`onPageFinished`), çoklu ekran/PiP dönüşü ve PiP giriş/çıkışında çalışır.
+
 ## 35.1
 
 - Kaynak seçim ekranı geç geliyordu: `CsEngine.links()` tüm çıkarıcıların bitmesini (en fazla 35 sn) bekliyordu. Artık ilk link geldikten 1,2 sn sonra toplanan liste döndürülür, kalan çıkarıcılar iptal edilir.

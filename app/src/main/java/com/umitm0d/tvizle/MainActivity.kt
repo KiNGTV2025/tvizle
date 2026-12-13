@@ -1054,6 +1054,8 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
             super.onPageFinished(v, url)
             bootPerf("page_finished", "url=${url ?: ""}")
             injectEarlyCss()
+            // 35.1: "Yenile" sonrası sayfa yeniden yüklenirken yerel oynatıcı sürüyorsa ses var/görüntü yok kalmasın
+            runCatching { if (::nv.isInitialized) nv.ensureVideoOutput(2500L) }
             // Eskiden burada 2,5 sn sonra arayüz zorla açılıyordu: sayfa kanal listesini hâlâ hazırlarken
             // "YÜKLENİYOR" ekranı yayının üstüne çıkıyor ve TV box kasıyordu. Artık yalnızca sayfa pageReady
             // derse açılır; bu sadece sayfa hiç hazır demezse devreye giren uzun güvenlik ağı.

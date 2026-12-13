@@ -216,6 +216,7 @@ class NativeVideo(
                     holder.requestLayout()
                     vview.requestLayout()
                     holder.invalidate()
+                    ensureVideoOutput(500L)   // 35.1: PiP'e geçince mini oynatıcı saydam kalırsa (kare yok) kurtar
                 }
             }
         } else {
@@ -232,6 +233,7 @@ class NativeVideo(
             handler.postDelayed({
                 val r = lastRect
                 if (!pipOn && r != null) rect(r[0], r[1], r[2], r[3], r[4], r[5], showWanted, fitMode)
+                if (!pipOn) ensureVideoOutput(500L)   // 35.1: PiP'ten çıkışta kare akışını doğrula
             }, 200)
         }
     }
@@ -473,6 +475,9 @@ class NativeVideo(
             override fun onPlayerError(error: PlaybackException) = handleError(error)
         })
         p.addAnalyticsListener(object : AnalyticsListener {
+            // 35.1: Kare akışı bekçisi için canlı video sayaçları
+            override fun onVideoEnabled(eventTime: AnalyticsListener.EventTime, decoderCounters: androidx.media3.exoplayer.DecoderCounters) { vCounters = decoderCounters }
+            override fun onVideoDisabled(eventTime: AnalyticsListener.EventTime, decoderCounters: androidx.media3.exoplayer.DecoderCounters) { if (vCounters === decoderCounters) vCounters = null }
             // Gerçek indirme hızı: ExoPlayer'ın her ölçüm penceresinde (yükleme süresi / bayt) gerçekten indirdiği veri; Wi-Fi, mobil ve kablolu için aynı.
             override fun onBandwidthEstimate(eventTime: AnalyticsListener.EventTime, totalLoadTimeMs: Int, totalBytesLoaded: Long, bitrateEstimate: Long) {
                 adaptiveEngine.onBandwidth(totalLoadTimeMs, totalBytesLoaded, bitrateEstimate)
@@ -908,6 +913,7 @@ class NativeVideo(
         refreshVisibility()
         if (reattach && (!firstFrame || holder.visibility != View.VISIBLE)) reattachSurface()
         else { holder.requestLayout(); applyFit() }
+        if (reattach) ensureVideoOutput(600L)   // 35.1: sayfa yenileme / PiP dönüşü (__umitNvKick) sonrası kare akışını doğrula
     }
     fun volume(v: Double, m: Boolean) {
         // Çoklu ekran açıkken WebView'in grid hücrelerinden gelen mute/volume
@@ -1282,11 +1288,53 @@ class NativeVideo(
         }, 3000L)
     }
 
+    // ── 35.1: Görüntü çıkışı bekçisi ──
+    // Arka plandan dönüş, sayfa yenileme ve PiP geçişlerinde ses sürerken görüntü gelmeyebiliyordu (firstFrame zaten true olduğundan
+    // eski denetimler çalışmıyordu). Burada gerçekten kare çizilip çizilmediği dekoder sayacından ölçülür.
+    private var vCounters: androidx.media3.exoplayer.DecoderCounters? = null
+    private var guardGen = 0
+    private fun renderedCount(): Int {
+        val c = vCounters ?: return -1
+        return runCatching { c.ensureUpdated(); c.renderedOutputBufferCount }.getOrDefault(-1)
+    }
+    /** delayMs sonra: oynuyor ama kare çizilmiyorsa 1) yüzeyi yeniden bağla, 2) çözücüyü sıfırdan kur (3 sn sonra TextureView yedeği rebindVideo içinde). */
+    fun ensureVideoOutput(delayMs: Long = 600L) {
+        val gen = ++guardGen
+        handler.postDelayed({ checkVideoOutput(gen, 0) }, delayMs)
+    }
+    private fun checkVideoOutput(gen: Int, step: Int) {
+        val p = player ?: return
+        if (gen != guardGen || !loaded || hostPaused || gridHide || !hasVideoTrack) return
+        if (p.playbackState == Player.STATE_BUFFERING) { if (step < 8) handler.postDelayed({ checkVideoOutput(gen, step + 1) }, 600L); return }
+        if (p.playbackState != Player.STATE_READY) return
+        if (!p.playWhenReady) {
+            // Duraklatılmış: yüzey yeniden kurulduysa son karenin yeniden çizilmesi için bir kare iste (canlıda dokunma)
+            if (!p.isCurrentMediaItemLive && !pipOn) runCatching { p.seekTo(p.currentPosition) }
+            return
+        }
+        val before = renderedCount()
+        handler.postDelayed({
+            val q = player ?: return@postDelayed
+            if (gen != guardGen || !loaded || hostPaused || gridHide) return@postDelayed
+            if (q.playbackState != Player.STATE_READY || !q.playWhenReady) return@postDelayed
+            val after = renderedCount()
+            if (before >= 0 && after > before) return@postDelayed   // kareler akıyor, sorun yok
+            if (step == 0) {
+                send(JSONObject().put("t", "dbg").put("m", "Kare akışı yok; görüntü yüzeyi yeniden bağlanıyor"))
+                reattachSurface()
+                handler.postDelayed({ checkVideoOutput(gen, 1) }, 900L)
+            } else if (step == 1) {
+                send(JSONObject().put("t", "dbg").put("m", "Kare akışı hâlâ yok; görüntü çözücüsü yeniden kuruluyor"))
+                rebindVideo()
+            }
+        }, 500L)
+    }
+
     fun onHostStart() {
         if (videoLost) {
             videoLost = false
             handler.postDelayed({ if (loaded && !hostPaused) rebindVideo() }, 150)
-        } else if (loaded) handler.postDelayed({ if (loaded && !firstFrame) reattachSurface() }, 400)   // ön plana dönüşte yüzey yeniden kurulmuş olabilir
+        } else if (loaded) ensureVideoOutput(700L)   // 35.1: ön plana dönüşte kare akışı yoksa yüzeyi/çözücüyü kademeli kurtar (firstFrame artık yeterli sayılmaz)
         if (resumeOnStart) { player?.playWhenReady = true; resumeOnStart = false }
     }
     fun release() {
