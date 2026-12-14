@@ -91,6 +91,7 @@ dependencies {
     implementation("androidx.car.app:app:1.7.0")
     implementation("androidx.lifecycle:lifecycle-common:2.6.2")
     implementation("androidx.core:core-ktx:1.13.1")
+    implementation("androidx.profileinstaller:profileinstaller:1.4.1")   // baseline-prof.txt ilk açılışta AOT derlenir (Vavoo gibi hızlı soğuk açılış)
     implementation("com.google.android.gms:play-services-code-scanner:16.1.0")   // kumanda QR tarama (WebView kamerası yerine)
     // Kendi oynatıcımız (Televizo da ExoPlayer motorunu kullanıyor; bu açık kaynak sürümü)
     // Media3 1.11.1: tüm Media3 modülleri aynı sürümde tutulur.

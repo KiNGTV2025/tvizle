@@ -25,3 +25,11 @@ Bu kaynak pakette aşağıdaki değişiklikler uygulanmıştır:
 ## HTML sayfası
 
 `umitstream-fixed.html`, yüklenen HTML dosyasının güncellenmiş sürümüdür. Uygulamanın ana sayfası uzaktan şifreli sayfa mekanizmasıyla alındığı için bu HTML'nin kullanılan web sayfası/deployment kaynağına da yayımlanması gerekir; yalnızca APK kaynak koduna eklemek sayfayı otomatik değiştirmez.
+
+## 35.3 (açılış hızı)
+
+- Film/dizi de "uydu alıcısı" gibi açılır: sayfa `lastVod` ile bildirir, yerel taraf konumu `onPause`'da kaydeder; sonraki açılışta `earlyStart` ExoPlayer'ı kaldığı dakikadan sayfa yüklenmeden başlatır (yalnızca TV; canlıdaki gibi).
+- Açılış zaman aşımı: şifreli sayfa hâlâ iniyor/çözülüyorsa 20. saniyede "Sunucuya ulaşılamadı" ekranına düşmez, en çok 45 sn daha bekler.
+- Not: Kotlin burada derlenemedi; CI derlemesiyle doğrulanmalı. HTML tarafı (`tv-izle-umitstream-hizli.html`) sunucuya yayımlanmalı.
+- Baseline profile (`app/src/main/baseline-prof.txt`) + `profileinstaller`: ilk kurulumda sıcak yollar AOT derlenir; Vavoo APK'sındaki `assets/dexopt/baseline.prof` ile aynı yaklaşım.
+- `UiScale`: TV'de cihaza göre otomatik yoğunluk (boyut) ayarı kaldırıldı (zaten varsayılan kapalıydı).

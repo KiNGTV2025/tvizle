@@ -686,6 +686,9 @@ class NativeVideo(
     fun measuredMbps(): Double =
         if (measuredBps > 0.0 && android.os.SystemClock.elapsedRealtime() - measuredAt < 20000L) measuredBps / 1e6 else -1.0
     @Volatile var onFirstFrameCb: (() -> Unit)? = null
+    /** Geçerli oynatma konumu (ms); oynatıcı yoksa -1. Film/dizi "kaldığı yerden hemen başla" için kaydedilir. */
+    fun positionMs(): Long = runCatching { player?.currentPosition ?: -1L }.getOrDefault(-1L)
+
     /** Erken başlatılan yayın hâlâ sağlıklı mı (sayfa aynı adresi isterse yeniden yüklemeden devralınır). */
     fun earlyHealthy(): Boolean {
         val p = player

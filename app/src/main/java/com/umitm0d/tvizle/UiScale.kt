@@ -28,20 +28,7 @@ object UiScale {
                 base.createConfigurationContext(cfg)
             } catch (_: Throwable) { base }
         }
-        return try {
-            if (!DecoderTweaks.isTv(base)) return base
-            val sp = base.getSharedPreferences("umittv", Context.MODE_PRIVATE)
-            val raw = sp.getInt("uiw", 0)
-            if (raw == 0) return base
-            val target = raw.coerceIn(960, 2560)
-            val dm = base.resources.displayMetrics
-            val longPx = maxOf(dm.widthPixels, dm.heightPixels)
-            val cur = base.resources.configuration.densityDpi
-            val want = (longPx * 160f / target).toInt().coerceAtLeast(120)
-            if (want >= cur) return base
-            val cfg = Configuration(base.resources.configuration)
-            cfg.densityDpi = want
-            base.createConfigurationContext(cfg)
-        } catch (_: Throwable) { base }
+        // Cihaza göre otomatik yoğunluk/boyut ayarı kaldırıldı: arayüz ölçeği yalnızca sayfadaki A−/A+ ile elle ayarlanır.
+        return base
     }
 }

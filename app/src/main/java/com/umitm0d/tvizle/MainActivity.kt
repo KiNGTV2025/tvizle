@@ -301,6 +301,7 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
 
     private lateinit var web: WebView
     @Volatile private var pageTask: FutureTask<ByteArray?>? = null
+    @Volatile private var pageLoading = false
     private lateinit var root: FrameLayout
     /** Açılış anında (WebView ilk kareyi çizene kadar) gösterilen logo; siyah ekran beklemesini kısaltır. */
     private var launchSplash: View? = null
@@ -397,7 +398,9 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
                     hideLaunchSplash(true)
                 }
             }
-            nv.load(url, sp.getString("el_ua", "") ?: "", sp.getString("el_ref", "") ?: "", 0L, true, sp.getString("el_kind", "") ?: "")
+            // Film/dizi ise kaydedilen konumdan başlar (uydu alıcısı gibi: kaldığın yerden anında).
+            val earlyPos = if (sp.getBoolean("el_vod", false)) sp.getLong("el_pos", 0L).coerceAtLeast(0L) else 0L
+            nv.load(url, sp.getString("el_ua", "") ?: "", sp.getString("el_ref", "") ?: "", earlyPos, true, sp.getString("el_kind", "") ?: "")
             nv.earlyShow()
             runCatching { web.requestFocus() }
             // Yayın/çözüm sunucusu yanıt vermiyorsa uygulamayı karartma: 8 sn sonra
@@ -612,11 +615,16 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
         // Ana sayfa ilk görünür içeriği çizene kadar açılış ekranını koru.
         // 6 saniyede splash'i kaldırmak, WebView hâlâ boşken siyah ekran bırakıyordu.
         // 20 saniyede hâlâ içerik yoksa WebView'i çevrimdışı/yeniden dene ekranına al.
-        uiHandler.postDelayed({
+        // Şifreli sayfa hâlâ indiriliyor/çözülüyorsa (yavaş ağ) çevrimdışı ekranına düşme; en çok 3 kez 15 sn daha bekle.
+        var bootWaits = 0
+        lateinit var bootWatch: Runnable
+        bootWatch = Runnable {
             if (launchSplash != null && !pageIsReady && !isFinishing && !isDestroyed) {
-                showOfflinePage("boot_timeout_20s")
+                if (pageLoading && bootWaits++ < 3) uiHandler.postDelayed(bootWatch, 15_000L)
+                else showOfflinePage("boot_timeout_20s")
             }
-        }, 20_000L)
+        }
+        uiHandler.postDelayed(bootWatch, 20_000L)
         // Arayüzü gizleyen erken kanal oynatımı devre dışı; ana sayfa önce açılır.
         uiHandler.post { earlyStart() }
 
@@ -963,7 +971,8 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
         val t = pageTask ?: newPageTask(cacheFirst = false)
         pageTask = null
         val waitStarted = SystemClock.elapsedRealtime()
-        val bytes = try { t.get(30, TimeUnit.SECONDS) } catch (e: Exception) { null }
+        pageLoading = true
+        val bytes = try { t.get(30, TimeUnit.SECONDS) } catch (e: Exception) { null } finally { pageLoading = false }
         bootPerf("page_response", "waitMs=${SystemClock.elapsedRealtime() - waitStarted} htmlBytes=${bytes?.size ?: 0}")
         val hdr = mapOf("Cache-Control" to "no-store")
         return if (bytes != null)
@@ -1225,8 +1234,21 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
             val e = getSharedPreferences("umittv", MODE_PRIVATE).edit()
             if (live && (url.startsWith("http://") || url.startsWith("https://")))
                 e.putString("el_url", url).putString("el_ua", ua).putString("el_ref", referer).putString("el_kind", kind)
-            else e.remove("el_url")
+                    .remove("el_vod").remove("el_pos")
+            else e.remove("el_url").remove("el_vod").remove("el_pos")
             e.apply()
+        }
+
+        /** Sayfa, film/dizi bölümü açtığında bildirir (lastLive'dan SONRA çağrılır). Konum onPause'da yerelden kaydedilir. */
+        @JavascriptInterface
+        fun lastVod(url: String, ua: String, referer: String, kind: String) = ui {
+            if (!(url.startsWith("http://") || url.startsWith("https://"))) return@ui
+            val sp = getSharedPreferences("umittv", MODE_PRIVATE)
+            val e = sp.edit()
+            // Aynı içerik yeniden bildirilirse konum sıfırlanmaz; farklı içerikte baştan.
+            if (sp.getString("el_url", "") != url || !sp.getBoolean("el_vod", false)) e.putLong("el_pos", 0L)
+            e.putString("el_url", url).putString("el_ua", ua).putString("el_ref", referer).putString("el_kind", kind)
+                .putBoolean("el_vod", true).apply()
         }
 
         /** Android TV ana ekranı "Devam et" satırı (Watch Next). kind: "vod" | "live". Ağır iş arka planda; hata uygulamayı etkilemez. */
@@ -2847,6 +2869,14 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
     override fun onPause() {
         if (carHosted) { super.onPause(); return }   // araç: oynatıcı ve WebView araç ekranında çalışmaya devam eder
         if (::nv.isInitialized) nv.hostPaused = true
+        runCatching {
+            val sp0 = getSharedPreferences("umittv", MODE_PRIVATE)
+            if (::nv.isInitialized && sp0.getBoolean("el_vod", false)) {
+                val pos = nv.positionMs()
+                // Biraz geriden başlamak için 3 sn düşülür.
+                if (pos > 0L) sp0.edit().putLong("el_pos", if (pos > 5_000L) pos - 3_000L else pos).apply()
+            }
+        }
         stopUpdateWatch()
         mediaSession?.isActive = false           // arka plandayken müzik/navigasyon uygulamasının tuşlarını çalma
         if (btnReceiverOn) { runCatching { unregisterReceiver(mediaBtnReceiver) }; btnReceiverOn = false }
