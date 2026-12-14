@@ -341,6 +341,18 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
             "JS hataları:\n$err"
         runCatching { AlertDialog.Builder(this).setTitle("Tanı bilgisi (ekran görüntüsü al)").setMessage(msg).setPositiveButton("Kapat", null).show() }
     }
+    /** Sinyal gelmediyse önce sayfaya bak: arayüz çizilmişse hazır say, değilse tanı ekranını aç. */
+    private fun checkReadyOrDiag() {
+        if (pageIsReady || isFinishing || isDestroyed) return
+        val js = "(function(){return ['app','setup','loading'].some(function(i){var e=document.getElementById(i);return !!e&&e.offsetWidth>0;})?1:0;})()"
+        web.evaluateJavascript(js) { r ->
+            if (pageIsReady || isFinishing || isDestroyed) return@evaluateJavascript
+            if (r == "1") {
+                pageIsReady = true
+                if (earlyActive && !earlyRevealed) earlyReveal() else hideLaunchSplash(true)
+            } else showDiag()
+        }
+    }
     /** Gizli kumanda dizisi: SOL, SOL, SAĞ, SAĞ, YUKARI, YUKARI (6 sn içinde) → tanı ekranı. (MENU tuşu Mi Box'ta sistemi açtığı için kullanılmaz.) */
     private fun diagKey(e: KeyEvent) {
         if (e.action != KeyEvent.ACTION_DOWN || e.repeatCount != 0) return
@@ -398,7 +410,7 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
                     hideLaunchSplash(true)
                 }
             }
-            nv.load(url, sp.getString("el_ua", "") ?: "", sp.getString("el_ref", "") ?: "", 0L, true, sp.getString("el_kind", "") ?: "")
+            nv.load(url, sp.getString("el_ua", "") ?: "", sp.getString("el_ref", "") ?: "", sp.getLong("el_pos", 0L), true, sp.getString("el_kind", "") ?: "")
             nv.earlyShow()
             runCatching { web.requestFocus() }
             // Yayın/çözüm sunucusu yanıt vermiyorsa uygulamayı karartma: 8 sn sonra
@@ -744,7 +756,7 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
             override fun onShowCustomView(v: View, cb: CustomViewCallback) {
                 if (customView != null || nv.isActive) { cb.onCustomViewHidden(); return }
                 customView = v; customCb = cb
-                web.visibility = View.GONE
+                web.visibility = View.INVISIBLE   // GONE yerine: dönüşte yeniden yerleşim/siyah ekran olmasın
                 root.addView(v, match)
             }
             override fun onHideCustomView() {
@@ -1073,7 +1085,7 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
                 earlySafetyPosted = true
                 uiHandler.postDelayed({ earlyReveal() }, 25000)
             }
-            if (onTvDevice && !diagShown) { diagShown = true; uiHandler.postDelayed({ if (!pageIsReady) showDiag() }, 45000) }
+            if (onTvDevice && !diagShown) { diagShown = true; uiHandler.postDelayed({ checkReadyOrDiag() }, 45000) }
             hideLaunchSplash()
             if (!onTvDevice) v.evaluateJavascript(PIP_SHIM_JS, null)   // TV'de PiP yok; güven denetimi enterPip() içinde yapılır
             if (onTvDevice && DevicePerformance.isLowEnd(this@MainActivity)) {
@@ -1237,7 +1249,16 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
             if (live && (url.startsWith("http://") || url.startsWith("https://")))
                 e.putString("el_url", url).putString("el_ua", ua).putString("el_ref", referer).putString("el_kind", kind)
             else e.remove("el_url")
+            e.remove("el_pos")
             e.apply()
+        }
+
+        /** Film/dizi: son adres ve konum. Sonraki açılışta aynı yerden erken başlatılır. */
+        @JavascriptInterface
+        fun lastVod(url: String, ua: String, referer: String, kind: String, posMs: Double) = ui {
+            if (url.startsWith("http://") || url.startsWith("https://"))
+                getSharedPreferences("umittv", MODE_PRIVATE).edit().putString("el_url", url).putString("el_ua", ua)
+                    .putString("el_ref", referer).putString("el_kind", kind).putLong("el_pos", posMs.toLong()).apply()
         }
 
         /** Android TV ana ekranı "Devam et" satırı (Watch Next). kind: "vod" | "live". Ağır iş arka planda; hata uygulamayı etkilemez. */
