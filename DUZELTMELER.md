@@ -26,10 +26,14 @@ Bu kaynak pakette aşağıdaki değişiklikler uygulanmıştır:
 
 `umitstream-fixed.html`, yüklenen HTML dosyasının güncellenmiş sürümüdür. Uygulamanın ana sayfası uzaktan şifreli sayfa mekanizmasıyla alındığı için bu HTML'nin kullanılan web sayfası/deployment kaynağına da yayımlanması gerekir; yalnızca APK kaynak koduna eklemek sayfayı otomatik değiştirmez.
 
-## 35.3 (açılış hızı)
+## 36.1 (açılış hızı, kumanda odağı)
 
 - Film/dizi de "uydu alıcısı" gibi açılır: sayfa `lastVod` ile bildirir, yerel taraf konumu `onPause`'da kaydeder; sonraki açılışta `earlyStart` ExoPlayer'ı kaldığı dakikadan sayfa yüklenmeden başlatır (yalnızca TV; canlıdaki gibi).
 - Açılış zaman aşımı: şifreli sayfa hâlâ iniyor/çözülüyorsa 20. saniyede "Sunucuya ulaşılamadı" ekranına düşmez, en çok 45 sn daha bekler.
 - Not: Kotlin burada derlenemedi; CI derlemesiyle doğrulanmalı. HTML tarafı (`tv-izle-umitstream-hizli.html`) sunucuya yayımlanmalı.
 - Baseline profile (`app/src/main/baseline-prof.txt`) + `profileinstaller`: ilk kurulumda sıcak yollar AOT derlenir; Vavoo APK'sındaki `assets/dexopt/baseline.prof` ile aynı yaklaşım.
 - `UiScale`: TV'de cihaza göre otomatik yoğunluk (boyut) ayarı kaldırıldı (zaten varsayılan kapalıydı).
+- Yerel hızlı kanal çubuğu (TV, erken başlatma sürerken): kumandada Yukarı/Aşağı (veya CH+/CH−) = kanal değiştir, OK = yerel kanal listesi, Geri/Sol = arayüzü aç. Eskiden bu tuşlar henüz hazır olmayan boş WebView'i açıyordu. Kanal listesi sayfadan (`umitNativeChPush` → `UmitVideo.chList`) bir kez alınıp `filesDir/ch.json` içine yazılır; ilk kullanım için sayfanın bir kez tam yüklenmesi (yaklaşık 15 sn) gerekir. Yerelde seçilen kanal sayfa hazır olunca `umitPlayByUrl` ile sayfaya aktarılır; sayfanın eski "son kanal" yüklemesi bunu geri almaz.
+- Kotlin derlenemedi (yalnızca gözle kontrol); CI derlemesiyle doğrulanmalı.
+- Player'da kumanda odağı (HTML): odaklanan Oynat/Duraklat düğmesi, vurgu rengi açık temalarda siyah daireye dönüşüp ikon görünmez oluyordu (arka plan ve ikon aynı `--fc-on` rengini alıyordu). Düğme artık vurgu rengiyle (`--fc`) doldurulur, ikon `--fc-on` ile çizilir; üst satırdaki küçük düğmelerde (genişlet, kontroller) aynı düzeltme uygulandı.
+- Sürüm 36.1 (`version.txt`, `build.gradle.kts` varsayılanı).

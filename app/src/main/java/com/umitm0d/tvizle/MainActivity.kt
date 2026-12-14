@@ -380,6 +380,7 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
                 return
             }
             earlyUrl = url
+            qLoadAsync(url)
             earlyActive = true
             earlyAdopted = false
             earlyRevealed = false
@@ -427,6 +428,158 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
     private fun injectEarlyCss() {
         if (earlyActive && !earlyRevealed) { earlyCssOn = true; web.evaluateJavascript(EARLY_CSS_JS, null) }
     }
+    // ───────── Yerel hızlı kanal çubuğu: sayfa hazır olana kadar (TV, erken başlatma) ─────────
+    // Sayfa 3-10 sn'de hazır olabilir; bu sürede kumanda artık boş WebView'i açmak yerine yerel zapping/liste çalıştırır.
+    // Kanal listesi sayfadan bir kez (umitNativeChPush) alınıp filesDir/ch.json'a yazılır.
+    private class QCh(val n: String, val o: String, val u: String, val a: String, val r: String)
+    private var qList: List<QCh> = emptyList()
+    private var qIdx = -1
+    private var qSel = 0
+    private var qOpen = false
+    private var qLastKey = 0L
+    @Volatile private var qZapRaw: String? = null
+    private var qPanel: FrameLayout? = null
+    private var qListView: android.widget.ListView? = null
+    private var qLabel: android.widget.TextView? = null
+    private val qHideLabel = Runnable { qLabel?.visibility = View.GONE }
+
+    private fun qLoadAsync(startUrl: String) {
+        Thread {
+            val l = runCatching {
+                val f = File(filesDir, "ch.json")
+                if (!f.exists()) return@runCatching emptyList<QCh>()
+                val a = JSONArray(f.readText(Charsets.UTF_8))
+                val out = ArrayList<QCh>(a.length())
+                for (i in 0 until a.length()) {
+                    val o = a.optJSONObject(i) ?: continue
+                    val u = o.optString("u")
+                    if (!u.startsWith("http")) continue
+                    out.add(QCh(o.optString("n"), o.optString("o", u), u, o.optString("a"), o.optString("r")))
+                }
+                out as List<QCh>
+            }.getOrDefault(emptyList())
+            uiHandler.post {
+                qList = l
+                qIdx = l.indexOfFirst { it.u == startUrl }
+            }
+        }.start()
+    }
+
+    private fun qShowLabel(text: String) {
+        val lb = qLabel ?: android.widget.TextView(this).apply {
+            setTextColor(Color.WHITE); textSize = 22f
+            setBackgroundColor(0xAA000000.toInt())
+            val p = (resources.displayMetrics.density * 14).toInt()
+            setPadding(p, p / 2, p, p / 2)
+            root.addView(this, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.START).also { lp ->
+                lp.setMargins(p * 2, p * 2, 0, 0)
+            })
+        }.also { qLabel = it }
+        lb.text = text
+        lb.visibility = View.VISIBLE
+        lb.bringToFront()
+        uiHandler.removeCallbacks(qHideLabel)
+        uiHandler.postDelayed(qHideLabel, 2500L)
+    }
+
+    private fun qPlay(i: Int) {
+        val c = qList.getOrNull(i) ?: return
+        qIdx = i
+        qZapRaw = c.o
+        earlyUrl = c.u
+        earlyAdopted = false
+        getSharedPreferences("umittv", MODE_PRIVATE).edit()
+            .putString("el_url", c.u).putString("el_ua", c.a).putString("el_ref", c.r).putString("el_kind", "")
+            .remove("el_vod").remove("el_pos").apply()
+        nv.load(c.u, c.a, c.r, 0L, true, "")
+        qShowLabel("${i + 1}  ${c.n}")
+        // Sayfa seçimi alamazsa (30 sn) yerel yönlendirme kilidi kalkar.
+        uiHandler.postDelayed({ qZapRaw = null }, 45_000L)
+    }
+
+    private fun qOpenList() {
+        if (qList.isEmpty()) return
+        val dm = resources.displayMetrics
+        qSel = if (qIdx >= 0) qIdx else 0
+        val lv = qListView ?: android.widget.ListView(this).apply {
+            divider = null
+            isFocusable = false
+            isFocusableInTouchMode = false
+            adapter = object : android.widget.BaseAdapter() {
+                override fun getCount() = qList.size
+                override fun getItem(p: Int) = qList[p]
+                override fun getItemId(p: Int) = p.toLong()
+                override fun getView(p: Int, cv: View?, parent: ViewGroup?): View {
+                    val t = (cv as? android.widget.TextView) ?: android.widget.TextView(this@MainActivity).apply {
+                        setTextColor(Color.WHITE); textSize = 20f; maxLines = 1
+                        ellipsize = android.text.TextUtils.TruncateAt.END
+                        val pd = (dm.density * 12).toInt()
+                        setPadding(pd, pd / 2, pd, pd / 2)
+                    }
+                    t.text = "${p + 1}  ${qList[p].n}"
+                    t.setBackgroundColor(if (p == qSel) 0xFFF97316.toInt() else Color.TRANSPARENT)
+                    return t
+                }
+            }
+        }.also { qListView = it }
+        val panel = qPanel ?: FrameLayout(this).apply {
+            setBackgroundColor(0xDD000000.toInt())
+            addView(lv, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+            root.addView(this, FrameLayout.LayoutParams((dm.widthPixels * 0.42f).toInt(), ViewGroup.LayoutParams.MATCH_PARENT, Gravity.START))
+        }.also { qPanel = it }
+        (lv.adapter as android.widget.BaseAdapter).notifyDataSetChanged()
+        lv.setSelection(maxOf(0, qSel - 4))
+        panel.visibility = View.VISIBLE
+        panel.bringToFront()
+        qOpen = true
+    }
+
+    private fun qCloseList() { qPanel?.visibility = View.GONE; qOpen = false }
+
+    private fun qMoveSel(delta: Int) {
+        val n = qList.size
+        if (n == 0) return
+        qSel = ((qSel + delta) % n + n) % n
+        val lv = qListView ?: return
+        (lv.adapter as android.widget.BaseAdapter).notifyDataSetChanged()
+        if (qSel < lv.firstVisiblePosition + 1 || qSel > lv.lastVisiblePosition - 1) lv.setSelection(maxOf(0, qSel - 4))
+    }
+
+    /** Erken evrede kumanda: yukarı/aşağı = kanal, OK = liste. true = tuş yerel olarak işlendi. */
+    private fun qHandleKey(e: KeyEvent): Boolean {
+        if (qList.isEmpty()) return false
+        val down = e.action == KeyEvent.ACTION_DOWN
+        val k = e.keyCode
+        val n = qList.size
+        if (qOpen) {
+            if (!down) return true
+            when (k) {
+                KeyEvent.KEYCODE_DPAD_UP -> qMoveSel(-1)
+                KeyEvent.KEYCODE_DPAD_DOWN -> qMoveSel(1)
+                KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER -> { qPlay(qSel); qCloseList() }
+                KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_MENU, KeyEvent.KEYCODE_DPAD_LEFT -> qCloseList()
+            }
+            return true
+        }
+        val step = when (k) {
+            KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_CHANNEL_UP -> 1
+            KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_CHANNEL_DOWN -> -1
+            else -> 0
+        }
+        if (step != 0) {
+            if (down) {
+                val now = SystemClock.uptimeMillis()
+                if (now - qLastKey >= 180) { qLastKey = now; qPlay(((if (qIdx < 0) 0 else qIdx) + step + n) % n) }
+            }
+            return true
+        }
+        if (k == KeyEvent.KEYCODE_DPAD_CENTER || k == KeyEvent.KEYCODE_ENTER || k == KeyEvent.KEYCODE_NUMPAD_ENTER) {
+            if (down && e.repeatCount == 0) qOpenList()
+            return true
+        }
+        return false
+    }
+
     private fun earlyReveal(fromKey: Boolean = false) {
         if (!earlyActive || earlyRevealed) return
         earlyRevealed = true
@@ -436,6 +589,11 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
         web.evaluateJavascript("(function(){try{var e=document.getElementById('umit-early');if(e)e.remove();}catch(x){}})()", null)
         web.alpha = 1f
         web.requestFocus()   // kumanda tuşları kesin sayfaya gitsin
+        qCloseList()
+        qZapRaw?.let { raw ->
+            // Yerelde kanal değiştirildi: sayfa kendi son kanalını değil, şu an izlenen kanalı seçsin.
+            web.evaluateJavascript("(function(){try{window.umitPlayByUrl&&umitPlayByUrl(" + JSONObject.quote(raw) + ");}catch(e){}})()", null)
+        }
         // Sayfa hazır olsa bile kanal listesi / üyelik denetimi arka planda yükleniyor olabilir.
         // Erken başlatılan son yayını yalnızca "henüz devralınmadı" diye durdurma:
         // bu, açılıştan birkaç saniye sonra siyah ekran ve yayın kesilmesine yol açıyordu.
@@ -1218,6 +1376,8 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
                 else -> kind
             }
             if (url.startsWith("http://") || url.startsWith("https://") || (url.startsWith("file:///") && isRecFile(url))) {
+                // Kullanıcı yerelde kanal değiştirdiyse sayfanın eski "son kanal" yüklemesi bunu geri almasın (umitPlayByUrl eşitleyene kadar).
+                if (qZapRaw != null && url != earlyUrl) return@ui
                 if (earlyActive && !earlyAdopted) {
                     earlyAdopted = true
                     earlyAdoptAt = android.os.SystemClock.elapsedRealtime()
@@ -1231,6 +1391,7 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
         /** Sayfa, her canlı kanal açılışında son kanalı bildirir (canlı değilse kayıt silinir). Bir sonraki açılışta erken başlatılır. */
         @JavascriptInterface
         fun lastLive(url: String, ua: String, referer: String, kind: String, live: Boolean) = ui {
+            if (qZapRaw != null && url != earlyUrl) return@ui
             val e = getSharedPreferences("umittv", MODE_PRIVATE).edit()
             if (live && (url.startsWith("http://") || url.startsWith("https://")))
                 e.putString("el_url", url).putString("el_ua", ua).putString("el_ref", referer).putString("el_kind", kind)
@@ -1239,9 +1400,26 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
             e.apply()
         }
 
+        /** Sayfa canlı kanal listesini (ad, ham url, çözülmüş url, ua, referer) yerel hızlı zapping için verir. */
+        @JavascriptInterface
+        fun chList(json: String) = ui {
+            Thread {
+                runCatching {
+                    val t = File(filesDir, "ch.json.tmp")
+                    t.writeText(json, Charsets.UTF_8)
+                    t.renameTo(File(filesDir, "ch.json"))
+                }
+            }.start()
+        }
+
+        /** Sayfa yerel olarak seçilen kanalı kendi durumuna aldı; sayfa yüklemelerini engelleyen kilit kalkar. */
+        @JavascriptInterface
+        fun qSynced() = ui { qZapRaw = null }
+
         /** Sayfa, film/dizi bölümü açtığında bildirir (lastLive'dan SONRA çağrılır). Konum onPause'da yerelden kaydedilir. */
         @JavascriptInterface
         fun lastVod(url: String, ua: String, referer: String, kind: String) = ui {
+            if (qZapRaw != null && url != earlyUrl) return@ui
             if (!(url.startsWith("http://") || url.startsWith("https://"))) return@ui
             val sp = getSharedPreferences("umittv", MODE_PRIVATE)
             val e = sp.edit()
@@ -2512,6 +2690,7 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
         }
         if (earlyAdoptAt != 0L && e.action == KeyEvent.ACTION_DOWN) earlyUserKey = true   // kullanıcı bastıysa pause artık yok sayılmaz
         // Erken başlatma sürerken kumanda tuşuna basılırsa arayüzü hemen aç (sayfa hazır demesini bekleme).
+        if (earlyActive && !earlyRevealed && qHandleKey(e)) return true
         if (earlyActive && !earlyRevealed && e.action == KeyEvent.ACTION_DOWN) {
             when (e.keyCode) {
                 KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER,
