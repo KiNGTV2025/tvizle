@@ -85,9 +85,39 @@ class NativeVideo(
 
     private val handler = Handler(Looper.getMainLooper())
     private val statusTickMs = if (DevicePerformance.isLowEnd(act)) 750L else TICK_MS
-    // Channel browsing must not flood WebView with periodic time/progress state messages.
-    // ExoPlayer listeners still publish real playback/buffering/track changes immediately.
-    @Volatile private var uiQuietMode = false
+
+    // ── Zap-odak: kumanda akıcılığı ───────────────────────────────────────────────────────────────────────────
+    // Kullanıcı kumandayla gezinirken (kanal listesi / zap) WebView'e periyodik durum yağdırılmaz: sayfanın ana iş parçacığı
+    // ve CPU, ExoPlayer'ın indirme/çıkarma/çözme işine kalır. Durum DEĞİŞİMİ olayları (hata, ilk kare, tamponlama...) doğrudan
+    // pushState() çağırdığı için bundan etkilenmez; yalnızca 250/750 ms'lik sabit tik seyrelir. Sayfa konumu zaten ara değerler.
+    @Volatile private var uiBusyUntil = 0L
+    private var lastPeriodicPushAt = 0L
+
+    /** MainActivity: yön/kanal tuşu geldi → kısa süre periyodik JS itmelerini ertele. */
+    fun noteUserActivity(holdMs: Long = 900L) {
+        uiBusyUntil = android.os.SystemClock.uptimeMillis() + holdMs
+    }
+
+    private fun uiBusy(): Boolean = android.os.SystemClock.uptimeMillis() < uiBusyUntil
+
+    private fun livePlaying(): Boolean {
+        val p = player ?: return false
+        return p.playbackState == Player.STATE_READY && p.playWhenReady &&
+            (p.isCurrentMediaItemLive || p.duration == C.TIME_UNSET)
+    }
+
+    /** Periyodik tik itmesi: kumanda etkinken en çok 1,5 sn'de bir; canlı yayın akarken en çok 1 sn'de bir. */
+    private fun pushStatePeriodic() {
+        val now = android.os.SystemClock.uptimeMillis()
+        val minGap = when {
+            now < uiBusyUntil -> 1500L
+            livePlaying() -> 1000L
+            else -> 0L
+        }
+        if (minGap > 0L && now - lastPeriodicPushAt < minGap) return
+        lastPeriodicPushAt = now
+        pushState()
+    }
     private var player: ExoPlayer? = null
     private val holder = FrameLayout(act)
     private val surface = SurfaceView(act)
@@ -115,20 +145,11 @@ class NativeVideo(
             id.contains("mondrian") || id.contains("google tv")
     }
     private var useTex = false
-    /**
-     * Low-end devices default to SurfaceView so 4K frames stay on the hardware overlay
-     * instead of being copied through the WebView/GPU compositor. A saved tex4k choice
-     * wins unless a runtime renderer fallback or video-effects path requires TextureView.
-     */
-    private fun shouldUseTexture4k(): Boolean = runCatching {
-        val prefs = act.getSharedPreferences("umittv", android.content.Context.MODE_PRIVATE)
-        val saved = prefs.getString("tex4k", null)?.lowercase(java.util.Locale.ROOT)
-        when (saved) {
-            "on" -> true
-            "off" -> forceTex || fxOn
-            else -> forceTex || fxOn || prefersTextureView() || !DevicePerformance.isLowEnd(act)
-        }
-    }.getOrDefault(false)
+    /** 4K'da TextureView varsayılan olarak açık: 30.5'te çalışan görüntü yolu korunur.
+     * İsteyen kullanıcı tex4k=off ile SurfaceView'e geçebilir. */
+    private fun tex4kAllowed(): Boolean = runCatching {
+        !"off".equals(act.getSharedPreferences("umittv", android.content.Context.MODE_PRIVATE).getString("tex4k", "on"), ignoreCase = true)
+    }.getOrDefault(true)
     private var droppedAt4k = 0
     private var capped4k = false
     private val vview: View get() = if (useTex) (tex ?: surface) else surface
@@ -445,7 +466,7 @@ class NativeVideo(
                 // 4K'da varsayılan SurfaceView: donanım overlay doğrudan ekrana gider ve WebView/GPU'ya
                 // 4K kare kopyalanmaz. Eski Amlogic kutularda TextureView UI donması ve A/V drift üretebiliyordu.
                 // Xiaomi/Mi Box gibi bilinen SurfaceView sorunu olan cihazlarda veya açık kullanıcı tercihiyle TextureView.
-                if (videoSize.height >= 2000) setTexture(shouldUseTexture4k())
+                if (videoSize.height >= 2000) setTexture(tex4kAllowed() || prefersTextureView() || forceTex || fxOn)
                 else if (videoSize.height in 1..1500) setTexture(prefersTextureView() || forceTex || fxOn)
                 if (videoSize.height > 0) runCatching {
                     // Açılışta bu yayın zayıf cihazda erken başlatılsın mı? (>1088p ise başlatılmaz)
@@ -847,17 +868,6 @@ class NativeVideo(
         p.playWhenReady = true
     } }
     fun pause() { player?.playWhenReady = false }
-
-    /**
-     * While the live channel drawer is open, suppress only the periodic WebView status bridge.
-     * Decoder health checks, first-frame checks and stall recovery continue at their normal rate.
-     * Player.Listener remains event-driven; leaving browse mode sends one fresh state snapshot.
-     */
-    fun setUiQuietMode(enabled: Boolean) {
-        if (uiQuietMode == enabled) return
-        uiQuietMode = enabled
-        if (!enabled) pushState()
-    }
 
     // YouTube gibi uygulama içi harici ekrana geçerken canlı yayını kaybetmeden
     // duraklat ve sessize al; geri dönüldüğünde önceki ses/oynatma durumunu geri yükle.
@@ -1515,7 +1525,7 @@ class NativeVideo(
     private val tick = object : Runnable {
         override fun run() {
             if (!loaded) return
-            if (!uiQuietMode) pushState()
+            pushStatePeriodic()
             checkFirstFrame()
             guard4k()
             adaptiveWatchdog()
@@ -1540,7 +1550,7 @@ class NativeVideo(
             p.playWhenReady = true
         }
         val now = android.os.SystemClock.elapsedRealtime()
-        if (firstFrame && now - lastAdaptiveReportAt > 4_000L) {
+        if (firstFrame && now - lastAdaptiveReportAt > 4_000L && !uiBusy()) {
             lastAdaptiveReportAt = now
             val a = adaptiveEngine.snapshot()
             val grade = when (a.grade) {

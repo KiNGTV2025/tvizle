@@ -1707,8 +1707,6 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
         }
         @JavascriptInterface fun fxLevelDb(): Double = UmitAudioFx.levelNow().toDouble()
         @JavascriptInterface fun play() = ui { nv.play() }
-        /** Canlı yayın arayüzü sessizken gereksiz native -> WebView durum akışını askıya al. */
-        @JavascriptInterface fun setUiQuietMode(enabled: Boolean) = ui { nv.setUiQuietMode(enabled) }
         /** Kullanıcı arayüzünden gelen pause komutu; açılış korumasına takılmaz. */
         @JavascriptInterface fun pauseUser() = ui { nv.pause() }
         @JavascriptInterface fun pause() = ui { nv.pause() }
@@ -2595,6 +2593,27 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
         return super.dispatchGenericMotionEvent(ev)
     }
 
+    // ── Zap-odak: kumanda tuş tekrarını WebView'in işleyebileceği hıza indir ────────────────────────────────────────
+    // Basılı tutulan yön tuşu 30-60 Hz tekrar üretir. Sayfa her tekrarı 100+ dinleyiciden geçirip yerleşim/odak işi yaptığında
+    // kuyruk birikir; WebView ana iş parçacığı + raster iş parçacıkları tüm çekirdekleri doldurup ExoPlayer'ın yükleme/çıkarma
+    // iş parçacıklarının CPU'sunu çalar → yayın kasar, bırakınca liste "kayarak" yetişir. Burada tekrarlar sabit hızda süzülür.
+    private var lastNavPassAt = 0L
+    private val navRepeatGapMs: Long by lazy { if (DevicePerformance.isLowEnd(this)) 90L else 55L }
+
+    private fun isZapNavKey(code: Int): Boolean = when (code) {
+        KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT,
+        KeyEvent.KEYCODE_CHANNEL_UP, KeyEvent.KEYCODE_CHANNEL_DOWN -> true
+        else -> false
+    }
+
+    /** true → bu tekrar tuşu çok sık geldi, sayfaya iletme. İlk basış (repeatCount==0) zaten hiç süzülmez. */
+    private fun tooFastNavRepeat(): Boolean {
+        val now = SystemClock.uptimeMillis()
+        if (now - lastNavPassAt < navRepeatGapMs) return true
+        lastNavPassAt = now
+        return false
+    }
+
     private val backTimes = LongArray(3)
     override fun dispatchKeyEvent(e: KeyEvent): Boolean {
         // v20.4: alışılmadık yön tuşu kodlarını standart DPAD_* tuşuna çevir (HAKO Pro / Amlogic kumandaları)
@@ -2603,6 +2622,11 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
             return dispatchKeyEvent(KeyEvent(e.downTime, e.eventTime, e.action, navFix, e.repeatCount, e.metaState))
         }
         diagKey(e)
+        // Zap-odak: yön/kanal tuşu → oynatıcıya "kullanıcı meşgul" bildir (periyodik JS itmeleri ertelenir) ve tekrar yağmurunu süz.
+        if (e.action == KeyEvent.ACTION_DOWN && isZapNavKey(e.keyCode)) {
+            runCatching { nv.noteUserActivity() }
+            if (e.repeatCount > 0) { if (tooFastNavRepeat()) return true } else lastNavPassAt = SystemClock.uptimeMillis()
+        }
         // TV kumandasında hızlı Geri/menü geçişleri uygulamayı kapatmamalı.
         // Uygulamadan çıkış yalnızca sayfanın açık Çıkış komutuyla yapılır.
         if (e.action == KeyEvent.ACTION_DOWN && e.keyCode != KeyEvent.KEYCODE_UNKNOWN && userKeyAt == 0L) userKeyAt = SystemClock.uptimeMillis()
