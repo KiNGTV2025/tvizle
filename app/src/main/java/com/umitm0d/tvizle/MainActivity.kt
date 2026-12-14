@@ -1707,6 +1707,8 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
         }
         @JavascriptInterface fun fxLevelDb(): Double = UmitAudioFx.levelNow().toDouble()
         @JavascriptInterface fun play() = ui { nv.play() }
+        /** Canlı yayın arayüzü sessizken gereksiz native -> WebView durum akışını askıya al. */
+        @JavascriptInterface fun setUiQuietMode(enabled: Boolean) = ui { nv.setUiQuietMode(enabled) }
         /** Kullanıcı arayüzünden gelen pause komutu; açılış korumasına takılmaz. */
         @JavascriptInterface fun pauseUser() = ui { nv.pause() }
         @JavascriptInterface fun pause() = ui { nv.pause() }
