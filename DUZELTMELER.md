@@ -1,5 +1,12 @@
 # ÜmitTV / ÜmitStream düzeltmeleri
 
+## 36.2
+
+- ÜmitStream toplu eklenti kurulumu hızlandı ve kurulum sırasında kanal değiştirme (zap) kasması azaltıldı. `CsEngine.install`: indirme `loadLock` dışına alındı (paralel), yalnızca dex yükleme kilit içinde sıralı; kurulum thread'i düşük önceliğe (THREAD_PRIORITY_BACKGROUND) alınıp iş bitince eski önceliğine döner; aynı sürüm + aynı hash zaten yüklüyse tekrar indirilmez; indirme doğrudan geçici dosyaya yapılır (fazladan kopya yok), tampon 64 KB.
+- HTML tarafında `bulkInstall` 3 paralel kurulum yapar, buton yazısı en çok ~4/sn güncellenir (HTML ayrıca sunucuya yayımlanmalı).
+- Sürüm 36.2 (`version.txt`, `build.gradle.kts` varsayılanı, versionCode 3602).
+- Kotlin burada derlenemedi; CI derlemesiyle doğrulanmalı.
+
 ## 35.2
 
 - Arka plandan dönünce / "Yenile" sonrası ses geliyor ama görüntü gelmiyordu; PiP'e geçince mini oynatıcı saydam kalıyordu. Eski denetimler yalnızca ilk kare hiç gelmediyse çalışıyordu (`firstFrame` zaten true olduğundan atlanıyordu). `NativeVideo` içine dekoder sayacıyla kare akışını ölçen bekçi (`ensureVideoOutput`) eklendi: kare yoksa önce yüzey yeniden bağlanır, sürerse çözücü sıfırdan kurulur (3 sn sonra TextureView yedeği). Bekçi ön plana dönüş, sayfa yenileme (`onPageFinished`), çoklu ekran/PiP dönüşü ve PiP giriş/çıkışında çalışır.

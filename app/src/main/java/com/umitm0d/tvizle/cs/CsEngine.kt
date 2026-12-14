@@ -123,9 +123,27 @@ object CsEngine {
         error("too many redirects")
     }
 
+    /** Doğrudan hedef dosyaya indirir (fazladan kopya yok). */
+    private fun httpDownloadTo(url: String, out: File) {
+        var u = url
+        repeat(5) {
+            val c = (URL(u).openConnection() as HttpURLConnection).apply {
+                connectTimeout = 15000; readTimeout = 40000
+                setRequestProperty("User-Agent", UA); instanceFollowRedirects = false
+            }
+            val code = c.responseCode
+            if (code in 300..399) { u = URL(URL(u), c.getHeaderField("Location") ?: error("redirect?")).toString(); c.disconnect(); return@repeat }
+            if (code !in 200..299) { c.disconnect(); error("HTTP $code") }
+            c.inputStream.use { i -> out.outputStream().use { o -> i.copyTo(o, 64 * 1024) } }
+            c.disconnect()
+            return
+        }
+        error("too many redirects")
+    }
+
     private fun sha256(f: File): String {
         val md = MessageDigest.getInstance("SHA-256")
-        f.inputStream().use { i -> val b = ByteArray(8192); while (true) { val n = i.read(b); if (n < 0) break; md.update(b, 0, n) } }
+        f.inputStream().use { i -> val b = ByteArray(64 * 1024); while (true) { val n = i.read(b); if (n < 0) break; md.update(b, 0, n) } }
         return "sha256-" + md.digest().joinToString("") { "%02x".format(it) }
     }
 
@@ -188,27 +206,52 @@ object CsEngine {
         return arr.toString()
     }
 
-    /** Eklentiyi indir + yükle + kaydet. Dönüş: {ok, providers:[...]} */
+    /** Eklentiyi indir + yükle + kaydet. Dönüş: {ok, providers:[...]}
+     *  İndirme kilit DIŞINDA (paralel), yalnızca dex yükleme kilit içinde (sıralı).
+     *  Düşük öncelikli çalışır: kurulum sürerken kanal değiştirme/arayüz kasmaz. */
     fun install(pluginJson: String): String {
+        val oldPrio = runCatching { android.os.Process.getThreadPriority(android.os.Process.myTid()) }.getOrDefault(0)
+        runCatching { android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND) }
+        try { return installInner(pluginJson) } finally { runCatching { android.os.Process.setThreadPriority(oldPrio) } }
+    }
+
+    private fun installInner(pluginJson: String): String {
         val p = JSONObject(pluginJson)
         val internal = p.optString("internalName").ifBlank { safeName(p.optString("name")) }
         val url = p.getString("url")
         val file = File(dir(), safeName(internal) + ".cs3")
-        synchronized(loadLock) {
-            unloadFile(file.absolutePath)
-            httpDownload(url, file)
-            val want = p.optString("fileHash", "")
-            if (want.isNotBlank() && want != "null" && want != sha256(file)) { file.delete(); error("Dosya özeti uyuşmadı (bozuk indirme)") }
-            val before = APIHolder.allProviders.map { it.name }.toSet()
-            loadFile(file)
-            val added = APIHolder.allProviders.filter { it.name !in before }.map { it.name }
-            val m = installedMap()
-            m.put(internal, JSONObject().put("internalName", internal).put("name", p.optString("name", internal))
-                .put("version", p.optInt("version", 0)).put("url", url).put("repo", p.optString("repo"))
-                .put("language", p.optString("language")).put("iconUrl", p.optString("iconUrl"))
-                .put("fileHash", want).put("file", file.absolutePath).put("providers", JSONArray(added)))
-            saveInstalled(m)
-            return JSONObject().put("ok", true).put("providers", JSONArray(added)).toString()
+        val want = p.optString("fileHash", "")
+        val hasHash = want.isNotBlank() && want != "null"
+        val ver = p.optInt("version", 0)
+        // Aynı sürüm + aynı özet zaten diskte ve yüklüyse tekrar indirme
+        val prev = installedMap().optJSONObject(internal)
+        if (hasHash && prev != null && prev.optInt("version", -1) == ver && prev.optString("fileHash") == want &&
+            file.exists() && plugins.containsKey(file.absolutePath)) {
+            return JSONObject().put("ok", true).put("providers", prev.optJSONArray("providers") ?: JSONArray()).toString()
+        }
+        // 1) İndir (kilitsiz, geçici dosyaya)
+        val tmp = File(appCtx.cacheDir, "cs3_" + safeName(internal) + "_" + System.nanoTime() + ".tmp")
+        try {
+            httpDownloadTo(url, tmp)
+            if (hasHash && want != sha256(tmp)) error("Dosya özeti uyuşmadı (bozuk indirme)")
+            // 2) Yükle (kilitli, kısa)
+            synchronized(loadLock) {
+                unloadFile(file.absolutePath)
+                if (file.exists()) { runCatching { file.setWritable(true) }; file.delete() }
+                if (!tmp.renameTo(file)) { tmp.copyTo(file, overwrite = true); tmp.delete() }
+                val before = APIHolder.allProviders.map { it.name }.toSet()
+                loadFile(file)
+                val added = APIHolder.allProviders.filter { it.name !in before }.map { it.name }
+                val m = installedMap()
+                m.put(internal, JSONObject().put("internalName", internal).put("name", p.optString("name", internal))
+                    .put("version", ver).put("url", url).put("repo", p.optString("repo"))
+                    .put("language", p.optString("language")).put("iconUrl", p.optString("iconUrl"))
+                    .put("fileHash", want).put("file", file.absolutePath).put("providers", JSONArray(added)))
+                saveInstalled(m)
+                return JSONObject().put("ok", true).put("providers", JSONArray(added)).toString()
+            }
+        } finally {
+            runCatching { if (tmp.exists()) tmp.delete() }
         }
     }
 
