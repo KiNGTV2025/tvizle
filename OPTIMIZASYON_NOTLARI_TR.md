@@ -29,3 +29,9 @@ HTML tarafındaki ayrı değişiklik `tv-izle-optimized.html` dosyasındadır.
 - SecurePage Kotlin kaynak kodu yerel Kotlin derleyicisi ve Android API stub'larıyla kontrol edildi.
 - GitHub Actions YAML dosyası YAML parser ile doğrulandı.
 - Bu ortamda Android SDK/Gradle yürütücüsü ve `gradlew` betikleri bulunmadığından tam Android derlemesi ve yeni APK üretimi yapılamadı. CI derlemesi tamamlanmadan süre kazanımı ve cihaz davranışı kesinleşmiş sayılmamalıdır.
+
+## 3.04 – açılış, son kanal ve odak düzeltmeleri
+- `MainActivity.kt`: 20 sn'lik sabit "çevrimdışı" kararı kaldırıldı. Sayfa gelmeye başladıysa logo kalkar ve sayfanın kendi yükleme ekranı görünür; sayfa hiç başlamazsa 45 sn sonra çevrimdışı ekran açılır.
+- HTML: `umitInstantStart()` artık son 3 gün içinde sunucuda doğrulanmış üyeye ön izin verir (`umit_member_ok_at`). Doğrulama arka planda sürer; ret gelirse `umitMemberBlock` yayını durdurur. Doğrulama ekranı bu durumda hiç gösterilmez.
+- HTML: `umit-focus-final` ile tek odak dili. Odaktaki öğe beyaz dolgu, koyu ikon/yazı ve siyah/beyaz çift halka olur. Seçili/oynayan öğe tema rengini korur.
+- Doğrulama sınırı: Android derlemesi yapılmadı; HTML odak kuralları headless Chromium'da hesaplanmış stille doğrulandı, TV kutusunda gerçek cihaz testi gerekir.

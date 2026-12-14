@@ -317,6 +317,7 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
     // ───────── v19.0 tanı ekranı ─────────
     private val jsErrors = ArrayList<String>()
     @Volatile private var pageIsReady = false
+    @Volatile private var pageStartedSeen = false   // 3.04: ana sayfa isteği WebView'e ulaştı mı
     private var diagSeqIdx = 0
     private var diagSeqAt = 0L
     private val diagSeq = intArrayOf(KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_UP)
@@ -612,11 +613,20 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
         // Ana sayfa ilk görünür içeriği çizene kadar açılış ekranını koru.
         // 6 saniyede splash'i kaldırmak, WebView hâlâ boşken siyah ekran bırakıyordu.
         // 20 saniyede hâlâ içerik yoksa WebView'i çevrimdışı/yeniden dene ekranına al.
+        // 3.04: 20 sn'de sayfa hazır olmadı diye yüklenmekte olan sayfayı "Sunucuya ulaşılamadı" ile EZME.
+        // Sayfa gelmeye başladıysa (onPageStarted) logo kalkar ve sayfanın kendi yükleme ekranı görünür;
+        // sayfa hiç başlamadıysa 45 sn'ye kadar beklenir, ancak o zaman çevrimdışı ekran açılır.
         uiHandler.postDelayed({
-            if (launchSplash != null && !pageIsReady && !isFinishing && !isDestroyed) {
-                showOfflinePage("boot_timeout_20s")
+            if (launchSplash != null && !pageIsReady && !isFinishing && !isDestroyed && pageStartedSeen) {
+                bootPerf("boot_soft_reveal_20s")
+                hideLaunchSplash(true)
             }
         }, 20_000L)
+        uiHandler.postDelayed({
+            if (!pageIsReady && !isFinishing && !isDestroyed && !pageStartedSeen) {
+                showOfflinePage("boot_timeout_45s")
+            }
+        }, 45_000L)
         // Arayüzü gizleyen erken kanal oynatımı devre dışı; ana sayfa önce açılır.
         uiHandler.post { earlyStart() }
 
@@ -1088,6 +1098,7 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
         override fun onPageStarted(v: WebView, url: String?, favicon: android.graphics.Bitmap?) {
             super.onPageStarted(v, url, favicon)
             bootPerf("page_started", "url=${url ?: ""}")
+            if (url != null && url.startsWith(REMOTE_URL)) pageStartedSeen = true
             injectEarlyCss()
             if (!onTvDevice) v.evaluateJavascript(PIP_SHIM_JS, null)   // TV'de PiP yok; güven denetimi enterPip() içinde yapılır
             if (NATIVE_MAIN_PLAYER && url != null && url.startsWith(REMOTE_URL)) v.evaluateJavascript(HOOK_JS, null)
