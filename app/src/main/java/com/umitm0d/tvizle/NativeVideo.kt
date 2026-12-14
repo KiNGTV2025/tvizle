@@ -1433,6 +1433,7 @@ class NativeVideo(
         UmitBoost.set(percent)
         boostPct = UmitBoost.percent
         val p = player ?: return
+        applyVolume(p)   // 3.04: tablet LoudnessEnhancer kazancını yeni yükseltme düzeyine göre ayarla
         // %100 sınırı geçilirken ses AC3/DTS ise ses izi yeniden kurulur (ham aktarım ↔ PCM).
         val mime = p.audioFormat?.sampleMimeType.orEmpty()
         if ((before > 100) != (boostPct > 100) && listOf("ac3", "ac4", "dts", "true-hd").any { mime.contains(it) }) {
@@ -1446,7 +1447,10 @@ class NativeVideo(
     /** Tablet hoparlörü için sabit sistem kazancı (kullanıcı yükseltmesi UmitBoostProcessor'da). */
     private fun syncEnhancer(sessionId: Int) {
         val tablet = act !is CarMainActivity && runCatching { DecoderTweaks.isTablet(act) }.getOrDefault(false)
-        val gainMb = if (tablet) 1000 else 0
+        // 3.04: %100 üstünde yükseltmeyi PCM'deki çızırtısız sınırlayıcı yapar; sistem efekti aynı anda
+        // +10 dB eklerse iki katlı kırpma çızırtısı olur → yükseltme arttıkça sistem kazancı sıfıra iner.
+        val boostFrac = ((UmitBoost.percent - 100) / 100f).coerceIn(0f, 1f)
+        val gainMb = if (tablet) Math.round(1000 * (1f - boostFrac)) else 0
         if (gainMb <= 0 || sessionId == 0 || sessionId != enhancerSession) {
             runCatching { enhancer?.release() }
             enhancer = null

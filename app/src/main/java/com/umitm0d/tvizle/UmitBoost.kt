@@ -25,26 +25,49 @@ object UmitBoost {
 
 /**
  * ExoPlayer PCM verisini doğrudan yükseltir; cihazın ses efektlerine bağlı değildir.
- * 5 ms ileri bakışlı sınırlayıcı tepeleri kırpmadan kısar. %100'de örnekler değişmeden geçer.
+ * %100'de örnekler değişmeden geçer (yalnızca ~8 ms gecikme).
  *
- * 35.5: [loudnessLift] (telefon/tablet) açıkken %100 üstünde sabit kazanca ek olarak ses yüksekliğine (RMS) bakan
- * otomatik kazanç devreye girer. Sabit +12 dB (%200) sessiz IPTV yayınlarında yetmiyordu; artık sessiz yayın
- * hedef seviyeye (%200'de ≈ -12 dBFS RMS) kadar, en fazla 10x ek kazançla yükseltilir. Zaten yüksek yayın ek kazanç almaz.
+ * 3.04 – ÇIZIRTISIZ %200: Eski 5 ms ileri bakışlı sınırlayıcı kazancı tepede bir anda kısıp 150 ms'de bırakıyordu;
+ * bu "tepe-yakalama" her tonun periyodunda kazancı oynattığı için harmonik bozulma (çızırtı) üretiyordu
+ * (0,9 genlikli sinüste %200'de THD ≈ -47 dB). Yeni tasarım:
+ *   1) her örnek için gereken kazanç sınırı  need[n] = min(1, tavan / (toplamKazanç · tepe[n]))
+ *   2) son L örnekte kayan MİNİMUM  → tepe gelmeden L örnek önce kazanç düşmeye başlar
+ *   3) aynı L penceresinde kayan ORTALAMA → kazanç eğrisi pürüzsüz, tepede aşım matematiksel olarak imkânsız
+ *   4) yavaş (180 ms) bırakma; bırakma eğrisi asla 3. adımın altına inmez ⇒ sert kırpma (hard clip) hiç devreye girmez.
+ * Sınırlayıcı tüm kanalları ortak tepeyle sürer (stereo görüntü kaymaz). Çıktı Math.round ile yuvarlanır.
+ *
+ * [loudnessLift]: açıkken %100 üstünde, ses yüksekliğine (RMS) bakan ek kazanç devreye girer; sadece sessiz yayınlar
+ * yükselir, zaten yüksek yayın ek kazanç almaz. [liftCap]: %200'de ek kazanç üst sınırı (TV kutusu 3x, el cihazı 6x);
+ * düşük tutulması yayındaki fısıltı/kodek gürültüsünün (hışırtı) şişmesini önler.
  */
 @UnstableApi
-internal class UmitBoostProcessor(private val loudnessLift: Boolean = false) : BaseAudioProcessor() {
+internal class UmitBoostProcessor(
+    private val loudnessLift: Boolean = false,
+    private val liftCap: Float = 6f
+) : BaseAudioProcessor() {
     private var channels = 2
-    private var frames = 240
-    private var delay = FloatArray(0)
-    private var pos = 0
+    private var look = 384                 // L: ileri bakış penceresi (örnek) ≈ 8 ms
     private var boost = 1f
-    private var held = 1f
-    private var hold = 0
-    private var gain = 1f
     private var boostCoef = 0f
-    private var attackCoef = 0f
-    private var releaseCoef = 0f
-    // 35.5: ses yüksekliği tabanlı ek kazanç (yalnızca loudnessLift açıkken ve %100 üstünde)
+    private var relCoef = 0f
+    // gecikme hattı: giriş çerçeveleri + her çerçevenin giriş anındaki toplam kazancı
+    private var delay = FloatArray(0)
+    private var totRing = FloatArray(0)
+    private var dLen = 0                   // L-1 çerçeve
+    private var pos = 0
+    // kayan minimum (tek yönlü kuyruk) ve kayan ortalama
+    private var dqIdx = LongArray(0)
+    private var dqVal = FloatArray(0)
+    private var dqHead = 0
+    private var dqTail = 0
+    private var dqCap = 0
+    private var dqCount = 0
+    private var n = 0L
+    private var maRing = FloatArray(0)
+    private var maPos = 0
+    private var maSum = 0.0
+    private var rel = 1f                   // bırakma sonrası uygulanan limiter kazancı
+    // ses yüksekliği (RMS) tabanlı ek kazanç
     private var meanSq = 0f
     private var lift = 1f
     private var rmsCoef = 0f
@@ -60,13 +83,19 @@ internal class UmitBoostProcessor(private val loudnessLift: Boolean = false) : B
     override fun onFlush() {
         val rate = inputAudioFormat.sampleRate.coerceAtLeast(8000)
         channels = inputAudioFormat.channelCount.coerceAtLeast(1)
-        frames = rate / 200                       // 5 ms
-        delay = FloatArray(frames * channels)
+        look = (rate * 8 / 1000).coerceAtLeast(16)
+        dLen = look - 1
+        delay = FloatArray(dLen * channels)
+        totRing = FloatArray(dLen) { 1f }
         pos = 0
-        boost = UmitBoost.gain(); held = 1f; hold = 0; gain = 1f
+        dqCap = look + 1
+        dqIdx = LongArray(dqCap); dqVal = FloatArray(dqCap)
+        dqHead = 0; dqTail = 0; dqCount = 0; n = 0L
+        maRing = FloatArray(look) { 1f }; maPos = 0; maSum = look.toDouble()
+        rel = 1f
+        boost = UmitBoost.gain()
         boostCoef = 1f - exp(-1f / (rate * 0.030f))
-        attackCoef = 1f - exp(-1f / (frames / 5f))
-        releaseCoef = 1f - exp(-1f / (rate * 0.150f))
+        relCoef = 1f - exp(-1f / (rate * 0.180f))
         meanSq = 0f; lift = 1f
         rmsCoef = 1f - exp(-1f / (rate * 0.250f))      // RMS ölçüm penceresi ~250 ms
         liftUpCoef = 1f - exp(-1f / (rate * 0.800f))   // ek kazanç yavaş yükselir (pompalama yok)
@@ -90,7 +119,7 @@ internal class UmitBoostProcessor(private val loudnessLift: Boolean = false) : B
             boost += (target - boost) * boostCoef
             if (abs(target - boost) < 0.001f) boost = target
 
-            // 35.5: sessiz yayın için RMS tabanlı ek kazanç (%100'de lift = 1, örnekler değişmeden geçer)
+            // Sessiz yayın için RMS tabanlı ek kazanç (%100'de lift = 1, örnekler değişmeden geçer)
             var wantedLift = 1f
             if (loudnessLift && target > 1f) {
                 var sq = 0f
@@ -100,29 +129,46 @@ internal class UmitBoostProcessor(private val loudnessLift: Boolean = false) : B
                 else {
                     val frac = ((UmitBoost.percent - 100) / 100f).coerceIn(0f, 1f)
                     val targetRms = LIFT_RMS_MIN + (LIFT_RMS_MAX - LIFT_RMS_MIN) * frac
-                    val maxLift = 1f + (MAX_LIFT - 1f) * frac
+                    val maxLift = 1f + (liftCap - 1f) * frac
                     (targetRms / (sqrt(meanSq) * boost)).coerceIn(1f, maxLift)
                 }
             }
             lift += (wantedLift - lift) * (if (wantedLift < lift) liftDownCoef else liftUpCoef)
             if (lift < 1.0005f && wantedLift <= 1f) lift = 1f
+            val total = boost * lift
 
-            val boosted = boost * lift
-            val need = if (boosted > 1f && peak * boosted > CEILING) CEILING / (peak * boosted) else 1f
-            if (need <= held) { held = need; hold = frames }
-            else if (hold > 0) hold--
-            else held = minOf(need, held + (1f - held) * releaseCoef)
-            gain += (held - gain) * (if (held < gain) attackCoef else releaseCoef)
-            if (gain > 0.9999f) gain = 1f
-            val total = boosted * gain
-            for (c in 0 until channels) {
-                var y = delay[pos] * total
-                delay[pos] = frame[c]
-                pos = if (pos + 1 == delay.size) 0 else pos + 1
-                if (boosted > 1f) y = y.coerceIn(-CEILING, CEILING)
-                if (isFloat) out.putFloat(y)
-                else out.putShort((y * 32768f).toInt().coerceIn(-32768, 32767).toShort())
+            // 1) bu örnek için izin verilen en yüksek limiter kazancı
+            val need = if (total * peak > CEILING) CEILING / (total * peak) else 1f
+            // 2) kayan minimum: son 'look' örnek (tek yönlü kuyruk)
+            while (dqCount > 0 && dqVal[(dqTail - 1 + dqCap) % dqCap] >= need) {
+                dqTail = (dqTail - 1 + dqCap) % dqCap; dqCount--
             }
+            dqIdx[dqTail] = n; dqVal[dqTail] = need
+            dqTail = (dqTail + 1) % dqCap; dqCount++
+            while (dqIdx[dqHead] <= n - look) { dqHead = (dqHead + 1) % dqCap; dqCount-- }
+            val m = dqVal[dqHead]
+            // 3) kayan ortalama: pürüzsüz kazanç eğrisi (L-1 örnek gecikmeli çıkışta aşım olmaz)
+            maSum += m - maRing[maPos]
+            maRing[maPos] = m
+            maPos = if (maPos + 1 == look) 0 else maPos + 1
+            val g = (maSum / look).toFloat().coerceIn(0f, 1f)
+            // 4) yavaş bırakma; asla g'nin üstüne çıkmaz
+            rel = if (g < rel) g else rel + (g - rel) * relCoef
+            n++
+
+            // gecikmeli çıkış: L-1 örnek önce girmiş çerçeve, kendi giriş kazancıyla
+            val tOld = totRing[pos]
+            val k = tOld * rel
+            for (c in 0 until channels) {
+                val i = pos * channels + c
+                var y = delay[i] * k
+                delay[i] = frame[c]
+                if (total > 1f || tOld > 1f) y = y.coerceIn(-CEILING, CEILING)   // yalnızca güvenlik; normalde tetiklenmez
+                if (isFloat) out.putFloat(y)
+                else out.putShort(Math.round(y * 32768f).coerceIn(-32768, 32767).toShort())
+            }
+            totRing[pos] = total
+            pos = if (pos + 1 == dLen) 0 else pos + 1
         }
         inputBuffer.position(inputBuffer.limit())
         out.flip()
@@ -130,10 +176,9 @@ internal class UmitBoostProcessor(private val loudnessLift: Boolean = false) : B
 
     private companion object {
         const val CEILING = 0.98f
-        const val FLOOR = 0.006f        // ≈ -44 dBFS: bunun altı sessizlik sayılır, gürültü yükseltilmez
-        const val LIFT_RMS_MIN = 0.12f  // %100'e yakın: hafif hedef
-        const val LIFT_RMS_MAX = 0.26f  // %200: ≈ -11.7 dBFS RMS hedef seviye
-        const val MAX_LIFT = 10f        // %200'de ek kazanç üst sınırı
+        const val FLOOR = 0.010f        // ≈ -40 dBFS: bunun altı sessizlik sayılır, gürültü yükseltilmez
+        const val LIFT_RMS_MIN = 0.10f  // %100'e yakın: hafif hedef (≈ -20 dBFS RMS)
+        const val LIFT_RMS_MAX = 0.20f  // %200: ≈ -14 dBFS RMS hedef seviye (eski -11.7: sürekli ağır sınırlama gerektiriyordu)
     }
 }
 
