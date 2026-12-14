@@ -1372,10 +1372,7 @@ class NativeVideo(
         val c = CarMainActivity.current ?: return false
         return !c.isFinishing && !c.isDestroyed
     }
-    private fun applyVolume(p: ExoPlayer) {
-        p.volume = if (muted || appMuted || yieldToCar()) 0f else (curve(volume) * appCurve(appGain)).coerceIn(0f, 1f)
-        syncEnhancer(p.audioSessionId)
-    }
+    private fun applyVolume(p: ExoPlayer) { p.volume = if (muted || appMuted || yieldToCar()) 0f else (curve(volume) * appCurve(appGain)).coerceIn(0f, 1f) }
 
     // ───────────── Uygulama ses seviyesi (kumanda ses +/-/sessiz) + ses yükseltici ─────────────
     private val appPrefs by lazy { act.getSharedPreferences("umit_audio", android.content.Context.MODE_PRIVATE) }
@@ -1424,48 +1421,19 @@ class NativeVideo(
 
     fun toggleAppMute(): Boolean = setAppMuted(!appMuted)
 
-    /** %100 üstü ses yükseltme (100..200). Sayfadaki ses panelinden gelir. */
-    private var boostPct = 100
-    private var enhancerSession = 0
-
-    fun setBoost(percent: Int) {
-        val before = UmitBoost.percent
-        UmitBoost.set(percent)
-        boostPct = UmitBoost.percent
-        val p = player ?: return
-        applyVolume(p)   // 3.04: tablet LoudnessEnhancer kazancını yeni yükseltme düzeyine göre ayarla
-        // %100 sınırı geçilirken ses AC3/DTS ise ses izi yeniden kurulur (ham aktarım ↔ PCM).
-        val mime = p.audioFormat?.sampleMimeType.orEmpty()
-        if ((before > 100) != (boostPct > 100) && listOf("ac3", "ac4", "dts", "true-hd").any { mime.contains(it) }) {
-            p.trackSelectionParameters = p.trackSelectionParameters.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, true).build()
-            handler.postDelayed({
-                player?.let { it.trackSelectionParameters = it.trackSelectionParameters.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, false).build() }
-            }, 250)
-        }
-    }
-
-    /** Tablet hoparlörü için sabit sistem kazancı (kullanıcı yükseltmesi UmitBoostProcessor'da). */
-    private fun syncEnhancer(sessionId: Int) {
-        val tablet = act !is CarMainActivity && runCatching { DecoderTweaks.isTablet(act) }.getOrDefault(false)
-        // 3.04: %100 üstünde yükseltmeyi PCM'deki çızırtısız sınırlayıcı yapar; sistem efekti aynı anda
-        // +10 dB eklerse iki katlı kırpma çızırtısı olur → yükseltme arttıkça sistem kazancı sıfıra iner.
-        val boostFrac = ((UmitBoost.percent - 100) / 100f).coerceIn(0f, 1f)
-        val gainMb = if (tablet) Math.round(1000 * (1f - boostFrac)) else 0
-        if (gainMb <= 0 || sessionId == 0 || sessionId != enhancerSession) {
-            runCatching { enhancer?.release() }
-            enhancer = null
-        }
-        if (gainMb <= 0 || sessionId == 0) return
-        if (enhancer == null) {
-            enhancer = runCatching { android.media.audiofx.LoudnessEnhancer(sessionId) }.getOrNull()
-            enhancerSession = sessionId
-        }
-        runCatching { enhancer?.setTargetGain(gainMb); enhancer?.enabled = true }
-    }
-
     private fun attachEnhancer(sessionId: Int) {
-        syncEnhancer(sessionId)
+        // Ses yükseltme artık telefonlarda ExoPlayer PCM işlemcisinden yapılır.
+        // OEM LoudnessEnhancer'ı burada kapatıp çift kazanç/cızırtı riskini önle.
+        runCatching { enhancer?.release() }
+        enhancer = null
+        // 33.6: Tablet hoparlörü PCM kazancına rağmen kısık kalabildiği için yalnızca tabletlerde sistem LoudnessEnhancer (+10 dB,
+        // kendi sınırlayıcısı var) eklenir. Telefon/TV kutusu etkilenmez. Cihaz tanısı sayfa hata ayıklama satırına yazılır.
         val tablet = runCatching { DecoderTweaks.isTablet(act) }.getOrDefault(false)
+        if (tablet && act !is CarMainActivity && sessionId != 0) {
+            enhancer = runCatching {
+                android.media.audiofx.LoudnessEnhancer(sessionId).also { it.setTargetGain(1000); it.enabled = true }
+            }.getOrNull()
+        }
         val dbg = "SES-TANI cihaz: tablet=" + tablet + " handheld=" + runCatching { DecoderTweaks.isHandheld(act) }.getOrDefault(false) +
             " tv=" + runCatching { DecoderTweaks.isTv(act) }.getOrDefault(false) +
             " sw=" + act.resources.configuration.smallestScreenWidthDp + "dp enh=" + (enhancer != null) +

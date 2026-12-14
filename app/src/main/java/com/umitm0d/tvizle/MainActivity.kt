@@ -317,7 +317,6 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
     // ───────── v19.0 tanı ekranı ─────────
     private val jsErrors = ArrayList<String>()
     @Volatile private var pageIsReady = false
-    @Volatile private var pageStartedSeen = false   // 3.04: ana sayfa isteği WebView'e ulaştı mı
     private var diagSeqIdx = 0
     private var diagSeqAt = 0L
     private val diagSeq = intArrayOf(KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_UP)
@@ -340,18 +339,6 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
             "Sayfa adresi: ${runCatching { web.url }.getOrNull()?.take(60)}\n" +
             "JS hataları:\n$err"
         runCatching { AlertDialog.Builder(this).setTitle("Tanı bilgisi (ekran görüntüsü al)").setMessage(msg).setPositiveButton("Kapat", null).show() }
-    }
-    /** Sinyal gelmediyse önce sayfaya bak: arayüz çizilmişse hazır say, değilse tanı ekranını aç. */
-    private fun checkReadyOrDiag() {
-        if (pageIsReady || isFinishing || isDestroyed) return
-        val js = "(function(){return ['app','setup','loading'].some(function(i){var e=document.getElementById(i);return !!e&&e.offsetWidth>0;})?1:0;})()"
-        web.evaluateJavascript(js) { r ->
-            if (pageIsReady || isFinishing || isDestroyed) return@evaluateJavascript
-            if (r == "1") {
-                pageIsReady = true
-                if (earlyActive && !earlyRevealed) earlyReveal() else hideLaunchSplash(true)
-            } else showDiag()
-        }
     }
     /** Gizli kumanda dizisi: SOL, SOL, SAĞ, SAĞ, YUKARI, YUKARI (6 sn içinde) → tanı ekranı. (MENU tuşu Mi Box'ta sistemi açtığı için kullanılmaz.) */
     private fun diagKey(e: KeyEvent) {
@@ -410,7 +397,7 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
                     hideLaunchSplash(true)
                 }
             }
-            nv.load(url, sp.getString("el_ua", "") ?: "", sp.getString("el_ref", "") ?: "", sp.getLong("el_pos", 0L), true, sp.getString("el_kind", "") ?: "")
+            nv.load(url, sp.getString("el_ua", "") ?: "", sp.getString("el_ref", "") ?: "", 0L, true, sp.getString("el_kind", "") ?: "")
             nv.earlyShow()
             runCatching { web.requestFocus() }
             // Yayın/çözüm sunucusu yanıt vermiyorsa uygulamayı karartma: 8 sn sonra
@@ -625,20 +612,11 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
         // Ana sayfa ilk görünür içeriği çizene kadar açılış ekranını koru.
         // 6 saniyede splash'i kaldırmak, WebView hâlâ boşken siyah ekran bırakıyordu.
         // 20 saniyede hâlâ içerik yoksa WebView'i çevrimdışı/yeniden dene ekranına al.
-        // 3.04: 20 sn'de sayfa hazır olmadı diye yüklenmekte olan sayfayı "Sunucuya ulaşılamadı" ile EZME.
-        // Sayfa gelmeye başladıysa (onPageStarted) logo kalkar ve sayfanın kendi yükleme ekranı görünür;
-        // sayfa hiç başlamadıysa 45 sn'ye kadar beklenir, ancak o zaman çevrimdışı ekran açılır.
         uiHandler.postDelayed({
-            if (launchSplash != null && !pageIsReady && !isFinishing && !isDestroyed && pageStartedSeen) {
-                bootPerf("boot_soft_reveal_20s")
-                hideLaunchSplash(true)
+            if (launchSplash != null && !pageIsReady && !isFinishing && !isDestroyed) {
+                showOfflinePage("boot_timeout_20s")
             }
         }, 20_000L)
-        uiHandler.postDelayed({
-            if (!pageIsReady && !isFinishing && !isDestroyed && !pageStartedSeen) {
-                showOfflinePage("boot_timeout_45s")
-            }
-        }, 45_000L)
         // Arayüzü gizleyen erken kanal oynatımı devre dışı; ana sayfa önce açılır.
         uiHandler.post { earlyStart() }
 
@@ -756,7 +734,7 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
             override fun onShowCustomView(v: View, cb: CustomViewCallback) {
                 if (customView != null || nv.isActive) { cb.onCustomViewHidden(); return }
                 customView = v; customCb = cb
-                web.visibility = View.INVISIBLE   // GONE yerine: dönüşte yeniden yerleşim/siyah ekran olmasın
+                web.visibility = View.GONE
                 root.addView(v, match)
             }
             override fun onHideCustomView() {
@@ -1085,7 +1063,7 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
                 earlySafetyPosted = true
                 uiHandler.postDelayed({ earlyReveal() }, 25000)
             }
-            if (onTvDevice && !diagShown) { diagShown = true; uiHandler.postDelayed({ checkReadyOrDiag() }, 45000) }
+            if (onTvDevice && !diagShown) { diagShown = true; uiHandler.postDelayed({ if (!pageIsReady) showDiag() }, 45000) }
             hideLaunchSplash()
             if (!onTvDevice) v.evaluateJavascript(PIP_SHIM_JS, null)   // TV'de PiP yok; güven denetimi enterPip() içinde yapılır
             if (onTvDevice && DevicePerformance.isLowEnd(this@MainActivity)) {
@@ -1110,7 +1088,6 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
         override fun onPageStarted(v: WebView, url: String?, favicon: android.graphics.Bitmap?) {
             super.onPageStarted(v, url, favicon)
             bootPerf("page_started", "url=${url ?: ""}")
-            if (url != null && url.startsWith(REMOTE_URL)) pageStartedSeen = true
             injectEarlyCss()
             if (!onTvDevice) v.evaluateJavascript(PIP_SHIM_JS, null)   // TV'de PiP yok; güven denetimi enterPip() içinde yapılır
             if (NATIVE_MAIN_PLAYER && url != null && url.startsWith(REMOTE_URL)) v.evaluateJavascript(HOOK_JS, null)
@@ -1249,16 +1226,7 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
             if (live && (url.startsWith("http://") || url.startsWith("https://")))
                 e.putString("el_url", url).putString("el_ua", ua).putString("el_ref", referer).putString("el_kind", kind)
             else e.remove("el_url")
-            e.remove("el_pos")
             e.apply()
-        }
-
-        /** Film/dizi: son adres ve konum. Sonraki açılışta aynı yerden erken başlatılır. */
-        @JavascriptInterface
-        fun lastVod(url: String, ua: String, referer: String, kind: String, posMs: Double) = ui {
-            if (url.startsWith("http://") || url.startsWith("https://"))
-                getSharedPreferences("umittv", MODE_PRIVATE).edit().putString("el_url", url).putString("el_ua", ua)
-                    .putString("el_ref", referer).putString("el_kind", kind).putLong("el_pos", posMs.toLong()).apply()
         }
 
         /** Android TV ana ekranı "Devam et" satırı (Watch Next). kind: "vod" | "live". Ağır iş arka planda; hata uygulamayı etkilemez. */
@@ -1544,9 +1512,6 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
         @JavascriptInterface fun pause() = ui { nv.pause() }
         @JavascriptInterface fun seek(ms: Double) = ui { nv.seek(ms.toLong()) }
         @JavascriptInterface fun volume(v: Double, muted: Boolean) = ui { nv.volume(v, muted) }
-        /** Ses paneli %100 üstü yükseltme. */
-        @JavascriptInterface fun setBoost(percent: Int) = ui { nv.setBoost(percent) }
-        @JavascriptInterface fun boostSupported(): Boolean = true
         @JavascriptInterface fun appVolumePct(): Int = nv.appVolumePct()
         @JavascriptInterface fun appMuted(): Boolean = nv.isAppMuted()
         @JavascriptInterface fun setAppVolume(percent: Int, muted: Boolean) = ui {
