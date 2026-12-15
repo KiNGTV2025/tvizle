@@ -620,13 +620,7 @@ class NativeVideo(
             isDash -> item.setMimeType(MimeTypes.APPLICATION_MPD)
         }
         if (isHls || isDash) {
-            item.setLiveConfiguration(MediaItem.LiveConfiguration.Builder()
-                .setTargetOffsetMs(12_000)
-                .setMinOffsetMs(8_000)
-                .setMaxOffsetMs(30_000)
-                .setMinPlaybackSpeed(1.0f)
-                .setMaxPlaybackSpeed(1.0f)
-                .build())
+            item.setLiveConfiguration(ExoConfig.liveConfiguration(1.0f, 1.0f))   // geniş canlı tampon payı (bkz. ExoConfig)
         }
         val policy = ExoConfig.loadErrorPolicy()
         val drm = csMeta?.drm

@@ -1,6 +1,7 @@
 package com.umitm0d.tvizle
 
 import androidx.media3.common.C
+import androidx.media3.common.MediaItem
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DefaultHttpDataSource
@@ -47,24 +48,26 @@ object ExoConfig {
         val userAgent = headers.entries.firstOrNull { it.key.equals("User-Agent", true) }?.value ?: DEFAULT_UA
         return DefaultHttpDataSource.Factory()
             .setAllowCrossProtocolRedirects(true)
-            .setConnectTimeoutMs(10000)
-            .setReadTimeoutMs(15000)
+            // Takılan (cevap vermeyen) bağlantı 15 sn beklemesin: canlı yayında tamponu boşaltıp donmaya yol açıyordu.
+            // 6 sn bağlanma / 10 sn okuma: kopuk bağlantı hızla bırakılıp yeniden denenir (yeniden deneme ilkesi aşağıda).
+            .setConnectTimeoutMs(6000)
+            .setReadTimeoutMs(10000)
             .setUserAgent(userAgent)
             .setDefaultRequestProperties(headers)
     }
 
     /**
      * Canlı yayında geçici parça/liste hatası (zaman aşımı, 404/410 gecikmesi, CDN dalgalanması) oynatıcıyı
-     * düşürmesin: varsayılan 3 deneme yerine 6 deneme, bekleme en fazla 2 sn.
+     * düşürmesin: varsayılan 3 deneme yerine 9 deneme (ilk yeniden deneme anında), bekleme en fazla 2 sn.
      * Ayrıştırma (ParserException) gibi kalıcı hatalar için taban sınıfın kararı korunur (sonsuz döngü yok).
      */
-    fun loadErrorPolicy(): LoadErrorHandlingPolicy = object : DefaultLoadErrorHandlingPolicy(5) {
+    fun loadErrorPolicy(): LoadErrorHandlingPolicy = object : DefaultLoadErrorHandlingPolicy(8) {
         override fun getRetryDelayMsFor(info: LoadErrorHandlingPolicy.LoadErrorInfo): Long {
             val ex = info.exception
             if (ex is HttpDataSource.InvalidResponseCodeException) {
                 when (ex.responseCode) {
                     // CDN'e henüz düşmemiş HLS segmenti için kısa ve sınırlı tekrar.
-                    404 -> return if (info.errorCount <= 3) 750L else C.TIME_UNSET
+                    404 -> return if (info.errorCount <= 5) 600L else C.TIME_UNSET
                     // 410 genellikle eskimiş segment/adres; aynı URL'yi bekletme.
                     410 -> return C.TIME_UNSET
                     401, 403 -> return if (info.errorCount <= 2) 500L else C.TIME_UNSET
@@ -72,7 +75,7 @@ object ExoConfig {
                 }
             }
             val d = super.getRetryDelayMsFor(info)
-            return if (d == C.TIME_UNSET) d else d.coerceAtMost(2500L)
+            return if (d == C.TIME_UNSET) d else d.coerceAtMost(2000L)
         }
     }
 
@@ -99,6 +102,26 @@ object ExoConfig {
             .build()
     }
 
+    /** Canlı yayında oynatma konumunun canlı uçtan geride tutulacağı hedef süre (tampon payı). */
+    const val LIVE_TARGET_OFFSET_MS = 24_000L
+    const val LIVE_MIN_OFFSET_MS = 16_000L
+    const val LIVE_MAX_OFFSET_MS = 60_000L
+
+    /**
+     * Ortak canlı yayın ayarı (NativeVideo + PlayerActivity). Eskiden hedef 12 sn'ydi: 6-10 sn'lik segmentlerde bu yalnızca
+     * 1-2 segmentlik güvenlik payı demekti, tek bir yavaş/zaman aşımına uğrayan segment tamponu boşaltıp yayını donduruyordu.
+     * Hedef ~24 sn (≈3-4 segment) olunca ağ dalgalanması / yeniden deneme / proxy gecikmesi görünmeden emilir.
+     * Hız aralığı çağıran tarafça verilir (NativeVideo: 1.0-1.0 sabit).
+     */
+    fun liveConfiguration(minSpeed: Float = 1.0f, maxSpeed: Float = 1.0f): MediaItem.LiveConfiguration =
+        MediaItem.LiveConfiguration.Builder()
+            .setTargetOffsetMs(LIVE_TARGET_OFFSET_MS)
+            .setMinOffsetMs(LIVE_MIN_OFFSET_MS)
+            .setMaxOffsetMs(LIVE_MAX_OFFSET_MS)
+            .setMinPlaybackSpeed(minSpeed)
+            .setMaxPlaybackSpeed(maxSpeed)
+            .build()
+
     /**
      * 30.2: Görüntü kalitesi. Varsayılan ExoPlayer ABR'si canlı yayında düşük kaliteyle başlayıp yüksek kaliteye geç
      * ve temkinli çıkıyordu (bant genişliğinin %70'i, 10 sn tampon şartı, düşük başlangıç tahmini).
@@ -109,7 +132,8 @@ object ExoConfig {
     fun bandwidthMeter(context: Context): androidx.media3.exoplayer.upstream.DefaultBandwidthMeter {
         val low = DevicePerformance.isLowEnd(context)
         return androidx.media3.exoplayer.upstream.DefaultBandwidthMeter.Builder(context)
-            .setInitialBitrateEstimate(if (low) 6_000_000L else 12_000_000L)
+            // Başlangıç tahmini temkinli: ilk segmentte gerçek hızı aşan kaliteyle başlayıp takılmasın.
+            .setInitialBitrateEstimate(if (low) 4_000_000L else 8_000_000L)
             .build()
     }
 
@@ -118,10 +142,12 @@ object ExoConfig {
         androidx.media3.exoplayer.trackselection.DefaultTrackSelector(
             context,
             androidx.media3.exoplayer.trackselection.AdaptiveTrackSelection.Factory(
-                2_000,    // minDurationForQualityIncreaseMs: eskiden 10 000
-                25_000,   // maxDurationForQualityDecreaseMs
+                // Yüksek kaliteye geçiş için en az 8 sn tampon şart (eskiden 2 sn): tampon boşken yukarı geçip
+                // bant genişliğini aşan segment indirmek canlı yayındaki ara sıra takılmaların ana nedeniydi.
+                8_000,    // minDurationForQualityIncreaseMs
+                20_000,   // maxDurationForQualityDecreaseMs: tampon sağlıklıyken (>=20 sn) gereksiz düşüş yapma
                 25_000,   // minDurationToRetainAfterDiscardMs
-                0.85f     // bandwidthFraction: eskiden 0.7
+                0.75f     // bandwidthFraction: bant genişliğinin %75'i (eskiden 0.85) → dalgalanmaya pay
             )
         )
 }
