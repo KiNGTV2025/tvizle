@@ -1149,8 +1149,21 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
     /** Sayfa `const VoiceSR = window.SpeechRecognition || window.webkitSpeechRecognition` ile köprüyü açılışta yakalar;
      *  WebView'de ikisi de tanımsız olduğundan bu betik <head>'in başına, sayfa betiklerinden ÖNCE eklenir
      *  (sayfa zaten kendi kopyasını taşıyorsa __umitSRShim bekçisi çift kurulumu engeller). */
+    /** 1 GB RAM'li Allwinner/TV Box cihazlarda Lite sınıflarını sayfanın ilk betiğinden ÖNCE uygula.
+     *  onPageFinished aşamasını beklemek, ağır arayüz betiklerinin optimizasyonsuz başlamasına neden oluyordu. */
+    private fun lowEndTvBootstrap(): String {
+        val lowEnd = runCatching { DevicePerformance.isLowEnd(this) }.getOrDefault(false)
+        if (!lowEnd) return ""
+        val hw = listOf(Build.HARDWARE, Build.BOARD, Build.DEVICE, Build.PRODUCT, Build.MANUFACTURER)
+            .joinToString(" ").lowercase()
+        val allwinner = hw.contains("allwinner") || hw.contains("sunxi")
+        if (!onTvDevice && !allwinner) return ""
+        return "(function(){try{var r=document.documentElement;if(!r)return;window.__umitLowEnd=true;window.__umitUltra=true;r.classList.add('umit-lowend','umit-lowend-tv','perf-lite','umit-lite','umit-vidlean','umit-hd-lean');}catch(e){}})();"
+    }
+
     private fun withSpeechShim(src: ByteArray): ByteArray {
-        val shim = speechShim + extraHeadScript()
+        // Bu kod <head>'in ilk bölümüne yerleştirilir; sayfanın kendi ağır JS betiklerinden önce çalışır.
+        val shim = speechShim + lowEndTvBootstrap() + extraHeadScript()
         if (shim.isEmpty()) return src
         val head = String(src, 0, minOf(src.size, 8192), Charsets.ISO_8859_1)   // 1 bayt = 1 karakter: indeksler birebir
         val m = Regex("<head[^>]*>", RegexOption.IGNORE_CASE).find(head) ?: return src
