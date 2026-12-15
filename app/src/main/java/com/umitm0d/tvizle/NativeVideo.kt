@@ -240,6 +240,8 @@ class NativeVideo(
     private var fitMode = "contain"
     private var altTried = false
     @Volatile private var lastUa = ""; @Volatile private var lastRef = ""; private var lastKind = ""
+    // VOD ve canlı yayın farklı MediaCodec kuyruk profilleri kullanır.
+    private var vodProfile = false
     @Volatile private var lastCsMeta: com.umitm0d.tvizle.cs.CsEngine.LinkMeta? = null
     private var videoRatio = 0f
     private var dropped = 0
@@ -396,7 +398,7 @@ class NativeVideo(
     // ───────────── ExoPlayer ─────────────
     private fun ensurePlayer(): ExoPlayer {
         player?.let { return it }
-        val renderers = DecoderTweaks.renderers(act)
+        val renderers = DecoderTweaks.renderers(act, vodProfile)
             .setMediaCodecSelector(codecSelector)
             .setEnableDecoderFallback(true)
             .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON) // v26.9: PREFER her sesi yazılımla (FFmpeg) çözüp TV box CPU'sunu yoruyor, ses kaymasına yol açıyordu; ON = önce donanım, FFmpeg yalnız desteklenmeyen biçimde (AC3/DTS vb.)
@@ -727,18 +729,18 @@ class NativeVideo(
     /** 29.8: telefondan gelen kanal değişiminde araç oynatıcısını sıfırdan kur (eski dekoder durumu yeşil/pembe bozuk kare üretiyordu). */
     fun loadFresh(
         url: String, ua: String, referer: String, startMs: Long, autoplay: Boolean, kind: String,
-        csMeta: com.umitm0d.tvizle.cs.CsEngine.LinkMeta? = null,
+        csMeta: com.umitm0d.tvizle.cs.CsEngine.LinkMeta? = null, isVod: Boolean = false,
     ) {
         freezeCapturePending = false; pendingStopAfterFreeze = false; pendingLoadAfterFreeze = null   // bekleyen donuk-kare işlemi yeni yüklemeyi kilitlemesin
         runCatching { player?.let { it.stop(); it.release() } }
         player = null
         loaded = false
-        load(url, ua, referer, startMs, autoplay, kind, csMeta)
+        load(url, ua, referer, startMs, autoplay, kind, csMeta, isVod)
     }
 
     fun load(
         url: String, ua: String, referer: String, startMs: Long, autoplay: Boolean, kind: String,
-        csMeta: com.umitm0d.tvizle.cs.CsEngine.LinkMeta? = null,
+        csMeta: com.umitm0d.tvizle.cs.CsEngine.LinkMeta? = null, isVod: Boolean = false,
     ) {
         lastReqUrl = url
         lastCsMeta = csMeta
@@ -752,18 +754,18 @@ class NativeVideo(
         playedOk = false          // yeni kanal: her şey baştan (yeniden çözmeler bunu sıfırlamaz)
         if (!VavooResolver.matches(url)) {
             vavooSrc = ""
-            loadResolved(url, ua, referer, startMs, autoplay, kind)
+            loadResolved(url, ua, referer, startMs, autoplay, kind, isVod)
             return
         }
         vavooSrc = url
         vavooRetried = false; vavooMidRetries = 0; resolveTries = 0
-        resolveVavoo(url, gen, startMs, autoplay, kind)
+        resolveVavoo(url, gen, startMs, autoplay, kind, isVod)
     }
 
     /** Vavoo adresini (önbellekten ya da arka planda) çözer, sonra normal yükleme yoluna girer. */
-    private fun resolveVavoo(src: String, gen: Int, startMs: Long, autoplay: Boolean, kind: String) {
+    private fun resolveVavoo(src: String, gen: Int, startMs: Long, autoplay: Boolean, kind: String, isVod: Boolean = false) {
         VavooResolver.cached(src)?.let {
-            loadResolved(it, VavooResolver.UA_APP, VavooResolver.REFERER, startMs, autoplay, kind)
+            loadResolved(it, VavooResolver.UA_APP, VavooResolver.REFERER, startMs, autoplay, kind, isVod)
             return
         }
         VavooResolver.resolveAsync(src) { r ->
@@ -771,11 +773,11 @@ class NativeVideo(
                 if (gen != resolveGen) return@post          // bu arada başka kanal / durdur
                 if (r != null) {
                     resolveTries = 0
-                    loadResolved(r, VavooResolver.UA_APP, VavooResolver.REFERER, startMs, autoplay, kind)
+                    loadResolved(r, VavooResolver.UA_APP, VavooResolver.REFERER, startMs, autoplay, kind, isVod)
                 } else if (++resolveTries < MAX_RESOLVE_TRIES) {
                     // Vavoo imza/çözüm sunucusu geçici yanıt vermedi: sayfaya hata (=kanalı baştan yükle + logo) yerine kendimiz tekrar dene
                     send(JSONObject().put("t", "dbg").put("m", String.format(java.util.Locale.ROOT, ObfuscatedText.get(24), resolveTries, MAX_RESOLVE_TRIES)))
-                    handler.postDelayed({ if (gen == resolveGen) resolveVavoo(src, gen, startMs, autoplay, kind) }, 1500L * resolveTries)
+                    handler.postDelayed({ if (gen == resolveGen) resolveVavoo(src, gen, startMs, autoplay, kind, isVod) }, 1500L * resolveTries)
                 } else {
                     resolveTries = 0
                     send(JSONObject().put("t", "er").put("cat", "net").put("c", 0).put("hc", 0)
@@ -785,12 +787,19 @@ class NativeVideo(
         }
     }
 
-    private fun loadResolved(url: String, ua: String, referer: String, startMs: Long, autoplay: Boolean, kind: String) {
+    private fun loadResolved(url: String, ua: String, referer: String, startMs: Long, autoplay: Boolean, kind: String, isVod: Boolean = false) {
         if (freezeCapturePending) {
             // Eski kare kopyalanmadan setMediaSource/prepare çağrısı SurfaceView'i siyaha çevirebilir.
             // En son kanal isteği kazanır; hızlı ardışık kanal tuşlarında eski istek çalıştırılmaz.
-            pendingLoadAfterFreeze = { loadResolved(url, ua, referer, startMs, autoplay, kind) }
+            pendingLoadAfterFreeze = { loadResolved(url, ua, referer, startMs, autoplay, kind, isVod) }
             return
+        }
+        // Profil değiştiğinde eski renderer ile devam etme: MediaCodec renderer ayarları
+        // ExoPlayer oluşturulurken sabitlenir. Yalnızca profil geçişinde oyuncuyu yeniden kur.
+        if (vodProfile != isVod) {
+            vodProfile = isVod
+            runCatching { player?.stop(); player?.release() }
+            player = null
         }
         val p = ensurePlayer()
         adaptiveEngine.beginSession()
@@ -1737,10 +1746,10 @@ class NativeVideo(
                 val readyUrl = pendingVavooUrl
                 if (readyUrl != null) {
                     pendingVavooUrl = null
-                    loadResolved(readyUrl, VavooResolver.UA_APP, VavooResolver.REFERER, 0L, true, lastKind)
+                    loadResolved(readyUrl, VavooResolver.UA_APP, VavooResolver.REFERER, 0L, true, lastKind, vodProfile)
                 } else {
                     VavooResolver.invalidate(vavooSrc)
-                    resolveVavoo(vavooSrc, ++resolveGen, 0L, true, lastKind)
+                    resolveVavoo(vavooSrc, ++resolveGen, 0L, true, lastKind, vodProfile)
                 }
                 return
             }
@@ -1760,10 +1769,10 @@ class NativeVideo(
                 val readyUrl = pendingVavooUrl
                 if (readyUrl != null) {
                     pendingVavooUrl = null
-                    loadResolved(readyUrl, VavooResolver.UA_APP, VavooResolver.REFERER, 0L, true, lastKind)
+                    loadResolved(readyUrl, VavooResolver.UA_APP, VavooResolver.REFERER, 0L, true, lastKind, vodProfile)
                 } else {
                     VavooResolver.invalidate(vavooSrc)
-                    resolveVavoo(vavooSrc, ++resolveGen, 0L, true, lastKind)
+                    resolveVavoo(vavooSrc, ++resolveGen, 0L, true, lastKind, vodProfile)
                 }
                 return
             }
@@ -1778,7 +1787,7 @@ class NativeVideo(
         } else if (vavooSrc.isNotEmpty() && !vavooRetried) {   // hiç açılmadı: adres bayatlamış olabilir, bir kez yeniden çözdür
             vavooRetried = true
             VavooResolver.invalidate(vavooSrc)
-            resolveVavoo(vavooSrc, ++resolveGen, 0L, true, lastKind)
+            resolveVavoo(vavooSrc, ++resolveGen, 0L, true, lastKind, vodProfile)
             return
         }
         val code = e.errorCode
