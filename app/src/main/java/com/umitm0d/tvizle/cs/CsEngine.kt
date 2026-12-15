@@ -347,7 +347,7 @@ object CsEngine {
         val targets: List<Pair<Int, MainPageRequest>> =
             if (defs.isEmpty()) listOf(0 to MainPageRequest("", "", false))
             else {
-                val idxs = if (idx in defs.indices) listOf(idx) else defs.indices.take(5)
+                val idxs = if (idx in defs.indices) listOf(idx) else defs.indices.take(3)
                 idxs.map { i -> i to MainPageRequest(defs[i].name, defs[i].data, defs[i].horizontalImages) }
             }
         val results = coroutineScope {
@@ -372,7 +372,7 @@ object CsEngine {
             if (err != null) errors.add(err)
             resp?.items?.forEach { hl ->
                 val items = JSONArray()
-                hl.list.take(60).forEach { items.put(srJson(it, a)) }
+                hl.list.take(if (idx < 0) 24 else 60).forEach { items.put(srJson(it, a)) }
                 if (items.length() > 0) sections.put(JSONObject().put("name", hl.name).put("idx", i)
                     .put("hasNext", resp.hasNext).put("items", items))
             }
