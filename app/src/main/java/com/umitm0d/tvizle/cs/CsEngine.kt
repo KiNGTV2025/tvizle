@@ -55,8 +55,6 @@ object CsEngine {
     private var inited = false
     private val plugins = ConcurrentHashMap<String, BasePlugin>()      // dosya yolu -> örnek
     private val loadLock = Any()
-    /** CloudStream arayüzüne bağlı (WatchParty vb.) eklenti sınıf adı önekleri: yüklenmez. */
-    private val UNSUPPORTED_PLUGINS = listOf("com.phisher98.WatchParty.")
 
     /** Oynatıcıya aktarılması gereken CS3 bağlantı meta verileri. */
     data class DrmMeta(
@@ -292,13 +290,7 @@ object CsEngine {
         val manifest = loader.getResourceAsStream("manifest.json").use { s ->
             JSONObject(String(s?.readBytes() ?: error("manifest.json yok"), Charsets.UTF_8))
         }
-        val pcn = manifest.getString("pluginClassName")
-        // 37.0: yalnızca CloudStream arayüzüne (AppCompat/Fragment) bağlı eklentiler ÜmitTV'de çalışmaz ve etkinlik dinleyicisiyle uygulamayı düşürür
-        if (UNSUPPORTED_PLUGINS.any { pcn.startsWith(it, ignoreCase = true) }) {
-            runCatching { file.setWritable(true); file.delete() }
-            error("Bu eklenti yalnızca CloudStream arayüzü içindir, ÜmitTV'de desteklenmez: $pcn")
-        }
-        val cls = loader.loadClass(pcn)
+        val cls = loader.loadClass(manifest.getString("pluginClassName"))
         val inst = cls.getDeclaredConstructor().newInstance() as BasePlugin
         inst.filename = path
         if (manifest.optBoolean("requiresResources", false)) {
