@@ -73,6 +73,18 @@ class PlayerActivity : Activity() {
     private var referer = ""
     private var retries = 0
     private var videoRatio = 0f
+    private var videoFrameRateHint = 0f
+    private fun applyVideoFrameRateHint() {
+        val p = player ?: return
+        val fps = p.videoFormat?.frameRate ?: return
+        val applied = VideoFrameRateHint.apply(surface.holder.surface, fps, p.isCurrentMediaItemLive)
+        if (applied > 0f) videoFrameRateHint = applied
+    }
+    private fun clearVideoFrameRateHint() {
+        if (videoFrameRateHint <= 0f) return
+        VideoFrameRateHint.clear(surface.holder.surface)
+        videoFrameRateHint = 0f
+    }
     private var resolving = false          // Vavoo adresi çözülüyor mu
     private var vavooRetried = false
     private var vavooRefreshes = 0
@@ -698,6 +710,7 @@ class PlayerActivity : Activity() {
             }
 
             override fun onVideoSizeChanged(videoSize: VideoSize) {
+                applyVideoFrameRateHint()
                 if (videoSize.height > 0) {
                     videoRatio = videoSize.width * videoSize.pixelWidthHeightRatio / videoSize.height
                     fitVideo()
@@ -735,6 +748,7 @@ class PlayerActivity : Activity() {
     }
 
     private fun releasePlayer() {
+        clearVideoFrameRateHint()
         resolving = false
         handler.removeCallbacksAndMessages(null)
         runCatching { audioEnhancer?.release() }

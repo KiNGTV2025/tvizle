@@ -401,6 +401,20 @@ class NativeVideo(
      * zamanlamasına yardımcı olur. Ses/görüntü saatini değiştirmez; yalnızca VOD/AA
      * görüntü sunum ipucudur. Normal telefon/TV oynatımına dokunulmaz.
      */
+    private var vodFrameRateHint = 0f
+    private fun applyVodFrameRateHint() {
+        if (act is CarMainActivity || useTex) return
+        val p = player ?: return
+        val fps = p.videoFormat?.frameRate ?: return
+        val applied = VideoFrameRateHint.apply(surface.holder.surface, fps, p.isCurrentMediaItemLive)
+        if (applied > 0f) vodFrameRateHint = applied
+    }
+    private fun clearVodFrameRateHint() {
+        if (vodFrameRateHint <= 0f) return
+        VideoFrameRateHint.clear(surface.holder.surface)
+        vodFrameRateHint = 0f
+    }
+
     private var carFrameRateHint = 0f
     private fun applyCarFrameRateHint() {
         if (Build.VERSION.SDK_INT < 30 || act !is CarMainActivity || useTex) return
@@ -831,6 +845,7 @@ class NativeVideo(
             pendingLoadAfterFreeze = { loadResolved(url, ua, referer, startMs, autoplay, kind) }
             return
         }
+        clearVodFrameRateHint()
         val p = ensurePlayer()
         adaptiveEngine.beginSession()
         lastAdaptiveReportAt = 0L
@@ -990,6 +1005,7 @@ class NativeVideo(
     private fun stopPlayerNow() {
         loaded = false; everReady = false
         clearCarFrameRateHint()
+        clearVodFrameRateHint()
         restoreDisplayMode()
         player?.let { it.stop(); it.clearMediaItems() }
         levelRefs = emptyList(); audioRefs = emptyList()
@@ -1380,6 +1396,7 @@ class NativeVideo(
         closeVavooProxy()
         handler.removeCallbacksAndMessages(null)
         restoreDisplayMode()
+        clearVodFrameRateHint()
         player?.release(); player = null
         runCatching { enhancer?.release() }
         enhancer = null

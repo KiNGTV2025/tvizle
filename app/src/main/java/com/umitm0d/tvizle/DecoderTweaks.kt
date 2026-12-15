@@ -17,6 +17,40 @@ import androidx.media3.common.TrackSelectionParameters
  * TV kutularında 4K (2160p) akışta donanım dekoder bozuk/renkli görüntü üretebiliyor (telefonda sorunsuz).
  * TV/kutu cihazlarında varsayılan olarak 1080p ile sınırla ve asenkron MediaCodec kuyruğunu kapat.
  */
+/**
+ * VOD kare zamanlaması: 24/25/30 FPS içerikleri ekran yüzeyine bildirir.
+ * Yalnızca Android'in kesintisiz geçiş yapabildiği yenileme modlarını tercih eder;
+ * canlı yayın, ses saati ve ExoPlayer tamponuna dokunmaz.
+ */
+object VideoFrameRateHint {
+    fun apply(surface: android.view.Surface?, fps: Float, isLive: Boolean): Float {
+        if (android.os.Build.VERSION.SDK_INT < 30 || isLive ||
+            !fps.isFinite() || fps < 20f || fps > 60f) return 0f
+        val s = surface ?: return 0f
+        if (!s.isValid) return 0f
+        return try {
+            if (android.os.Build.VERSION.SDK_INT >= 31) {
+                s.setFrameRate(
+                    fps,
+                    android.view.Surface.FRAME_RATE_COMPATIBILITY_FIXED_SOURCE,
+                    android.view.Surface.CHANGE_FRAME_RATE_ONLY_IF_SEAMLESS
+                )
+            } else {
+                s.setFrameRate(fps, android.view.Surface.FRAME_RATE_COMPATIBILITY_FIXED_SOURCE)
+            }
+            fps
+        } catch (_: Throwable) { 0f }
+    }
+
+    fun clear(surface: android.view.Surface?) {
+        if (android.os.Build.VERSION.SDK_INT < 30) return
+        val s = surface ?: return
+        if (!s.isValid) return
+        try { s.setFrameRate(0f, android.view.Surface.FRAME_RATE_COMPATIBILITY_DEFAULT) }
+        catch (_: Throwable) {}
+    }
+}
+
 object DecoderTweaks {
     /** Hiremco Matrix Pro 4K gibi genel TV kutuları: model/marka adından kesin TV say (UI modu ve leanback bildirmeyebilirler). */
     private fun knownBox(): Boolean {
