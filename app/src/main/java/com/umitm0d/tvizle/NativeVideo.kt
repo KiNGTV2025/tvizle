@@ -849,7 +849,7 @@ class NativeVideo(
         val p = ensurePlayer()
         adaptiveEngine.beginSession()
         lastAdaptiveReportAt = 0L
-        curUrl = url; everReady = false; retries = 0; dropped = 0; droppedAt4k = 0; capped4k = false; win4kAt = 0L
+        curUrl = url; everReady = false; retries = 0; dropped = 0; droppedAt4k = 0; capped4k = false
         altTried = false; lastUa = ua; lastRef = referer; lastKind = kind
         configureVavooProxy(kind)
         firstFrame = false; readySince = 0L; swTried = false; hwRebuilds = 0; hasVideoTrack = false; readyStableAt = 0L; frameFix = 0
