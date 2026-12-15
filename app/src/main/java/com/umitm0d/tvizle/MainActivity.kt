@@ -380,7 +380,9 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
                 return
             }
             earlyUrl = url
-            qLoadAsync(url)
+            // Hızlı kanal listesi yalnızca canlı yayında gerekli; VOD açılışında gereksiz dosya okuması yapma.
+            val earlyVod = sp.getBoolean("el_vod", false)
+            if (!earlyVod) qLoadAsync(url)
             earlyActive = true
             earlyAdopted = false
             earlyRevealed = false
@@ -400,7 +402,7 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
                 }
             }
             // Film/dizi ise kaydedilen konumdan başlar (uydu alıcısı gibi: kaldığın yerden anında).
-            val earlyPos = if (sp.getBoolean("el_vod", false)) sp.getLong("el_pos", 0L).coerceAtLeast(0L) else 0L
+            val earlyPos = if (earlyVod) sp.getLong("el_pos", 0L).coerceAtLeast(0L) else 0L
             nv.load(url, sp.getString("el_ua", "") ?: "", sp.getString("el_ref", "") ?: "", earlyPos, true, sp.getString("el_kind", "") ?: "")
             nv.earlyShow()
             runCatching { web.requestFocus() }
@@ -3058,6 +3060,12 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
             noPipUntil = System.currentTimeMillis() + 3000L
         }
         current = java.lang.ref.WeakReference(this)
+        // Film/dizi ilerlemesini yalnızca uygulama kapanırken değil, ön planda düzenli aralıklarla da sakla.
+        // Böylece TV Box kapanması/uygulamanın öldürülmesi halinde son birkaç dakikalık ilerleme kaybolmaz.
+        if (!carHosted) {
+            uiHandler.removeCallbacks(resumePositionSaver)
+            uiHandler.postDelayed(resumePositionSaver, 8_000L)
+        }
         com.lagradost.cloudstream3.CommonActivity.activity = this   // .cs3 eklentileri için
         publishMicFg(); registerMicReceiver()
         mediaSession?.isActive = true            // direksiyon medya tuşları bu uygulamaya gelsin
@@ -3073,15 +3081,9 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
 
     override fun onPause() {
         if (carHosted) { super.onPause(); return }   // araç: oynatıcı ve WebView araç ekranında çalışmaya devam eder
+        uiHandler.removeCallbacks(resumePositionSaver)
+        saveVodResumePosition()
         if (::nv.isInitialized) nv.hostPaused = true
-        runCatching {
-            val sp0 = getSharedPreferences("umittv", MODE_PRIVATE)
-            if (::nv.isInitialized && sp0.getBoolean("el_vod", false)) {
-                val pos = nv.positionMs()
-                // Biraz geriden başlamak için 3 sn düşülür.
-                if (pos > 0L) sp0.edit().putLong("el_pos", if (pos > 5_000L) pos - 3_000L else pos).apply()
-            }
-        }
         stopUpdateWatch()
         mediaSession?.isActive = false           // arka plandayken müzik/navigasyon uygulamasının tuşlarını çalma
         if (btnReceiverOn) { runCatching { unregisterReceiver(mediaBtnReceiver) }; btnReceiverOn = false }
@@ -3129,6 +3131,8 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
     }
 
     override fun onDestroy() {
+        uiHandler.removeCallbacks(resumePositionSaver)
+        saveVodResumePosition()
         if (isFinishing) runCatching { CrashReporter.markClean(this) }
         publishMicFg(true); unregisterMicReceiver()
         destroyRecognizer(immediate = true)
@@ -3341,6 +3345,29 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
     private var rendererGoneAt = 0L
     private var rendererGoneCount = 0
     private val uiHandler = android.os.Handler(android.os.Looper.getMainLooper())
+
+    /** Sadece yerel ExoPlayer konumunu okur; ağ isteği, WebView JS veya liste çizimi çalıştırmaz. */
+    private fun saveVodResumePosition() {
+        if (!::nv.isInitialized) return
+        runCatching {
+            val sp = getSharedPreferences("umittv", MODE_PRIVATE)
+            if (!sp.getBoolean("el_vod", false)) return
+            val pos = nv.positionMs()
+            if (pos > 0L) {
+                // Kaydedilen noktanın birkaç saniye öncesinden başlatmak, yeniden açılışta ses/görüntü senkronunu korur.
+                val safePos = if (pos > 3_000L) pos - 3_000L else pos
+                sp.edit().putLong("el_pos", safePos).apply()
+            }
+        }
+    }
+
+    private val resumePositionSaver = object : Runnable {
+        override fun run() {
+            if (isFinishing || isDestroyed) return
+            saveVodResumePosition()
+            uiHandler.postDelayed(this, 8_000L)
+        }
+    }
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
 
