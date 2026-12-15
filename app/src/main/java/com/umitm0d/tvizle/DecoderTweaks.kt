@@ -14,8 +14,8 @@ import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
 import androidx.media3.common.TrackSelectionParameters
 
 /**
- * TV kutularında 4K (2160p) akışta donanım dekoder bozuk/renkli görüntü üretebiliyor (telefonda sorunsuz).
- * TV/kutu cihazlarında varsayılan olarak 1080p ile sınırla ve asenkron MediaCodec kuyruğunu kapat.
+ * TV kutularında decoder uyumluluğu korunur. Canlı yayında eski senkron MediaCodec yolu,
+ * VOD tarafında ise asenkron kuyrukla sürekli kare beslemesi tercih edilir.
  */
 object DecoderTweaks {
     /** Hiremco Matrix Pro 4K gibi genel TV kutuları: model/marka adından kesin TV say (UI modu ve leanback bildirmeyebilirler). */
@@ -98,7 +98,7 @@ object DecoderTweaks {
         arrayOf(UmitAudioFxProcessor(), gain)
 
     @OptIn(UnstableApi::class)
-    fun renderers(ctx: Context): DefaultRenderersFactory =
+    fun renderers(ctx: Context, vodProfile: Boolean = false): DefaultRenderersFactory =
         object : DefaultRenderersFactory(ctx) {
             override fun buildAudioSink(
                 context: Context,
@@ -147,7 +147,12 @@ object DecoderTweaks {
                     .setAudioProcessors(fxChain(AutoGainProcessor(6f)))
                     .build())
             }
-        }.forceDisableMediaCodecAsynchronousQueueing()
+        }.let { factory ->
+            // VOD: MediaCodec asenkron kuyruğunu açık bırak. Sürekli kare beslemesi gereken 1080p
+            // film/dizilerde eski senkron kuyruk yolu cihaz decoder iş parçacığını sınırlayabiliyor.
+            // Canlı yayın uyumluluğu için mevcut davranış aynen korunur.
+            if (vodProfile) factory else factory.forceDisableMediaCodecAsynchronousQueueing()
+        }
 
     /**
      * 4K/2160p varsayılan olarak engellenmez. Cihazın codec yeteneği ExoPlayer tarafından

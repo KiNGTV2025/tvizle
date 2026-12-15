@@ -41,7 +41,10 @@ class VavooHlsProxy private constructor(
     private val playlistCache = ConcurrentHashMap<String, PlaylistCache>()
 
     private val server = ServerSocket(0, 32, InetAddress.getByName("127.0.0.1"))
-    private val workers = Executors.newFixedThreadPool(3) { r -> Thread(r, "VavooHlsProxy-Worker").apply { isDaemon = true } }
+    // Eskiden 3 sabit iş parçacığı vardı: ExoPlayer'ın iptal ettiği/yavaşlayan 2-3 segment isteği üst akışta beklerken
+    // (okuma zaman aşımına kadar) yeni playlist/segment istekleri kuyrukta kalıp yayını donduruyordu.
+    // Her istek kendi iş parçacığını alır (60 sn boşta kalan iş parçacığı kapanır); eşzamanlı istek zaten birkaçla sınırlıdır.
+    private val workers = Executors.newCachedThreadPool { r -> Thread(r, "VavooHlsProxy-Worker").apply { isDaemon = true } }
     private val scheduler: ScheduledExecutorService = Executors.newSingleThreadScheduledExecutor { r ->
         Thread(r, "VavooHlsProxy-KeepAlive").apply { isDaemon = true }
     }
@@ -129,7 +132,15 @@ class VavooHlsProxy private constructor(
                 }
                 if (path == "/root.m3u8" || path.startsWith("/r/")) activeRoute = path
 
-                val upstream = openUpstream(target, method, headers, 8_000, 20_000)
+                // Playlist hızlı yanıt vermeli (kısa zaman aşımı); segment/anahtar biraz daha cömert. Geçici hata (bağlantı
+                // kopması, zaman aşımı, 408/5xx) ExoPlayer'a yansımadan burada 3 denemeye kadar sessizce tekrarlanır.
+                val isPlaylistPath = path == "/root.m3u8" || path.startsWith("/r/")
+                val upstream = openWithRetry(
+                    target, method, headers,
+                    if (isPlaylistPath) 5_000 else 6_000,
+                    if (isPlaylistPath) 8_000 else 10_000,
+                    if (method == "HEAD") 1 else 3
+                )
                 try {
                     val code = upstream.responseCode
                     if (code !in 200..299) {
@@ -191,6 +202,8 @@ class VavooHlsProxy private constructor(
                             output.flush()
                         }
                         if (length < 0) { output.write("0\r\n\r\n".toByteArray(Charsets.US_ASCII)); output.flush() }
+                        // Gövde bitti: akışı kapat → bağlantı havuzuna döner, sonraki segment TCP/TLS el sıkışması beklemez.
+                        runCatching { buffered.close() }
                         Unit
                     }
                 } finally { upstream.disconnect() }
@@ -208,6 +221,38 @@ class VavooHlsProxy private constructor(
                 }
             }
         }
+    }
+
+    /**
+     * Üst akışa bağlanır ve yanıt kodunu alır; geçici hatalarda (IOException, 408, 5xx) kısa beklemeyle yeniden dener.
+     * İstemciye henüz tek bayt yazılmadığı için deneme güvenlidir. Son denemede (kod ne olursa olsun) bağlantı döndürülür,
+     * böylece mevcut hata/önbellek mantığı aynen çalışır. 429 burada tekrarlanmaz (ExoPlayer kendi gecikmesini uygular).
+     */
+    private fun openWithRetry(
+        target: String,
+        method: String,
+        headers: Map<String, String>,
+        connectMs: Int,
+        readMs: Int,
+        attempts: Int
+    ): HttpURLConnection {
+        var lastError: Throwable? = null
+        for (i in 1..attempts) {
+            var c: HttpURLConnection? = null
+            try {
+                c = openUpstream(target, method, headers, connectMs, readMs)
+                val code = c.responseCode
+                val retryable = code == 408 || code in 500..599
+                if (!retryable || i == attempts || closed.get()) return c
+                runCatching { c.disconnect() }
+            } catch (t: Throwable) {
+                runCatching { c?.disconnect() }
+                lastError = t
+                if (i == attempts || closed.get()) throw t
+            }
+            try { Thread.sleep(150L * i) } catch (_: InterruptedException) { Thread.currentThread().interrupt(); break }
+        }
+        throw lastError ?: java.io.IOException("upstream unavailable")
     }
 
     private fun openUpstream(
