@@ -128,16 +128,27 @@ class GridVideo(
         val sel = DecoderTweaks.selector { c.preferSw }
         val renderers = DecoderTweaks.renderers(act).setMediaCodecSelector(sel).setEnableDecoderFallback(true)
             .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON) // v26.9: PREFER her sesi yazılımla (FFmpeg) çözüp TV box CPU'sunu yoruyor, ses kaymasına yol açıyordu; ON = önce donanım, FFmpeg yalnız desteklenmeyen biçimde (AC3/DTS vb.)
-        val lc = DefaultLoadControl.Builder().setBufferDurationsMs(8000, 20000, 1500, 3000).build()
+        val lowEndGrid = DevicePerformance.isLowEnd(act)
+        val lcBuilder = DefaultLoadControl.Builder().setBufferDurationsMs(
+            if (lowEndGrid) 4500 else 8000,
+            if (lowEndGrid) 12000 else 20000,
+            if (lowEndGrid) 1000 else 1500,
+            if (lowEndGrid) 2500 else 3000
+        )
+        if (lowEndGrid) {
+            lcBuilder.setTargetBufferBytes(8 * 1024 * 1024)
+            lcBuilder.setPrioritizeTimeOverSizeThresholds(false)
+        }
+        val lc = lcBuilder.build()
         val p = ExoPlayer.Builder(act, renderers)
             .setLoadControl(lc)
             .setAudioAttributes(androidx.media3.common.AudioAttributes.Builder()
                 .setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), false)
             .setHandleAudioBecomingNoisy(true)
             .build()
-        // çok kutuda dekoder yükünü azalt: en fazla 720p
+        // Çoklu ekranda da kaynak çözünürlüğüne yapay tavan koyma; cihazın codec/performansı belirleyicidir.
         p.trackSelectionParameters = p.trackSelectionParameters.buildUpon()
-            .setMaxVideoSize(1280, 720)
+            .setMaxVideoSize(Int.MAX_VALUE, Int.MAX_VALUE)
             .setPreferredAudioLanguage("tr")
             .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
             .build()

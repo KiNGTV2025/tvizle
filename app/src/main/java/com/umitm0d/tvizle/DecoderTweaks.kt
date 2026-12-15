@@ -183,12 +183,9 @@ object DecoderTweaks {
             }
         }.forceDisableMediaCodecAsynchronousQueueing()
 
-    /**
-     * 4K/2160p varsayılan olarak engellenmez. Cihazın codec yeteneği ExoPlayer tarafından
-     * belirlenir; gerçek kare kaybı oluşursa NativeVideo.guard4k adaptif olarak 1080p'ye iner.
-     * Kullanıcının açık kalite sınırı NativeVideo.setMaxHeight üzerinden ayrıca uygulanır.
-     */
+    /** Kaynak çözünürlüğünü cihaz profiline göre sınırlama; codec ve donanım desteği belirleyicidir. */
     fun cap(ctx: Context, b: TrackSelectionParameters.Builder): TrackSelectionParameters.Builder = b
+
 }
 
 

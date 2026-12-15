@@ -1069,12 +1069,11 @@ class NativeVideo(
         lastDiag = ""
     }
 
-    /** Sayfadan gelen en yüksek çözünürlük sınırı (0 = varsayılan: TV'de 1080p, telefonda sınırsız). */
+    /** Sayfadan gelen açık kullanıcı çözünürlük tercihi; 0 = sınırsız (kaynağın en yüksek kalitesi). */
     private var maxH = 0
     private fun applyCap(b: androidx.media3.common.TrackSelectionParameters.Builder): androidx.media3.common.TrackSelectionParameters.Builder =
-        if (capped4k) b.setMaxVideoSize(Int.MAX_VALUE, 1088)   // 30.2: kasma koruması devredeyken sayfa 4K istese de 1080p'de kal
-        else if (maxH > 0) b.setMaxVideoSize(Int.MAX_VALUE, if (maxH >= 1080) 1088 else maxH)
-        else DecoderTweaks.cap(act, b)
+        if (maxH > 0) b.setMaxVideoSize(Int.MAX_VALUE, if (maxH >= 1080) maxH + 8 else maxH)
+        else b
     fun setMaxHeight(h: Int) {
         maxH = if (h in 144..4320) h else 0
         val p = player ?: return
@@ -1580,34 +1579,12 @@ class NativeVideo(
         }
     }
 
-    /** 4K kasma koruması (30.2): TV/box'ta 4K yayında kare kaybı sürekli yüksekse (kasma/donma + ses-görüntü kayması)
-     *  çözünürlük sınırı bu yayın için 1080p'ye çekilir. Eskiden yalnızca zayıf TV'de ve kullanıcı 4K seçmemişken çalışıyordu;
-     *  şimdi her TV/box'ta ve sayfa 4K'ya izin verse bile devrede. Kapatmak için prefs "umittv"/"auto1080" = "off".
-     *  Yalnızca birden çok kalite sunan (adaptif) yayınlarda etkilidir; tek 4K kalite varsa değişmez. */
-    private var win4kAt = 0L
-    private var win4kDrop = 0
-    private fun guard4k() {
-        val p = player ?: return
-        if (capped4k || !firstFrame) return
-        if (maxH in 1..1999) return
-        if (p.videoSize.height < 2000) { droppedAt4k = dropped; win4kAt = 0L; return }
-        val tv = runCatching { DecoderTweaks.isTv(act) }.getOrDefault(false)
-        val auto = runCatching {
-            !"off".equals(act.getSharedPreferences("umittv", android.content.Context.MODE_PRIVATE).getString("auto1080", "on"), ignoreCase = true)
-        }.getOrDefault(true)
-        if (!tv || !auto) { droppedAt4k = dropped; return }
-        val now = android.os.SystemClock.elapsedRealtime()
-        if (win4kAt == 0L) { win4kAt = now + 3000L; win4kDrop = dropped; return }   // ilk 3 sn: dekoder ısınması, sayılmaz
-        if (now - win4kAt < 8000L) return
-        val d = dropped - win4kDrop
-        win4kAt = now; win4kDrop = dropped
-        if (d < 40 && dropped - droppedAt4k < 150) return   // 8 sn'de ≥40 (≈5 kare/sn) veya toplam ≥150 kare kaybı
-        capped4k = true
-        runCatching {
-            p.trackSelectionParameters = p.trackSelectionParameters.buildUpon().setMaxVideoSize(Int.MAX_VALUE, 1088).build()
-            send(JSONObject().put("t", "dbg").put("m", "4K akıcı değil (kare kaybı $d/8sn); 1080p'ye düşürüldü"))
-        }
-    }
+    /**
+     * 4K kaynağı hiçbir cihaz profiline göre otomatik olarak 1080p'ye indirilmez.
+     * ExoPlayer'ın adaptif kalite seçimi ağ koşullarına göre çalışır; cihaz/codec desteği
+     * ve gerçek çözme performansı doğal sınırdır. Kullanıcı açıkça maxH belirlerse o tercih uygulanır.
+     */
+    private fun guard4k() { /* Bilerek çözünürlük düşürme yapılmıyor. */ }
 
     private fun checkFirstFrame() {
         val p = player ?: return

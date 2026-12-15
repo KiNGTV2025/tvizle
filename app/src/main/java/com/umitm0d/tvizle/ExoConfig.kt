@@ -83,19 +83,18 @@ object ExoConfig {
     fun loadControl(context: Context? = null): DefaultLoadControl {
         val low = context?.let { DevicePerformance.isLowEnd(it) } == true
         return DefaultLoadControl.Builder()
-            // Yayın 1-2 saniye oynayıp durmasın: başlangıçta daha fazla veri biriktir,
-            // oynarken 8 saniyeye kadar kısa ağ dalgalanmalarını tamponla.
+            // Düşük RAM'li TV kutuları: kısa ama yeterli canlı tamponu, daha küçük bellek hedefi.
+            // Normal cihazların önceki ağ dayanıklılığı ve geri sarma değerleri korunur.
             .setBufferDurationsMs(
-                if (low) 25000 else 25000,
-                if (low) 70000 else 90000,
+                if (low) 15000 else 25000,
+                if (low) 45000 else 90000,
                 2500,
-                8000
+                if (low) 6500 else 8000
             )
-            .setTargetBufferBytes(if (low) 64 * 1024 * 1024 else 128 * 1024 * 1024)
-            .setPrioritizeTimeOverSizeThresholds(true)
-            // Geri sarma anlık olsun: oynatılan kısım bir süre bellekte kalır (0 iken her geri sarma yeniden indiriyordu).
-            // Anahtar kareden tutulur; üst sınır yine targetBufferBytes.
-            .setBackBuffer(if (low) 20000 else 60000, true)
+            .setTargetBufferBytes(if (low) 32 * 1024 * 1024 else 128 * 1024 * 1024)
+            // Düşük uçta süre yerine bellek sınırını önceliklendir; 20 sn'lik eski kareleri tutma.
+            .setPrioritizeTimeOverSizeThresholds(!low)
+            .setBackBuffer(if (low) 5000 else 60000, true)
             .build()
     }
 
@@ -103,7 +102,7 @@ object ExoConfig {
      * 30.2: Görüntü kalitesi. Varsayılan ExoPlayer ABR'si canlı yayında düşük kaliteyle başlayıp yüksek kaliteye geç
      * ve temkinli çıkıyordu (bant genişliğinin %70'i, 10 sn tampon şartı, düşük başlangıç tahmini).
      * Burada: yüksek başlangıç tahmini, bant genişliğinin %85'i, yüksek kaliteye 2 sn tamponla geçiş.
-     * Aşağı geçiş (ağ kötüleşince) korunur; büyük tampon (25 sn+) takılmayı zaten önler.
+     * Aşağı geçiş (ağ kötüleşince) korunur; düşük RAM profilinde ayrıca bellek hedefi önceliklendirilir.
      */
     @OptIn(UnstableApi::class)
     fun bandwidthMeter(context: Context): androidx.media3.exoplayer.upstream.DefaultBandwidthMeter {
