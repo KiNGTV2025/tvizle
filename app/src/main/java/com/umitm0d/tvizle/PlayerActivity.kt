@@ -718,7 +718,9 @@ class PlayerActivity : Activity() {
         if (lowerUrl.contains(".m3u8")) item.setMimeType(MimeTypes.APPLICATION_M3U8)
         if (lowerUrl.contains(".mpd")) item.setMimeType(MimeTypes.APPLICATION_MPD)
         if (lowerUrl.contains(".m3u8") || lowerUrl.contains(".mpd")) {
-            item.setLiveConfiguration(ExoConfig.liveConfiguration(0.97f, 1.03f))
+            item.setLiveConfiguration(MediaItem.LiveConfiguration.Builder()
+                .setTargetOffsetMs(12_000).setMinOffsetMs(8_000).setMaxOffsetMs(30_000)
+                .setMinPlaybackSpeed(0.97f).setMaxPlaybackSpeed(1.03f).build())
         }
         p.setMediaItem(item.build())
         p.playWhenReady = true

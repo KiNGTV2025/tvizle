@@ -1364,7 +1364,7 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
         private fun ui(f: () -> Unit) = runOnUiThread { if (trusted()) f() }
 
         @JavascriptInterface
-        fun load(url0: String, ua0: String, referer0: String, startMs: Double, autoplay: Boolean, kind: String, isVod: Boolean = false) = ui {
+        fun load(url0: String, ua0: String, referer0: String, startMs: Double, autoplay: Boolean, kind: String) = ui {
             // Cloudstream bağlantısıysa eklentinin istediği Referer / User-Agent'ı kullan
             val csMeta = com.umitm0d.tvizle.cs.CsEngine.metaFor(url0)
             val url = url0
@@ -1384,7 +1384,7 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
                     // sayfa, erken başlatılan kanalın aynısını istiyor: yeniden yükleme, yayını devral
                     if (url == earlyUrl && nv.earlyHealthy()) { nv.resendInfo(); mirrorLoadToCar(url, ua, referer, startMs.toLong(), autoplay, sourceKind, csMeta); return@ui }
                 }
-                nv.load(url, ua, referer, startMs.toLong(), autoplay, sourceKind, csMeta, isVod)
+                nv.load(url, ua, referer, startMs.toLong(), autoplay, sourceKind, csMeta)
             }
         }
 
