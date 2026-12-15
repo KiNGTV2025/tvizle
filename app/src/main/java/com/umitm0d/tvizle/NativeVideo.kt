@@ -85,39 +85,6 @@ class NativeVideo(
 
     private val handler = Handler(Looper.getMainLooper())
     private val statusTickMs = if (DevicePerformance.isLowEnd(act)) 750L else TICK_MS
-
-    // ── Zap-odak: kumanda akıcılığı ───────────────────────────────────────────────────────────────────────────
-    // Kullanıcı kumandayla gezinirken (kanal listesi / zap) WebView'e periyodik durum yağdırılmaz: sayfanın ana iş parçacığı
-    // ve CPU, ExoPlayer'ın indirme/çıkarma/çözme işine kalır. Durum DEĞİŞİMİ olayları (hata, ilk kare, tamponlama...) doğrudan
-    // pushState() çağırdığı için bundan etkilenmez; yalnızca 250/750 ms'lik sabit tik seyrelir. Sayfa konumu zaten ara değerler.
-    @Volatile private var uiBusyUntil = 0L
-    private var lastPeriodicPushAt = 0L
-
-    /** MainActivity: yön/kanal tuşu geldi → kısa süre periyodik JS itmelerini ertele. */
-    fun noteUserActivity(holdMs: Long = 900L) {
-        uiBusyUntil = android.os.SystemClock.uptimeMillis() + holdMs
-    }
-
-    private fun uiBusy(): Boolean = android.os.SystemClock.uptimeMillis() < uiBusyUntil
-
-    private fun livePlaying(): Boolean {
-        val p = player ?: return false
-        return p.playbackState == Player.STATE_READY && p.playWhenReady &&
-            (p.isCurrentMediaItemLive || p.duration == C.TIME_UNSET)
-    }
-
-    /** Periyodik tik itmesi: kumanda etkinken en çok 1,5 sn'de bir; canlı yayın akarken en çok 1 sn'de bir. */
-    private fun pushStatePeriodic() {
-        val now = android.os.SystemClock.uptimeMillis()
-        val minGap = when {
-            now < uiBusyUntil -> 1500L
-            livePlaying() -> 1000L
-            else -> 0L
-        }
-        if (minGap > 0L && now - lastPeriodicPushAt < minGap) return
-        lastPeriodicPushAt = now
-        pushState()
-    }
     private var player: ExoPlayer? = null
     private val holder = FrameLayout(act)
     private val surface = SurfaceView(act)
@@ -1525,7 +1492,7 @@ class NativeVideo(
     private val tick = object : Runnable {
         override fun run() {
             if (!loaded) return
-            pushStatePeriodic()
+            pushState(true)   // 37: tikten gelen çağrı değişmediyse WebView'e yazılmaz (aşağıya bak)
             checkFirstFrame()
             guard4k()
             adaptiveWatchdog()
@@ -1550,7 +1517,7 @@ class NativeVideo(
             p.playWhenReady = true
         }
         val now = android.os.SystemClock.elapsedRealtime()
-        if (firstFrame && now - lastAdaptiveReportAt > 4_000L && !uiBusy()) {
+        if (firstFrame && now - lastAdaptiveReportAt > 4_000L) {
             lastAdaptiveReportAt = now
             val a = adaptiveEngine.snapshot()
             val grade = when (a.grade) {
@@ -1664,7 +1631,13 @@ class NativeVideo(
 
     private val tlWindow = Timeline.Window()
     private var stallSince = 0L
-    private fun pushState() {
+    // 37 "yağ gibi": tik (250 ms) her seferinde evaluateJavascript ile WebView'e durum yazıyordu; her yazım sayfada ~12 timeupdate
+    // dinleyicisi + DOM işi demek ve WebView ana iş parçacığı yayın çözücüyle aynı CPU için yarışıyordu. Tikten gelen çağrı yalnızca
+    // durum/kalite/boyut değiştiyse ya da canlıda ~1 sn, VOD'da ~0,5 sn dolduysa gönderilir (sayfa konumu zaten curPos() ile ekstrapole eder).
+    // Olay kaynaklı çağrılar (seek, durum değişimi, oynat/duraklat) her zaman anında gider.
+    private var lastPushKey = ""
+    private var lastPushAt = 0L
+    private fun pushState(fromTick: Boolean = false) {
         val p = player ?: return
         if (!loaded) return
         if (rebinding && p.playbackState == Player.STATE_IDLE) return   // yeniden bağlama anını sayfaya "durdu" diye bildirme
@@ -1688,6 +1661,13 @@ class NativeVideo(
                 val w = tl.getWindow(p.currentMediaItemIndex, tlWindow)
                 if (w.defaultPositionMs != C.TIME_UNSET) dp = w.defaultPositionMs
             }
+        }
+        run {
+            val nowMs = android.os.SystemClock.elapsedRealtime()
+            val key = "$st|${p.playWhenReady && st != 3}|$live|${p.videoSize.width}x${p.videoSize.height}|$dropped|${curLevelIndex(p)}|$dur"
+            val minGap = (if (live) 1000L else 500L) - statusTickMs / 2
+            if (fromTick && key == lastPushKey && nowMs - lastPushAt < minGap) return
+            lastPushKey = key; lastPushAt = nowMs
         }
         val j = JSONObject()
             .put("t", "st").put("s", st)
