@@ -1813,6 +1813,10 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
                     jsSR("error", JSONObject().put("error", "not-allowed")); jsSR("end")
                     return@runOnUiThread
                 }
+                slog("WebView sesli komut isteği: lang=$lang tv=$onTvDevice")
+                // TV Box dosya yöneticilerinde Android/data görünmeyebildiği için her
+                // WebView mikrofon oturumunu otomatik olarak İndirilenler'e dışa aktar.
+                scheduleSpeechLogExport(18_000L)
                 startSpeech(lang, interim, maxAlt)
             }
         }
@@ -2040,13 +2044,13 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
     private var lastLogExport = 0L
 
     /** v13.8: Android 11+ dosya yöneticileri Android/data'ya giremiyor → günlüğü İndirilenler/umit_speech_log.txt olarak da yaz. */
-    private fun exportSpeechLog(force: Boolean = false) {
+    private fun exportSpeechLog(force: Boolean = false, notify: Boolean = force) {
         val now = SystemClock.uptimeMillis()
         if (!force && lastLogExport != 0L && now - lastLogExport < 60_000L) return
         lastLogExport = now
         try {
             val src = File(getExternalFilesDir(null) ?: filesDir, "speech_log.txt")
-            if (!src.exists()) { if (force) toast("Henüz ses günlüğü yok"); return }
+            if (!src.exists()) { if (notify) toast("Henüz ses günlüğü yok"); return }
             val bytes = src.readBytes()
             // Günlüğü telefon kumanda panelindeki "TV'den gelen kayıtlar" bölümüne de gönder (TV box'tan dosya almak zor).
             // Panel eşleşmemişse sayfa tarafı sessizce yok sayar.
@@ -2068,8 +2072,15 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
                 val d = android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS)
                 d.mkdirs(); File(d, "umit_speech_log.txt").writeBytes(bytes)
             }
-            if (force) toast("Ses günlüğü kaydedildi: İndirilenler / umit_speech_log.txt")
-        } catch (t: Throwable) { android.util.Log.w("UmitSpeech", "günlük dışa aktarılamadı: " + t.message); if (force) toast("Günlük kaydedilemedi") }
+            if (notify) toast("Ses günlüğü kaydedildi: İndirilenler / umit_speech_log.txt")
+        } catch (t: Throwable) { android.util.Log.w("UmitSpeech", "günlük dışa aktarılamadı: " + t.message); if (notify) toast("Günlük kaydedilemedi") }
+    }
+
+    /** Otomatik tanılama dışa aktarımı: kullanıcıdan dosya yöneticisine girip aramasını beklemez. */
+    private fun scheduleSpeechLogExport(delayMs: Long = 700L) {
+        uiHandler.postDelayed({
+            if (!isDestroyed) exportSpeechLog(force = true, notify = false)
+        }, delayMs.coerceAtLeast(0L))
     }
 
     /** Mikrofon durumu özeti: giriş cihazları, aktif kayıt sayısı, sessize alınan kayıt, ses modu, mikrofon mute. */
@@ -2214,6 +2225,7 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
                 val a = alts(b)
                 sessLive = false
                 slog("sonuç: ${a.length()} alternatif")
+                scheduleSpeechLogExport(500L)
                 if (a.length() > 0) { silentFails = 0; jsSR("result", JSONObject().put("alts", a).put("final", true)) }
                 jsSR("end")
                 releaseRecognizer(r, gen)   // işi biten dinleyiciyi hemen kapat: arkada ikinci bir dinleyici kalmasın
@@ -2222,6 +2234,7 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
                 if (!live()) return
                 sessLive = false
                 slog("hata kodu=$e heard=$heard ready=$ready gotAny=$gotAny rmsMax=$rmsMax " + micDiag())
+                scheduleSpeechLogExport(500L)
                 // v20.5: hiç ses gelmedi (rms hep -2) → Katniss mikrofon yolu takılmış. Süreci sıfırla, kullanıcıya hata göstermeden bir kez daha dene.
                 if (!heard && !gotAny && rmsMax <= -1.5f && attempt == 0 && canKillVoiceServices() &&
                     (e == SpeechRecognizer.ERROR_NO_MATCH || e == SpeechRecognizer.ERROR_SPEECH_TIMEOUT)) {
@@ -2372,6 +2385,7 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
             val l = data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)
             val c = data?.getFloatArrayExtra(RecognizerIntent.EXTRA_CONFIDENCE_SCORES)
             slog("sistem ses penceresi sonucu: res=$res n=${l?.size ?: 0}")
+            scheduleSpeechLogExport(500L)
             if (res == RESULT_OK && !l.isNullOrEmpty()) {
                 silentFails = 0
                 val arr = JSONArray()
@@ -3137,6 +3151,7 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
         if (current?.get() === this) current = null
         publishMicFg(true); unregisterMicReceiver()
         destroyRecognizer(immediate = true)
+        scheduleSpeechLogExport(700L)
         if (!playerLaunchPending && !pipLayoutActive && !(Build.VERSION.SDK_INT >= Build.VERSION_CODES.N && isInPictureInPictureMode)) {
             // YouTube ayrı Activity olarak açıldığında ÜmitTV canlı yayını yalnızca
             // pause edilmez: tamamen durdurulur. Böylece bazı ExoPlayer/HTML medya
