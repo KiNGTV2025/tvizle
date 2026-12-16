@@ -2093,7 +2093,7 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
             if (am.isMicrophoneMute) { am.isMicrophoneMute = false; slog("mic mute kapatıldı") }
             if (am.mode == android.media.AudioManager.MODE_IN_COMMUNICATION) { am.mode = android.media.AudioManager.MODE_NORMAL; slog("ses modu NORMAL'e döndürüldü") }
         } catch (e: Throwable) { }
-        slog("hazırlık: " + micDiag())
+        slog("hazırlık: tv=$onTvDevice izin=${hasAudioPerm()} tanıma=${SpeechRecognizer.isRecognitionAvailable(this)} servisler=${recServices().joinToString { it.flattenToShortString() }} " + micDiag())
         try {   // v19.4 teşhis: varsayılan ses tanıma servisi + giriş cihazı adları (YouTube ile fark neden?)
             val svc = android.provider.Settings.Secure.getString(contentResolver, "voice_recognition_service")
             val am2 = getSystemService(AUDIO_SERVICE) as android.media.AudioManager
@@ -2104,16 +2104,16 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
 
     /** Sistem ses tanıma penceresi (Google'ın kendi ekranı): kendi SpeechRecognizer'ımız üst üste ses alamazsa yedek yol. */
     private fun startSpeechViaIntent(lang: String, maxAlt: Int): Boolean {
-        // v13.8: Android TV / Google TV'de ACTION_RECOGNIZE_SPEECH, Google Asistan'ı açıyor: "TRT1" gibi bir kanal adını kendi
-        // TV rehberinde arayıp "İstediğin kanalı bulamadık, TV rehberimi göster diyebilirsin" diyor ve mikrofonu bizden sonra
-        // da tutuyor (YouTube/Asistan duymaz oluyor). TV'de bu yedek yol KAPALI; kendi tanıyıcımız sıfırlanıp yeniden denenir.
-        if (onTvDevice) { slog("sistem ses penceresi TV'de devre dışı"); return false }
+        // TV kutularında üretici SpeechRecognizer servisi bulunmayabilir veya mikrofonu açamayabilir.
+        // Yerel tanıyıcı başarısız olduğunda standart ACTION_RECOGNIZE_SPEECH akışını son çare olarak kullan.
+        // Bu yol yalnızca servis yokluğu / gerçek başlatma hatası / tekrar denemeleri tükendiğinde çağrılır.
         val tag = if (lang.length == 2) lang.lowercase() + "-" + lang.uppercase() else lang
         val i = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
             putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
             putExtra(RecognizerIntent.EXTRA_LANGUAGE, tag)
             putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, maxAlt.coerceIn(1, 5))
-            putExtra(RecognizerIntent.EXTRA_PROMPT, "Komutu söyleyin")
+            putExtra(RecognizerIntent.EXTRA_PROMPT, if (onTvDevice) "ÜmitStream komutunu söyleyin" else "Komutu söyleyin")
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, tag)
         }
         return try {
             @Suppress("DEPRECATION")
@@ -2127,16 +2127,17 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
     /** Eski recognizer'ın servis bağlantısı kapanmadan yenisini açmak TV kutularında ERROR_CLIENT/BUSY veriyor
      *  (2. / 3. denemede "dinlemiyor" gibi). Bu yüzden eskisini yok edip kısa bir bekleme süresiyle yenisini başlatırız. */
     private fun startSpeech(lang: String, interim: Boolean, maxAlt: Int, attempt: Int = 0) {
-        if (!SpeechRecognizer.isRecognitionAvailable(this)) {
-            // Ümit TV'deki gibi: kendi tanıyıcı yoksa sistemin ses penceresini dene
-            if (hasAudioPerm() && SystemClock.uptimeMillis() >= voiceUiSuppressUntil && startSpeechViaIntent(lang, maxAlt)) return
-            toast("Cihazda ses tanıma servisi yok (Google uygulaması / Google ile Ses gerekli)")
-            jsSR("error", JSONObject().put("error", "service-not-allowed")); jsSR("end")
-            return
-        }
+        // İzin kontrolü servis kontrolünden önce: bazı TV Box'larda SpeechRecognizer servisi yoktur,
+        // ama sistem RecognizerIntent yedeği kullanılabilir. İzin yoksa önce kullanıcıdan iste.
         if (!hasAudioPerm()) {
             pendingSpeech = { startSpeech(lang, interim, maxAlt) }
             requestAudioPerm()
+            return
+        }
+        if (!SpeechRecognizer.isRecognitionAvailable(this)) {
+            if (SystemClock.uptimeMillis() >= voiceUiSuppressUntil && startSpeechViaIntent(lang, maxAlt)) return
+            toast("Cihazda ses tanıma servisi yok (Google uygulaması / uyumlu ses tanıma servisi gerekli)")
+            jsSR("error", JSONObject().put("error", "service-not-allowed")); jsSR("end")
             return
         }
         if (SystemClock.uptimeMillis() < voiceUiSuppressUntil) {   // sistem penceresi az önce iptal edildi: döngüye girme
@@ -2162,9 +2163,14 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
 
     private fun beginSpeech(lang: String, interim: Boolean, maxAlt: Int, attempt: Int) {
         val gen = recGen
-        // v13.8: 2+ sessiz oturumdan sonra varsayılan servis yerine cihazdaki diğer tanıma servislerini sırayla dene
-        val svcs = if (silentFails >= 2) recServices() else emptyList()
-        val comp = if (svcs.isNotEmpty()) svcs[(silentFails - 2) % svcs.size] else null
+        // TV Box'ta ilk denemeden itibaren varsayılan dışındaki kurulu tanıma servislerini de keşfet.
+        // Telefonda eski davranış korunur: iki sessiz oturumdan sonra alternatif servis rotasyonu.
+        val svcs = if (onTvDevice || silentFails >= 2) recServices() else emptyList()
+        // Kotlin % negatif kalabilir: TV'de ilk oturum silentFails=0 iken (0-2)%n negatifti
+        // ve bazı kutularda tanıyıcı başlamadan IndexOutOfBoundsException oluşuyordu.
+        val serviceIndex = if (silentFails >= 2) Math.floorMod(silentFails - 2, svcs.size.coerceAtLeast(1))
+            else Math.floorMod(attempt, svcs.size.coerceAtLeast(1))
+        val comp = svcs.getOrNull(serviceIndex)
         val reuse = if (comp == null) keepRec else null
         if (reuse != null) { keepRec = null; uiHandler.removeCallbacks(keepIdleRunnable); slog("park edilmiş tanıyıcı yeniden kullanılıyor") }
         else destroyParked("yeni oturum")
@@ -2236,7 +2242,13 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
                 val benign = e == SpeechRecognizer.ERROR_NO_MATCH || e == SpeechRecognizer.ERROR_SPEECH_TIMEOUT ||
                         e == SpeechRecognizer.ERROR_NETWORK || e == SpeechRecognizer.ERROR_NETWORK_TIMEOUT ||
                         e == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS
-                if (!gotAny && !heard && !benign && !onTvDevice && SystemClock.uptimeMillis() >= voiceUiSuppressUntil) {
+                val tvFallbackError = onTvDevice && (e == SpeechRecognizer.ERROR_NO_MATCH ||
+                    e == SpeechRecognizer.ERROR_SPEECH_TIMEOUT || e == SpeechRecognizer.ERROR_AUDIO ||
+                    e == SpeechRecognizer.ERROR_CLIENT || e == SpeechRecognizer.ERROR_SERVER ||
+                    e == SpeechRecognizer.ERROR_SERVER_DISCONNECTED)
+                val phoneFallbackError = !onTvDevice && !benign
+                if (!gotAny && !heard && (tvFallbackError || phoneFallbackError) &&
+                    SystemClock.uptimeMillis() >= voiceUiSuppressUntil) {
                     destroyRecognizer(sessionEnded = true)
                     if (startSpeechViaIntent(lang, maxAlt)) return
                 }
@@ -2295,6 +2307,7 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
                 if (attempt < 2) {
                     uiHandler.postDelayed({ if (t == startToken) beginSpeech(lang, interim, maxAlt, attempt + 1) }, REC_COOLDOWN_MS + REC_DESTROY_DELAY_MS + 100L)
                 } else {
+                    if (onTvDevice && SystemClock.uptimeMillis() >= voiceUiSuppressUntil && startSpeechViaIntent(lang, maxAlt)) return@postDelayed
                     jsSR("error", JSONObject().put("error", "no-speech")); jsSR("end")
                 }
             }

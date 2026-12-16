@@ -444,28 +444,32 @@ object CsEngine {
         return o.put("episodes", eps).toString()
     }
 
-    /** loadLinks → {links:[{url,name,source,quality,referer,headers,isM3u8,isDash,type}], subs:[{lang,url}]} (en fazla 35 sn bekler) */
+    /** loadLinks → bağlantılar. Sağlayıcının çözümleme/şifreli yanıt işlemi tamamlanmadan
+     * ilk bağlantıdan 1,2 sn sonra işi iptal etmek bazı sağlayıcılarda ikinci aşama
+     * çözümlemesini yarıda kesiyordu. Bu nedenle sağlayıcı çağrısının tamamlanmasını,
+     * en fazla 35 sn bekle; zaman aşımı ve hataları hassas veri yazmadan logla. */
     suspend fun links(apiName: String, data: String): String {
         val a = api(apiName)
         val links = Collections.synchronizedList(mutableListOf<ExtractorLink>())
         val subs = Collections.synchronizedList(mutableListOf<SubtitleFile>())
-        /* Hızlı dönüş: loadLinks tüm çıkarıcılar bitene kadar (en fazla 35 sn) beklemek yerine,
-           ilk link geldikten sonra kısa bir toplama süresi (GRACE) verip listeyi hemen döndürür. */
+        val startedAt = System.currentTimeMillis()
+        var loadError: Throwable? = null
+        var timedOut = false
         val job = scope.launch {
-            withTimeoutOrNull(35_000) {
-                runCatching { a.loadLinks(data, false, { s -> subs.add(s) }, { l -> links.add(l) }) }
+            try {
+                withTimeoutOrNull(35_000) {
+                    a.loadLinks(data, false, { s -> subs.add(s) }, { l -> links.add(l) })
+                } ?: run { timedOut = true }
+            } catch (t: kotlinx.coroutines.CancellationException) {
+                throw t
+            } catch (t: Throwable) {
+                loadError = t
+                android.util.Log.e(TAG, "loadLinks failed: provider=${a.name}, type=${t.javaClass.simpleName}", t)
             }
         }
-        val t0 = System.currentTimeMillis()
-        var firstAt = 0L
-        while (job.isActive) {
-            delay(50)
-            val now = System.currentTimeMillis()
-            if (firstAt == 0L && links.isNotEmpty()) firstAt = now
-            if (firstAt != 0L && now - firstAt >= 1_200L) break   /* ilk linkten sonra 1,2 sn */
-            if (now - t0 >= 35_000L) break
-        }
-        if (job.isActive) job.cancel()
+        job.join()
+        val elapsed = System.currentTimeMillis() - startedAt
+        android.util.Log.i(TAG, "loadLinks finished: provider=${a.name}, links=${links.size}, subs=${subs.size}, timeout=$timedOut, error=${loadError?.javaClass?.simpleName ?: "none"}, elapsedMs=$elapsed")
         val arr = JSONArray(); val seen = HashSet<String>()
         links.toList().forEach { l ->
             if (l.url.isBlank()) return@forEach
@@ -490,7 +494,10 @@ object CsEngine {
         }
         val sa = JSONArray()
         subs.toList().forEach { s -> sa.put(JSONObject().put("lang", s.lang).put("url", s.url)) }
-        return JSONObject().put("links", arr).put("subs", sa).toString()
+        return JSONObject().put("links", arr).put("subs", sa)
+            .put("timedOut", timedOut)
+            .put("error", loadError?.let { it.javaClass.simpleName + ": " + (it.message ?: "") } ?: JSONObject.NULL)
+            .put("elapsedMs", elapsed).toString()
     }
 
     /** Sayfanın dış repo/eklenti listesi çekmesi için (CORS yok): mağaza Firebase listesini yerel okur. */
