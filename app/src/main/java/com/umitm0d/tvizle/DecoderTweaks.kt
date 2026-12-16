@@ -131,6 +131,17 @@ object DecoderTweaks {
     private fun fxChain(gain: AutoGainProcessor): Array<androidx.media3.common.audio.AudioProcessor> =
         arrayOf(UmitAudioFxProcessor(), gain)
 
+    /** 39.5: "Ses tamponu yetişemedi: 500ms / besleme gecikmesi 552ms" düzeltmesi.
+     *  Varsayılan AudioTrack tamponu ~500 ms; zayıf TV kutusunda oynatma iş parçacığı (ses işlemcileri + dekoder + GC)
+     *  500 ms'den uzun beslenemeyince ses boşalıp kesiliyordu. Tampon 1–2 sn'ye çıkarıldı: kısa takılmalar duyulmadan emilir.
+     *  Bellek maliyeti ihmal edilebilir (stereo 16 bit ≈ 190 KB/sn). Kanal değişiminde flush anlıktır, gecikme eklemez. */
+    @OptIn(UnstableApi::class)
+    private fun bigAudioBuffer() = androidx.media3.exoplayer.audio.DefaultAudioTrackBufferSizeProvider.Builder()
+        .setMinPcmBufferDurationUs(1_000_000)
+        .setMaxPcmBufferDurationUs(2_000_000)
+        .setPcmBufferMultiplicationFactor(6)
+        .build()
+
     @OptIn(UnstableApi::class)
     fun renderers(ctx: Context): DefaultRenderersFactory =
         object : DefaultRenderersFactory(ctx) {
@@ -144,7 +155,11 @@ object DecoderTweaks {
                 // 39.1: TV kutusu bu sade yoldan ÇIKARILDI. Sade yolda hiç kazanç yoktu: kısık seviyeli IPTV yayınları kumandada en
                 // yüksek seste bile kısık kalıyordu. TV kutusu aşağıda RMS tabanlı otomatik kazançla (konuşması kısık yayını da yükseltir) çalışır.
                 if (ctx !is CarMainActivity && !isTv(context))
-                    return super.buildAudioSink(context, enableFloatOutput, enableAudioOutputPlaybackParameters)
+                    return DefaultAudioSink.Builder(context)
+                        .setEnableFloatOutput(enableFloatOutput)
+                        .setEnableAudioOutputPlaybackParameters(enableAudioOutputPlaybackParameters)
+                        .setAudioTrackBufferSizeProvider(bigAudioBuffer())
+                        .build()
                 // 30.2: Tüm cihazlarda çızırtısız otomatik kazanç (AutoGainProcessor). Kazanç PCM'de, oynatıcı
                 // sesinden ÖNCE uygulanır; kumanda/uygulama ses +/- yine sesi kısıp açar.
                 // AC3/DTS HDMI passthrough'da işlemci devre dışı kalır (ses AVR/TV'ye ham gider).
@@ -158,17 +173,20 @@ object DecoderTweaks {
                     .setAudioCapabilities(androidx.media3.exoplayer.audio.AudioCapabilities.DEFAULT_AUDIO_CAPABILITIES)
                     .setEnableFloatOutput(enableFloatOutput)
                     .setEnableAudioOutputPlaybackParameters(enableAudioOutputPlaybackParameters)
+                    .setAudioTrackBufferSizeProvider(bigAudioBuffer())
                     .setAudioProcessors(arrayOf(StereoDownmixProcessor(), UmitAudioFxProcessor(), AutoGainProcessor(14f, 0.30f, 1.6f)))
                     .build())
                 if (ctx !is CarMainActivity && isHandheld(context)) return AvSyncAudioSink(ctx, DefaultAudioSink.Builder(context)
                     .setAudioCapabilities(androidx.media3.exoplayer.audio.AudioCapabilities.DEFAULT_AUDIO_CAPABILITIES)
                     .setEnableFloatOutput(enableFloatOutput)
                     .setEnableAudioOutputPlaybackParameters(enableAudioOutputPlaybackParameters)
+                    .setAudioTrackBufferSizeProvider(bigAudioBuffer())
                     .setAudioProcessors(fxChain(AutoGainProcessor(10f, 0.26f)))
                     .build())
                 if (isTv(context)) return AvSyncAudioSink(ctx, DefaultAudioSink.Builder(context)
                     .setEnableFloatOutput(enableFloatOutput)
                     .setEnableAudioOutputPlaybackParameters(enableAudioOutputPlaybackParameters)
+                    .setAudioTrackBufferSizeProvider(bigAudioBuffer())
                     // 39.1: eski tepe tabanlı 4x yerine ses yüksekliği (RMS) tabanlı kazanç: 8x'e kadar, tepeyi yumuşak sınırlayıcı yuvarlar.
                     .setAudioProcessors(fxChain(AutoGainProcessor(8f, 0.20f, 1.4f)))
                     .build())
@@ -176,11 +194,13 @@ object DecoderTweaks {
                 if (ctx is CarMainActivity) return AvSyncAudioSink(ctx, DefaultAudioSink.Builder(context)
                     .setEnableFloatOutput(false)
                     .setEnableAudioOutputPlaybackParameters(false)
+                    .setAudioTrackBufferSizeProvider(bigAudioBuffer())
                     .setAudioProcessors(fxChain(AutoGainProcessor(5f)))
                     .build())
                 return AvSyncAudioSink(ctx, DefaultAudioSink.Builder(context)
                     .setEnableFloatOutput(enableFloatOutput)
                     .setEnableAudioOutputPlaybackParameters(enableAudioOutputPlaybackParameters)
+                    .setAudioTrackBufferSizeProvider(bigAudioBuffer())
                     .setAudioProcessors(fxChain(AutoGainProcessor(6f)))
                     .build())
             }
