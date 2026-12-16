@@ -150,49 +150,70 @@ object CsEngine {
     // ───────────────────────── REPO ─────────────────────────
     fun normalizeRepoUrl(raw: String): String? {
         var s = raw.trim()
-        s = s.replace(Regex("^(cloudstreamrepo://)|(https://cs\\.repo/\\??)"), "")
+        s = s.replace(Regex("^(cloudstreamrepo://)|(https://cs\\.repo/\\?)"), "")
         if (!s.startsWith("http://") && !s.startsWith("https://")) s = "https://$s"
-        return if (s.contains(".")) s else null
+        // GitHub depo ana sayfası girilmişse HTML yerine varsayılan repo.json dosyasını kullan.
+        val gh = Regex("^https?://github\\.com/([^/]+)/([^/]+)/?$", RegexOption.IGNORE_CASE).matchEntire(s)
+        if (gh != null) s = "https://raw.githubusercontent.com/${gh.groupValues[1]}/${gh.groupValues[2]}/main/repo.json"
+        return s.takeIf { it.startsWith("https://") || it.startsWith("http://") }
+    }
+
+    /** GitHub blob/tree bağlantılarını ham dosya adresine çevirir. */
+    private fun normalizeRepoAsset(raw: String): String {
+        val s = raw.trim()
+        val m = Regex("^https?://github\\.com/([^/]+)/([^/]+)/(?:blob|raw)/([^/]+)/(.*)$", RegexOption.IGNORE_CASE).matchEntire(s)
+            ?: return s
+        return "https://raw.githubusercontent.com/${m.groupValues[1]}/${m.groupValues[2]}/${m.groupValues[3]}/${m.groupValues[4]}"
+    }
+
+    /** Repo/alt liste isteklerinde kısa süreli GitHub/CDN hatalarına karşı sınırlı yeniden deneme. */
+    private fun repoGetRetry(url: String, maxBytes: Int = 8_000_000): String {
+        var last: Throwable? = null
+        for (attempt in 0..2) {
+            try { return httpGet(normalizeRepoAsset(url), maxBytes) }
+            catch (t: Throwable) { last = t; if (attempt < 2) Thread.sleep(250L * (attempt + 1)) }
+        }
+        throw IllegalStateException(last?.message ?: "Repo isteği başarısız")
     }
 
     /** repo.json → {name, description, plugins:[{name, internalName, url, version, status, language, tvTypes, iconUrl, fileHash, description, authors}]} */
     fun repoPlugins(repoUrl: String): String {
         val url = normalizeRepoUrl(repoUrl) ?: error("Geçersiz repo adresi")
-        // github.com/.../blob/... sayfa adresi → ham dosya; main/master farkı için yedek dene
-        val base = url.replace(Regex("^https://github\\.com/([^/]+)/([^/]+)/(?:blob|raw)/"), "https://raw.githubusercontent.com/$1/$2/")
+        val base = normalizeRepoAsset(url).replace(Regex("^https://github\\.com/([^/]+)/([^/]+)/(?:blob|raw)/"), "https://raw.githubusercontent.com/$1/$2/")
         val tries = listOf(base, base.replace("/main/", "/master/"), base.replace("/master/", "/main/")).distinct()
-        var text: String? = null
+        var body: String? = null
         var used = base
         var last: Throwable? = null
         for (t in tries) {
-            try { text = httpGet(t).trim().removePrefix("\uFEFF").trim(); used = t; break } catch (e: Exception) { last = e }
+            try { body = repoGetRetry(t).trim().removePrefix("\uFEFF").trim(); used = t; break }
+            catch (e: Exception) { last = e }
         }
-        val body = text ?: error("Adrese ulaşılamadı: ${last?.message}")
-        if (body.startsWith("<")) error("Bu adres repo.json değil, web sayfası döndürdü")
-        val repo = if (body.startsWith("[")) JSONObject() else JSONObject(body)
+        val text = body ?: error("Repo adresine ulaşılamadı: ${last?.message}")
+        if (text.startsWith("<")) error("Bu adres repo.json değil, web sayfası döndürdü")
+        val repo = if (text.startsWith("[")) JSONObject() else JSONObject(text)
         val arrays = mutableListOf<JSONArray>()
-        var failed = 0
-        if (body.startsWith("[")) arrays.add(JSONArray(body))     // doğrudan plugins.json
+        val warnings = JSONArray()
+        if (text.startsWith("[")) arrays.add(JSONArray(text))
         else {
             val lists = repo.optJSONArray("pluginLists") ?: error("repo.json içinde pluginLists yok")
             for (i in 0 until lists.length()) {
-                runCatching {
-                    val link = URL(URL(used), lists.getString(i)).toString()
-                    arrays.add(JSONArray(httpGet(link).trim().removePrefix("\uFEFF")))
-                }.onFailure { failed++ }
+                val rawLink = lists.optString(i).trim()
+                if (rawLink.isBlank()) { warnings.put("Boş pluginLists girdisi ($i)"); continue }
+                val link = normalizeRepoAsset(runCatching { URL(URL(used), rawLink).toString() }.getOrDefault(rawLink))
+                try { arrays.add(JSONArray(repoGetRetry(link).trim().removePrefix("\uFEFF"))) }
+                catch (e: Exception) { warnings.put("${rawLink.take(180)}: ${e.message ?: "indirilemedi"}") }
             }
-            if (arrays.isEmpty() && failed > 0) error("Eklenti listesi indirilemedi ($failed liste)")
+            if (arrays.isEmpty() && warnings.length() > 0) error("Eklenti listeleri indirilemedi: ${warnings.length()} hata. ${warnings.optString(0)}")
         }
         val out = JSONArray()
-        for (arr in arrays) {
-            for (j in 0 until arr.length()) {
-                val p = arr.optJSONObject(j) ?: continue
-                if (p.optInt("status", 1) == 0) continue            // 0 = kapalı (Down)
-                p.put("repo", url)
-                out.put(p)
-            }
+        for (arr in arrays) for (j in 0 until arr.length()) {
+            val p = arr.optJSONObject(j) ?: continue
+            if (p.optInt("status", 1) == 0) continue
+            p.put("repo", url)
+            out.put(p)
         }
-        return JSONObject().put("name", repo.optString("name")).put("description", repo.optString("description")).put("plugins", out).toString()
+        return JSONObject().put("name", repo.optString("name")).put("description", repo.optString("description"))
+            .put("plugins", out).put("warnings", warnings).toString()
     }
 
     // ───────────────────────── KURULU EKLENTİLER ─────────────────────────
