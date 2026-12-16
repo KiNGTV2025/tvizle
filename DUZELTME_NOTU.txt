@@ -1,0 +1,7 @@
+ÜmitTV 40.3 paket notu
+
+Bu paket, mevcut Android kaynak projesini ve güncellenmiş tv-izle-arayuz-v40.3.html dosyasını birlikte içerir.
+
+HTML değişikliği: Lite / perf-lite / TV modunda oynatıcı yükleniyor çemberinin animasyonu kapatılmayacak; küçük kaynak yükleniyor göstergesi dönen çembere dönüştürüldü.
+
+Not: Android projesindeki MainActivity ana arayüzü REMOTE_URL üzerinden yükler. Bu nedenle yeni HTML dosyasının canlı sunucudaki arayüz dosyasının yerine de yayımlanması gerekir; ZIP içindeki HTML tek başına uzaktaki sayfayı değiştirmez.

@@ -423,8 +423,14 @@ object CsEngine {
         awaitInit()
         val arr = JSONArray()
         synchronized(loadLock) {
+            // dosya yolu → kurulu eklenti (sağlayıcının kaynağı)
+            val m = installedMap()
+            val byFile = HashMap<String, JSONObject>()
+            m.keys().forEach { k -> val o = m.getJSONObject(k); byFile[o.optString("file")] = o }
             APIHolder.allProviders.toList().forEach { a ->
-                arr.put(JSONObject().put("name", a.name).put("lang", a.lang).put("mainUrl", a.mainUrl)
+                val src = byFile[a.sourcePlugin]
+                arr.put(JSONObject().put("plugin", src?.optString("name") ?: "").put("repo", src?.optString("repo") ?: "")
+                    .put("name", a.name).put("lang", a.lang).put("mainUrl", a.mainUrl)
                     .put("hasMainPage", a.hasMainPage).put("types", JSONArray(a.supportedTypes.map { it.name })))
             }
         }
