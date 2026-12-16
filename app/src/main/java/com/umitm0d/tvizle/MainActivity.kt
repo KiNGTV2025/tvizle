@@ -139,7 +139,6 @@ open class MainActivity : Activity() {
         /** v17.8: ön plan bayrağını (mic_fg) sırayla ve ana iş parçacığını bekletmeden yazar. */
         private const val REQ_FILE = 4101
         private const val REQ_AUDIO = 4102
-        private const val REQ_VOICE_UI = 4110
         private const val REQ_STORAGE = 4103
         private const val REQ_WEB_MEDIA = 4104
         /** true yapılırsa basılan her tuşun kodu ekranda gösterilir (direksiyon tuşu teşhisi için). */
@@ -2029,7 +2028,6 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
     private var keyAt = 0L               // son asistan/ses tuşu basış zamanı (tuştan→mikrofon hazır gecikmesini ölçmek için)
     private var silentFails = 0          // üst üste "hiç ses gelmeyen" oturum sayısı
     private var sessStartAt = 0L
-    private var voiceUiSuppressUntil = 0L
 
     /** Olay günlüğü: Android/data/com.umitm0d.tvizle/files/speech_log.txt (+ logcat etiketi UmitSpeech). */
     private val speechLogExportTask = Runnable {
@@ -2135,28 +2133,6 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
         } catch (_: Throwable) {}
     }
 
-    /** Sistem ses tanıma penceresi (Google'ın kendi ekranı): kendi SpeechRecognizer'ımız üst üste ses alamazsa yedek yol. */
-    private fun startSpeechViaIntent(lang: String, maxAlt: Int): Boolean {
-        // TV kutularında üretici SpeechRecognizer servisi bulunmayabilir veya mikrofonu açamayabilir.
-        // Yerel tanıyıcı başarısız olduğunda standart ACTION_RECOGNIZE_SPEECH akışını son çare olarak kullan.
-        // Bu yol yalnızca servis yokluğu / gerçek başlatma hatası / tekrar denemeleri tükendiğinde çağrılır.
-        val tag = if (lang.length == 2) lang.lowercase() + "-" + lang.uppercase() else lang
-        val i = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE, tag)
-            putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, maxAlt.coerceIn(1, 5))
-            putExtra(RecognizerIntent.EXTRA_PROMPT, if (onTvDevice) "ÜmitStream komutunu söyleyin" else "Komutu söyleyin")
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, tag)
-        }
-        return try {
-            @Suppress("DEPRECATION")
-            startActivityForResult(i, REQ_VOICE_UI)
-            slog("sistem ses penceresi açıldı")
-            jsSR("start"); jsSR("audiostart")
-            true
-        } catch (e: Exception) { slog("sistem ses penceresi yok: ${e.javaClass.simpleName}"); false }
-    }
-
     /** Eski recognizer'ın servis bağlantısı kapanmadan yenisini açmak TV kutularında ERROR_CLIENT/BUSY veriyor
      *  (2. / 3. denemede "dinlemiyor" gibi). Bu yüzden eskisini yok edip kısa bir bekleme süresiyle yenisini başlatırız. */
     private fun startSpeech(lang: String, interim: Boolean, maxAlt: Int, attempt: Int = 0) {
@@ -2168,19 +2144,11 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
             return
         }
         if (!SpeechRecognizer.isRecognitionAvailable(this)) {
-            if (SystemClock.uptimeMillis() >= voiceUiSuppressUntil && startSpeechViaIntent(lang, maxAlt)) return
-            toast("Cihazda ses tanıma servisi yok (Google uygulaması / uyumlu ses tanıma servisi gerekli)")
+            slog("cihazda yerel SpeechRecognizer servisi bulunamadı; tek modal içinde hata döndürülüyor")
             jsSR("error", JSONObject().put("error", "service-not-allowed")); jsSR("end")
             return
         }
-        if (SystemClock.uptimeMillis() < voiceUiSuppressUntil) {   // sistem penceresi az önce iptal edildi: döngüye girme
-            jsSR("error", JSONObject().put("error", "aborted")); jsSR("end"); return
-        }
         prepareAudioForMic()
-        if (silentFails >= 3 && !onTvDevice) {
-            slog("üst üste $silentFails sessiz oturum → sistem ses penceresi deneniyor")
-            if (startSpeechViaIntent(lang, maxAlt)) return
-        }
         if (silentFails >= 2) slog("üst üste $silentFails sessiz oturum → tam sıfırlama")
         if (silentFails >= 2) destroyParked("tam sıfırlama")
         if (silentFails >= 2 && canKillVoiceServices()) killVoiceServices("üst üste $silentFails sessiz oturum")
@@ -2223,8 +2191,8 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
         var heard = false
         var rmsMax = -100f            // oturum boyunca görülen en yüksek mikrofon seviyesi (dB); hiç değişmiyorsa mikrofondan ses gelmiyor demektir
         sessStartAt = SystemClock.uptimeMillis()
-        slog("oturum başladı attempt=$attempt lang=$lang")
         val tag = if (lang.length == 2) lang.lowercase() + "-" + lang.uppercase() else lang
+        slog("oturum başladı attempt=$attempt lang=$lang locale=$tag maxAlt=${maxAlt.coerceIn(3, 5)} tv=$onTvDevice")
 
         r.setRecognitionListener(object : RecognitionListener {
             private fun live() = gen == recGen
@@ -2277,21 +2245,7 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
                     }, REC_COOLDOWN_MS + 250L)
                     return
                 }
-                // Ümit TV'deki VoiceActivity.err(): "ses algılanamadı" (6/7), ağ ve izin hataları dışındaki her hatada
-                // sistemin kendi ses penceresine düş (kendi tanıyıcımız bu cihazda çalışmıyor demektir).
-                val benign = e == SpeechRecognizer.ERROR_NO_MATCH || e == SpeechRecognizer.ERROR_SPEECH_TIMEOUT ||
-                        e == SpeechRecognizer.ERROR_NETWORK || e == SpeechRecognizer.ERROR_NETWORK_TIMEOUT ||
-                        e == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS
-                val tvFallbackError = onTvDevice && (e == SpeechRecognizer.ERROR_NO_MATCH ||
-                    e == SpeechRecognizer.ERROR_SPEECH_TIMEOUT || e == SpeechRecognizer.ERROR_AUDIO ||
-                    e == SpeechRecognizer.ERROR_CLIENT || e == SpeechRecognizer.ERROR_SERVER ||
-                    e == SpeechRecognizer.ERROR_SERVER_DISCONNECTED)
-                val phoneFallbackError = !onTvDevice && !benign
-                if (!gotAny && !heard && (tvFallbackError || phoneFallbackError) &&
-                    SystemClock.uptimeMillis() >= voiceUiSuppressUntil) {
-                    destroyRecognizer(sessionEnded = true)
-                    if (startSpeechViaIntent(lang, maxAlt)) return
-                }
+                // Hata aynı WebView modalına iletilir; Android'in ayrı tanıma penceresi kesinlikle açılmaz.
                 if (!heard && !gotAny && (e == SpeechRecognizer.ERROR_NO_MATCH || e == SpeechRecognizer.ERROR_SPEECH_TIMEOUT ||
                             e == SpeechRecognizer.ERROR_AUDIO || e == SpeechRecognizer.ERROR_RECOGNIZER_BUSY)) {
                     silentFails++
@@ -2319,16 +2273,26 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
 
         val i = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
             putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            // Türkçe'yi hem kesin dil hem tercih olarak belirt: TV'de de dil tercihi ekstralarını gönder.
             putExtra(RecognizerIntent.EXTRA_LANGUAGE, tag)
-            putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, interim)
-            putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, maxAlt.coerceIn(1, 5))
-            // v19.10: TV'de (Katniss servisi) fazladan ekstralar olmadan, SmartTube gibi yalın istek gönder
-            if (!onTvDevice) {
-                putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, packageName)
-                putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, tag)
-                putExtra("android.speech.extra.SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS", 1200)
-                putExtra("android.speech.extra.SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS", 1000)
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, tag)
+            putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
+            putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, maxAlt.coerceIn(3, 5))
+            // Mi Box'ta Google/Katniss servisi için ağ tabanlı Türkçe modeli tercih et.
+            putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, false)
+            putExtra("android.speech.extra.SPEECH_INPUT_MINIMUM_LENGTH_MILLIS", 700)
+            putExtra("android.speech.extra.SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS", 1100)
+            putExtra("android.speech.extra.SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS", 1650)
+            // Android 13+ destekliyorsa Türkçe kanal/komut sözlüğüyle tanımayı yönlendir.
+            if (Build.VERSION.SDK_INT >= 33) {
+                putStringArrayListExtra("android.speech.extra.BIASING_STRINGS", arrayListOf(
+                    "kanal aç", "sonraki kanal", "önceki kanal", "geri dön", "duraklat", "oynat", "devam et",
+                    "kaldığım yerden devam et", "ses aç", "ses kapat", "sesi yükselt", "sesi azalt",
+                    "TRT 1", "TRT Haber", "ATV", "Kanal D", "Show TV", "Star TV", "NOW TV", "TV8",
+                    "beIN Sports", "A Spor", "A Haber", "NTV", "CNN Türk", "HaberTürk", "Bloomberg HT"
+                ))
             }
+            if (!onTvDevice) putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, packageName)
         }
         // Kısa sistem bip'i mikrofon açılmadan ÖNCE çalınır. Böylece bip mikrofona
         // geri beslenmez ve kullanıcı bip biter bitmez konuşabilir.
@@ -2361,7 +2325,6 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
                 if (attempt < 2) {
                     uiHandler.postDelayed({ if (t == startToken) beginSpeech(lang, interim, maxAlt, attempt + 1) }, REC_COOLDOWN_MS + REC_DESTROY_DELAY_MS + 100L)
                 } else {
-                    if (onTvDevice && SystemClock.uptimeMillis() >= voiceUiSuppressUntil && startSpeechViaIntent(lang, maxAlt)) return@postDelayed
                     jsSR("error", JSONObject().put("error", "no-speech")); jsSR("end")
                 }
             }
@@ -2401,23 +2364,6 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
         }
         if (req == REQ_INSTALL_SRC) {
             checkPendingInstallResume(fromResult = true)
-            return
-        }
-        if (req == REQ_VOICE_UI) {
-            val l = data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)
-            val c = data?.getFloatArrayExtra(RecognizerIntent.EXTRA_CONFIDENCE_SCORES)
-            slog("sistem ses penceresi sonucu: res=$res n=${l?.size ?: 0}")
-            scheduleSpeechLogExport(500L)
-            if (res == RESULT_OK && !l.isNullOrEmpty()) {
-                silentFails = 0
-                val arr = JSONArray()
-                for (k in l.indices) arr.put(JSONObject().put("t", l[k]).put("c", (c?.getOrNull(k) ?: 0.9f).toDouble()))
-                jsSR("result", JSONObject().put("alts", arr).put("final", true))
-            } else {
-                voiceUiSuppressUntil = SystemClock.uptimeMillis() + 3000L
-                jsSR("error", JSONObject().put("error", "aborted"))
-            }
-            jsSR("end")
             return
         }
         @Suppress("DEPRECATION")
