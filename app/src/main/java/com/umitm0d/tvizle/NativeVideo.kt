@@ -704,7 +704,14 @@ class NativeVideo(
             } else {
                 val licenseUrl = drm.licenseUrl?.takeIf { it.startsWith("https://") || it.startsWith("http://") }
                     ?: throw IllegalArgumentException("DRM lisans adresi eksik veya geçersiz; erişim koruması aşılamaz")
-                HttpMediaDrmCallback(licenseUrl, http)
+                // Lisans sunucuları çoğu zaman yayın manifestinden farklı header ister.
+                // CS3 sağlayıcısının verdiği Cookie/Authorization/Origin/Referer gibi
+                // başlıkları lisans POST isteğine de açıkça aktar; değerleri loglama.
+                HttpMediaDrmCallback(licenseUrl, http).also { callback ->
+                    drmHeadersForLicense(csMeta?.headers ?: emptyMap()).forEach { (name, value) ->
+                        callback.setKeyRequestProperty(name, value)
+                    }
+                }
             }
             val manager = DefaultDrmSessionManager.Builder()
                 .setPlayClearSamplesWithoutKeys(true)
@@ -715,6 +722,18 @@ class NativeVideo(
             factory.setDrmSessionManagerProvider { manager }
         }
         return factory.createMediaSource(item.build())
+    }
+
+    /** DRM lisans isteğine aktarılabilecek güvenli sağlayıcı başlıkları. */
+    private fun drmHeadersForLicense(headers: Map<String, String>): Map<String, String> {
+        val blocked = setOf("host", "content-length", "connection", "transfer-encoding", "accept-encoding")
+        return headers.entries.mapNotNull { (name, value) ->
+            val key = name.trim()
+            val v = value.trim()
+            if (key.isEmpty() || v.isEmpty() || key.lowercase() in blocked ||
+                key.any { it <= ' ' || it == ':' } || v.any { it == '\r' || it == '\n' }) null
+            else key to v
+        }.toMap()
     }
 
     private fun parseDrmUuid(value: String): UUID {

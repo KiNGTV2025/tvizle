@@ -166,6 +166,24 @@ object CsEngine {
         return "https://raw.githubusercontent.com/${m.groupValues[1]}/${m.groupValues[2]}/${m.groupValues[3]}/${m.groupValues[4]}"
     }
 
+    /** Eklenti indirmelerinde geçici CDN/bağlantı hatalarına karşı sınırlı yeniden deneme. */
+    private fun pluginDownloadRetry(url: String, out: File) {
+        var last: Throwable? = null
+        for (attempt in 0..2) {
+            try {
+                if (out.exists()) out.delete()
+                httpDownloadTo(url, out)
+                if (!out.exists() || out.length() <= 0L) error("İndirilen eklenti dosyası boş")
+                return
+            } catch (t: Throwable) {
+                last = t
+                runCatching { out.delete() }
+                if (attempt < 2) Thread.sleep(400L * (attempt + 1))
+            }
+        }
+        throw IllegalStateException("Eklenti 3 denemede indirilemedi: ${last?.message ?: "bilinmeyen ağ hatası"}", last)
+    }
+
     /** Repo/alt liste isteklerinde kısa süreli GitHub/CDN hatalarına karşı sınırlı yeniden deneme. */
     private fun repoGetRetry(url: String, maxBytes: Int = 8_000_000): String {
         var last: Throwable? = null
@@ -253,7 +271,7 @@ object CsEngine {
         // 1) İndir (kilitsiz, geçici dosyaya)
         val tmp = File(appCtx.cacheDir, "cs3_" + safeName(internal) + "_" + System.nanoTime() + ".tmp")
         try {
-            httpDownloadTo(url, tmp)
+            pluginDownloadRetry(url, tmp)
             if (hasHash && want != sha256(tmp)) error("Dosya özeti uyuşmadı (bozuk indirme)")
             // 2) Yükle (kilitli, kısa)
             synchronized(loadLock) {
