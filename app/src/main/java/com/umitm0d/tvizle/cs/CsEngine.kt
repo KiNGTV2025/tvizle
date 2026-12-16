@@ -1,5 +1,7 @@
 package com.umitm0d.tvizle.cs
 
+import com.umitm0d.tvizle.DevicePerformance
+
 import android.content.Context
 import android.content.res.AssetManager
 import android.content.res.Resources
