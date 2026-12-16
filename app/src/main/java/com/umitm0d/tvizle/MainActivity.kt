@@ -139,6 +139,7 @@ open class MainActivity : Activity() {
         /** v17.8: ön plan bayrağını (mic_fg) sırayla ve ana iş parçacığını bekletmeden yazar. */
         private const val REQ_FILE = 4101
         private const val REQ_AUDIO = 4102
+        private const val REQ_SPEECH_INTENT = 4105
         private const val REQ_STORAGE = 4103
         private const val REQ_WEB_MEDIA = 4104
         /** true yapılırsa basılan her tuşun kodu ekranda gösterilir (direksiyon tuşu teşhisi için). */
@@ -1927,7 +1928,6 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
         @JavascriptInterface
         fun stopListening() {
             runOnUiThread {
-                if (cloudActive) { cloudStop = true; return@runOnUiThread }
                 val r = recognizer ?: return@runOnUiThread
                 if (!sessLive) { slog("stopListening yoksayıldı: oturum zaten bitti"); return@runOnUiThread }
                 val g = recGen
@@ -1997,7 +1997,6 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
         recGen++
         startToken++   // bekleyen (gecikmeli) bir başlatma varsa iptal et
         sessLive = false
-        cloudActive = false   // bulut kaydı recGen değişince kendiliğinden durur
         val r = recognizer
         recognizer = null
         if (r == null) return
@@ -2143,6 +2142,43 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
 
     /** Eski recognizer'ın servis bağlantısı kapanmadan yenisini açmak TV kutularında ERROR_CLIENT/BUSY veriyor
      *  (2. / 3. denemede "dinlemiyor" gibi). Bu yüzden eskisini yok edip kısa bir bekleme süresiyle yenisini başlatırız. */
+    /** TV Box yedeği: APK 1.9.0.5 ile aynı Android sistem ses tanıma akışı.
+     * SpeechRecognizer servisi yoksa veya TV servisi boş/hatalı sonuç verirse
+     * Android/Leanback uyumlu tanıma arayüzü açılır; ses hiçbir Worker'a gönderilmez. */
+    private var speechIntentPending = false
+    private fun launchSystemSpeechIntent(lang: String, maxAlt: Int, reason: String) {
+        if (speechIntentPending || isFinishing || isDestroyed) return
+        if (!hasAudioPerm()) {
+            pendingSpeech = { launchSystemSpeechIntent(lang, maxAlt, "izin sonrası") }
+            requestAudioPerm()
+            return
+        }
+        val tag = if (lang.length == 2) lang.lowercase() + "-" + lang.uppercase() else lang
+        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE, tag)
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, tag)
+            putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, maxAlt.coerceIn(1, 5))
+            putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false)
+            putExtra(RecognizerIntent.EXTRA_PROMPT, "Ümit TV – Sesli arama")
+        }
+        val handler = runCatching { packageManager.resolveActivity(intent, PackageManager.MATCH_DEFAULT_ONLY) }.getOrNull()
+        if (handler == null) {
+            slog("sistem ses tanıma arayüzü bulunamadı ($reason)")
+            jsSR("error", JSONObject().put("error", "service-not-allowed")); jsSR("end")
+            return
+        }
+        try {
+            speechIntentPending = true
+            slog("Android sistem ses tanıma yedeği açılıyor: $reason / $tag")
+            startActivityForResult(intent, REQ_SPEECH_INTENT)
+        } catch (t: Throwable) {
+            speechIntentPending = false
+            slog("sistem ses tanıma açılamadı: ${t.javaClass.simpleName} ${t.message}")
+            jsSR("error", JSONObject().put("error", "service-not-allowed")); jsSR("end")
+        }
+    }
+
     private fun startSpeech(lang: String, interim: Boolean, maxAlt: Int, attempt: Int = 0) {
         // İzin kontrolü servis kontrolünden önce: bazı TV Box'larda SpeechRecognizer servisi yoktur,
         // ama sistem RecognizerIntent yedeği kullanılabilir. İzin yoksa önce kullanıcıdan iste.
@@ -2152,18 +2188,10 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
             return
         }
         if (!SpeechRecognizer.isRecognitionAvailable(this)) {
-            // 39.3: Çoğu TV Box'ta (Allwinner/Amlogic/Rockchip, Google Arama yok) yerel tanıma servisi hiç bulunmaz.
-            // Eskiden burada doğrudan "izin yok" hatası dönüp sesli komut hiç çalışmıyordu; artık kendi kaydımız + Worker /stt.
-            if (cloudUsable()) {
-                slog("cihazda yerel SpeechRecognizer servisi yok → bulut tanıma (tv=$onTvDevice)")
-                prepareAudioForMic()
-                destroyParked("servis yok")
-                destroyRecognizer(immediate = true)
-                cloudListen(lang)
-                return
-            }
-            slog("cihazda yerel SpeechRecognizer servisi yok ve bulut tanıma kullanılamıyor")
-            jsSR("error", JSONObject().put("error", if (cloudSttNetErr) "network" else "audio-capture")); jsSR("end")
+            slog("yerel SpeechRecognizer servisi yok → Android sistem tanıma arayüzü")
+            destroyParked("servis yok")
+            destroyRecognizer(immediate = true)
+            launchSystemSpeechIntent(lang, maxAlt, "SpeechRecognizer kullanılamıyor")
             return
         }
         prepareAudioForMic()
@@ -2190,167 +2218,12 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
     private var noMatchStreak = 0
     private var lastNoMatchAt = 0L
 
-    // ───────── 39.2: Katniss boş dönerse bulut tanıma (kendi kaydımız → Worker /stt) ─────────
-    @Volatile private var cloudActive = false
-    @Volatile private var cloudStop = false      // kumanda/panel "durdur" dedi: eldeki sesi gönder
-    @Volatile private var cloudSttDead = false   // AudioRecord sessiz veya /stt yok: Katniss'e dön
-    @Volatile private var cloudDeadAt = 0L
-    @Volatile private var cloudSttNetErr = false
-    /** 39.3: Bulut yolu geçici bir hata (ağ kesintisi, tek sessiz kayıt) yüzünden oturum boyunca kapanmasın; 60 sn sonra yeniden denenir. */
-    private fun markCloudDead(net: Boolean) { cloudSttDead = true; cloudDeadAt = SystemClock.uptimeMillis(); cloudSttNetErr = net }
-    private fun cloudUsable(): Boolean {
-        if (!cloudSttDead) return true
-        if (SystemClock.uptimeMillis() - cloudDeadAt > 60_000L) { cloudSttDead = false; return true }
-        return false
-    }
-
-    private fun cloudListen(lang: String) {
-        val gen = recGen
-        cloudActive = true; cloudStop = false; sessLive = true
-        slog("bulut tanıma başladı")
-        Thread {
-            var err: String? = null
-            var text = ""
-            var rec: android.media.AudioRecord? = null
-            try {
-                val rate = 16000
-                val min = android.media.AudioRecord.getMinBufferSize(rate, android.media.AudioFormat.CHANNEL_IN_MONO, android.media.AudioFormat.ENCODING_PCM_16BIT)
-                // 39.3: TV Box mikrofonu/kumanda mikrofonu her kutuda aynı kaynaktan gelmez. VOICE_RECOGNITION sessizse MIC, o da olmazsa VOICE_COMMUNICATION denenir.
-                val srcs = intArrayOf(android.media.MediaRecorder.AudioSource.VOICE_RECOGNITION, android.media.MediaRecorder.AudioSource.MIC,
-                    android.media.MediaRecorder.AudioSource.VOICE_COMMUNICATION)
-                var srcIdx = 0
-                fun openRec(): android.media.AudioRecord? {
-                    while (srcIdx < srcs.size) {
-                        val r = try {
-                            android.media.AudioRecord(srcs[srcIdx], rate, android.media.AudioFormat.CHANNEL_IN_MONO,
-                                android.media.AudioFormat.ENCODING_PCM_16BIT, maxOf(min, 8192))
-                        } catch (_: Throwable) { null }
-                        if (r != null && r.state == android.media.AudioRecord.STATE_INITIALIZED) {
-                            try {
-                                r.startRecording()
-                                if (r.recordingState == android.media.AudioRecord.RECORDSTATE_RECORDING) { slog("bulut mikrofon kaynağı=${srcs[srcIdx]}"); return r }
-                            } catch (_: Throwable) {}
-                        }
-                        runCatching { r?.release() }
-                        srcIdx++
-                    }
-                    return null
-                }
-                var cur = openRec()
-                check(cur != null) { "AudioRecord açılamadı" }
-                rec = cur
-                uiHandler.post { if (gen == recGen) { jsSR("start"); jsSR("audiostart") } }
-                val pcm = java.io.ByteArrayOutputStream()
-                val buf = ShortArray(1600)            // 100 ms
-                var noise = 0.0; var frames = 0; var peak = 0.0; var voiced = 0; var quiet = 0
-                while (gen == recGen && !cloudStop && frames < 90) {
-                    val n = cur!!.read(buf, 0, buf.size)
-                    if (n <= 0) break
-                    var sum = 0.0
-                    for (i in 0 until n) { val v = buf[i].toInt(); sum += (v * v).toDouble(); pcm.write(v and 0xff); pcm.write((v shr 8) and 0xff) }
-                    val rms = Math.sqrt(sum / n)
-                    frames++
-                    if (rms > peak) peak = rms
-                    if (frames <= 3) noise = if (frames == 1) rms else minOf(noise, rms)
-                    // İlk 1 sn tamamen sessizse (sayısal sessizlik) bu kaynak kutuda ses vermiyor: sıradakine geç.
-                    if (frames == 10 && peak < 8.0 && srcIdx < srcs.size - 1) {
-                        slog("bulut kaynak ${srcs[srcIdx]} sessiz (tepe=${peak.toInt()}) → sıradaki kaynak")
-                        runCatching { cur!!.stop() }; runCatching { cur!!.release() }
-                        srcIdx++
-                        cur = openRec()
-                        if (cur == null) break
-                        rec = cur
-                        pcm.reset(); frames = 0; peak = 0.0; noise = 0.0; voiced = 0; quiet = 0
-                        continue
-                    }
-                    val th = (noise * 2.5).coerceIn(150.0, 2500.0)
-                    if (rms > th) { voiced++; quiet = 0; if (voiced == 2) uiHandler.post { if (gen == recGen) jsSR("speechstart") } }
-                    else if (voiced >= 2) quiet++
-                    if (quiet >= 10) break                     // konuşma bitti (1 sn sessizlik)
-                    if (voiced < 2 && frames >= 60) break      // hiç konuşma yok
-                }
-                runCatching { rec?.stop() }
-                slog("bulut kayıt: süre=${frames * 100}ms tepe=${peak.toInt()} konuşma=$voiced")
-                if (gen != recGen) return@Thread
-                uiHandler.post { if (gen == recGen) jsSR("speechend") }
-                if (peak < 60.0) { markCloudDead(false); err = "no-speech" }   // uygulamaya mikrofon sesi verilmiyor
-                else {
-                    val heardText = postStt(wav(boost(pcm.toByteArray()), rate), lang.take(2).lowercase())
-                    if (heardText == null) { markCloudDead(true); err = "network" }
-                    else if (heardText.isBlank()) err = "no-speech"
-                    else text = heardText
-                }
-            } catch (t: Throwable) {
-                slog("bulut tanıma hatası: ${t.javaClass.simpleName} ${t.message}")
-                markCloudDead(false); err = "audio-capture"
-            } finally {
-                runCatching { rec?.release() }
-            }
-            uiHandler.post {
-                if (gen != recGen) return@post
-                cloudActive = false; sessLive = false
-                if (err != null) jsSR("error", JSONObject().put("error", err))
-                else {
-                    lastNoMatchAt = SystemClock.uptimeMillis()   // bulut çalışıyor: sıradaki komut da buluttan
-                    slog("bulut sonuç alındı")
-                    jsSR("result", JSONObject().put("alts", JSONArray().put(JSONObject().put("t", text).put("c", 0.9))).put("final", true))
-                }
-                jsSR("end")
-                scheduleSpeechLogExport(500L)
-            }
-        }.start()
-    }
-
-    /** 39.3: Kumanda/TV mikrofonları çok kısık kayıt verir (tepe < ~3000); Whisper'a göndermeden önce en fazla 16x yükselt. */
-    private fun boost(pcm: ByteArray): ByteArray {
-        if (pcm.size < 4) return pcm
-        val bb = java.nio.ByteBuffer.wrap(pcm).order(java.nio.ByteOrder.LITTLE_ENDIAN)
-        var mx = 0
-        val cnt = pcm.size / 2
-        for (i in 0 until cnt) { val a = Math.abs(bb.getShort(i * 2).toInt()); if (a > mx) mx = a }
-        if (mx < 150 || mx > 9000) return pcm
-        val g = minOf(16.0, 14000.0 / mx)
-        if (g < 1.3) return pcm
-        for (i in 0 until cnt) bb.putShort(i * 2, (bb.getShort(i * 2) * g).toInt().coerceIn(-32768, 32767).toShort())
-        slog("bulut kayıt yükseltildi x${"%.1f".format(g)} (tepe=$mx)")
-        return pcm
-    }
-
-    private fun wav(pcm: ByteArray, rate: Int): ByteArray {
-        val h = java.nio.ByteBuffer.allocate(44).order(java.nio.ByteOrder.LITTLE_ENDIAN)
-        h.put("RIFF".toByteArray()).putInt(36 + pcm.size).put("WAVEfmt ".toByteArray()).putInt(16)
-        h.putShort(1).putShort(1).putInt(rate).putInt(rate * 2).putShort(2).putShort(16)
-        h.put("data".toByteArray()).putInt(pcm.size)
-        return h.array() + pcm
-    }
-
-    /** null = hiçbir Worker /stt vermedi; boş metin = ses anlaşılamadı. */
-    private fun postStt(audio: ByteArray, lang: String): String? {
-        val key = if (UPDATE_WORKER_KEY.isNotBlank()) "&k=" + UPDATE_WORKER_KEY else ""
-        for (base in WORKER_URLS) {
-            var c: HttpURLConnection? = null
-            try {
-                c = URL("$base/stt?lang=$lang$key").openConnection() as HttpURLConnection
-                c.connectTimeout = 5000; c.readTimeout = 12000; c.requestMethod = "POST"; c.doOutput = true
-                c.setRequestProperty("Content-Type", "audio/wav")
-                c.outputStream.use { it.write(audio) }
-                if (c.responseCode == 200) {
-                    val o = JSONObject(c.inputStream.bufferedReader(Charsets.UTF_8).readText())
-                    if (o.has("text")) return o.getString("text").trim().trimEnd('.', '!', '?')
-                }
-                slog("stt http=${c.responseCode}")
-            } catch (t: Throwable) {
-                slog("stt ağ hatası: ${t.javaClass.simpleName}")
-            } finally { c?.disconnect() }
-        }
-        return null
-    }
+    // TV Box ses tanıma yedeği artık Android'in sistem/Leanback arayüzüdür.
+    // Uygulama içi AudioRecord + Worker /stt yolu bilerek kaldırıldı.
 
     private fun beginSpeech(lang: String, interim: Boolean, maxAlt: Int, attempt: Int) {
         val gen = recGen
         if (noMatchStreak > 0 && SystemClock.uptimeMillis() - lastNoMatchAt > 90_000L) noMatchStreak = 0
-        // 39.2: Katniss bu kutuda boş sonuç verdiyse sıradaki deneme bulut tanımayla yapılır.
-        if (onTvDevice && noMatchStreak > 0 && cloudUsable()) { cloudListen(lang); return }
         val variant = if (onTvDevice) noMatchStreak % 3 else 0
         // TV Box'ta ilk denemeden itibaren varsayılan dışındaki kurulu tanıma servislerini de keşfet.
         // Telefonda eski davranış korunur: iki sessiz oturumdan sonra alternatif servis rotasyonu.
@@ -2422,16 +2295,16 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
                     noMatchStreak++; lastNoMatchAt = SystemClock.uptimeMillis()
                     slog("boş sonuç (kod 7) → sonraki deneme varyantı=${noMatchStreak % 3}")
                 }
-                // 39.3: TV'de yerel tanıyıcı sonuç vermeden hata verdiyse (7/9/5/3/8/6) kullanıcıdan "tekrar dene" beklemeden
-                // aynı dinleme penceresinde kendi kaydımız + Worker /stt ile devam et. Yalnızca bir kez (bulut oturumu bu yola girmez).
-                if (onTvDevice && !gotAny && cloudUsable() && !cloudActive &&
-                    (e == SpeechRecognizer.ERROR_NO_MATCH || e == SpeechRecognizer.ERROR_SPEECH_TIMEOUT || e == SpeechRecognizer.ERROR_AUDIO ||
-                        e == SpeechRecognizer.ERROR_CLIENT || e == SpeechRecognizer.ERROR_RECOGNIZER_BUSY || e == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS)) {
-                    noMatchStreak = maxOf(noMatchStreak, 1); lastNoMatchAt = SystemClock.uptimeMillis()
-                    slog("TV: yerel tanıma kod=$e → aynı pencerede bulut tanımaya geçiliyor")
+                // TV Box'ta yerel servis boş/hatalı dönerse Worker yerine Android'in
+                // kendi tanıma arayüzüne geç. Bu, APK 1.9.0.5'teki sistem/Leanback yoludur.
+                if (onTvDevice && !gotAny && !speechIntentPending &&
+                    (e == SpeechRecognizer.ERROR_NO_MATCH || e == SpeechRecognizer.ERROR_SPEECH_TIMEOUT ||
+                        e == SpeechRecognizer.ERROR_AUDIO || e == SpeechRecognizer.ERROR_CLIENT ||
+                        e == SpeechRecognizer.ERROR_RECOGNIZER_BUSY || e == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS)) {
+                    slog("TV: yerel tanıma kod=$e → Android sistem tanıma yedeği")
                     destroyRecognizer(sessionEnded = true)
                     val t = startToken
-                    uiHandler.postDelayed({ if (t == startToken) cloudListen(lang) }, REC_COOLDOWN_MS + 250L)
+                    uiHandler.postDelayed({ if (t == startToken) launchSystemSpeechIntent(lang, maxAlt, "yerel tanıma kodu $e") }, REC_COOLDOWN_MS + 250L)
                     return
                 }
                 scheduleSpeechLogExport(500L)
@@ -2572,6 +2445,29 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
 
     @Deprecated("Deprecated in Java")
     override fun onActivityResult(req: Int, res: Int, data: Intent?) {
+        if (req == REQ_SPEECH_INTENT) {
+            speechIntentPending = false
+            if (res == Activity.RESULT_OK && data != null) {
+                val matches = data.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS).orEmpty()
+                    .map { it.trim() }.filter { it.isNotEmpty() }.take(5)
+                if (matches.isNotEmpty()) {
+                    val alts = JSONArray()
+                    matches.forEachIndexed { index, value ->
+                        alts.put(JSONObject().put("t", value).put("c", if (index == 0) 0.95 else 0.75))
+                    }
+                    jsSR("start"); jsSR("audiostart")
+                    jsSR("result", JSONObject().put("alts", alts).put("final", true))
+                    jsSR("end")
+                    slog("Android sistem ses tanıma sonucu alındı (${matches.size} alternatif)")
+                } else {
+                    jsSR("error", JSONObject().put("error", "no-speech")); jsSR("end")
+                }
+            } else {
+                jsSR("error", JSONObject().put("error", "aborted")); jsSR("end")
+                slog("Android sistem ses tanıma kullanıcı tarafından kapatıldı")
+            }
+            return
+        }
         if (req == REQ_FILE) {
             val r = WebChromeClient.FileChooserParams.parseResult(res, data)
             finishFile(r)
