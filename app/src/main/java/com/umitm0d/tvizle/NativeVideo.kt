@@ -1443,7 +1443,13 @@ class NativeVideo(
         val c = CarMainActivity.current ?: return false
         return !c.isFinishing && !c.isDestroyed
     }
-    private fun applyVolume(p: ExoPlayer) { p.volume = if (muted || appMuted || yieldToCar()) 0f else (curve(volume) * appCurve(appGain)).coerceIn(0f, 1f) }
+    /** 39.1: TV kutusunda ses seviyesini tek yerden (sayfadaki ses penceresi → volume) yönet. Eski sürümlerden kalan kayıtlı app_gain
+     *  (örn. %50) sayfadaki %100'ün üstüne ikinci kez çarpılıp "kumandada en yüksek seste bile kısık" sesin nedeni oluyordu. */
+    private val tvBox: Boolean by lazy { runCatching { DecoderTweaks.isTv(act) }.getOrDefault(false) }
+    private fun applyVolume(p: ExoPlayer) {
+        val appPart = if (tvBox) 1f else appCurve(appGain)
+        p.volume = if (muted || appMuted || yieldToCar()) 0f else (curve(volume) * appPart).coerceIn(0f, 1f)
+    }
 
     // ───────────── Uygulama ses seviyesi (kumanda ses +/-/sessiz) + ses yükseltici ─────────────
     private val appPrefs by lazy { act.getSharedPreferences("umit_audio", android.content.Context.MODE_PRIVATE) }
@@ -1464,7 +1470,12 @@ class NativeVideo(
             return if (isTv) 0 else 800
         }
 
-    init { appGain = appPrefs.getFloat("app_gain", 1f).coerceIn(0f, 1f); synchronized(instances) { instances.add(this) } }
+    init {
+        appGain = appPrefs.getFloat("app_gain", 1f).coerceIn(0f, 1f)
+        // 39.1: TV kutusunda eski kayıtlı seviyeyi sıfırla (artık TV'de kullanılmıyor; bkz. applyVolume).
+        if (runCatching { DecoderTweaks.isTv(act) }.getOrDefault(false) && appGain < 1f) { appGain = 1f; appPrefs.edit().putFloat("app_gain", 1f).apply() }
+        synchronized(instances) { instances.add(this) }
+    }
 
     fun appVolumePct(): Int = if (appMuted) 0 else Math.round(appGain * 100f)
     fun isAppMuted(): Boolean = appMuted

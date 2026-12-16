@@ -2167,8 +2167,15 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
         }
     }
 
+    /** 39.1: TV (Katniss) "konuşma algılandı ama sonuç boş (kod 7)" verirse sıradaki denemede istek varyantı değişir
+     *  (0 = sade istek, 1 = ara sonuçsuz + tek sonuç + bip yok, 2 = web arama modeli). Başarılı sonuçta sıfırlanır. */
+    private var noMatchStreak = 0
+    private var lastNoMatchAt = 0L
+
     private fun beginSpeech(lang: String, interim: Boolean, maxAlt: Int, attempt: Int) {
         val gen = recGen
+        if (noMatchStreak > 0 && SystemClock.uptimeMillis() - lastNoMatchAt > 90_000L) noMatchStreak = 0
+        val variant = if (onTvDevice) noMatchStreak % 3 else 0
         // TV Box'ta ilk denemeden itibaren varsayılan dışındaki kurulu tanıma servislerini de keşfet.
         // Telefonda eski davranış korunur: iki sessiz oturumdan sonra alternatif servis rotasyonu.
         val svcs = if (onTvDevice || silentFails >= 2) recServices() else emptyList()
@@ -2192,7 +2199,7 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
         var rmsMax = -100f            // oturum boyunca görülen en yüksek mikrofon seviyesi (dB); hiç değişmiyorsa mikrofondan ses gelmiyor demektir
         sessStartAt = SystemClock.uptimeMillis()
         val tag = if (lang.length == 2) lang.lowercase() + "-" + lang.uppercase() else lang
-        slog("oturum başladı attempt=$attempt lang=$lang locale=$tag maxAlt=${maxAlt.coerceIn(3, 5)} tv=$onTvDevice")
+        slog("oturum başladı attempt=$attempt lang=$lang locale=$tag maxAlt=${maxAlt.coerceIn(3, 5)} tv=$onTvDevice varyant=$variant")
 
         r.setRecognitionListener(object : RecognitionListener {
             private fun live() = gen == recGen
@@ -2216,7 +2223,7 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
                 sessLive = false
                 slog("sonuç: ${a.length()} alternatif")
                 scheduleSpeechLogExport(500L)
-                if (a.length() > 0) { silentFails = 0; jsSR("result", JSONObject().put("alts", a).put("final", true)) }
+                if (a.length() > 0) { silentFails = 0; noMatchStreak = 0; jsSR("result", JSONObject().put("alts", a).put("final", true)) }
                 jsSR("end")
                 releaseRecognizer(r, gen)   // işi biten dinleyiciyi hemen kapat: arkada ikinci bir dinleyici kalmasın
             }
@@ -2224,6 +2231,10 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
                 if (!live()) return
                 sessLive = false
                 slog("hata kodu=$e heard=$heard ready=$ready gotAny=$gotAny rmsMax=$rmsMax " + micDiag())
+                if (onTvDevice && heard && !gotAny && e == SpeechRecognizer.ERROR_NO_MATCH) {
+                    noMatchStreak++; lastNoMatchAt = SystemClock.uptimeMillis()
+                    slog("boş sonuç (kod 7) → sonraki deneme varyantı=${noMatchStreak % 3}")
+                }
                 scheduleSpeechLogExport(500L)
                 // v20.5: hiç ses gelmedi (rms hep -2) → Katniss mikrofon yolu takılmış. Süreci sıfırla, kullanıcıya hata göstermeden bir kez daha dene.
                 if (!heard && !gotAny && rmsMax <= -1.5f && attempt == 0 && canKillVoiceServices() &&
@@ -2272,19 +2283,23 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
         })
 
         val i = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-            // Türkçe'yi hem kesin dil hem tercih olarak belirt: TV'de de dil tercihi ekstralarını gönder.
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL,
+                if (variant == 2) RecognizerIntent.LANGUAGE_MODEL_WEB_SEARCH else RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
             putExtra(RecognizerIntent.EXTRA_LANGUAGE, tag)
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, tag)
-            putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
-            putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, maxAlt.coerceIn(3, 5))
-            // Mi Box'ta Google/Katniss servisi için ağ tabanlı Türkçe modeli tercih et.
-            putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, false)
-            putExtra("android.speech.extra.SPEECH_INPUT_MINIMUM_LENGTH_MILLIS", 700)
-            putExtra("android.speech.extra.SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS", 1100)
-            putExtra("android.speech.extra.SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS", 1650)
-            // Android 13+ destekliyorsa Türkçe kanal/komut sözlüğüyle tanımayı yönlendir.
-            if (Build.VERSION.SDK_INT >= 33) {
+            // 39.1: TV'de (Katniss) yalnızca temel ekstralar gönderilir. Ek ipuçları (sessizlik süreleri, tercih/çevrimdışı bayrakları,
+            // önyargı sözlüğü) Mi Box'ta "duydu ama sonuç boş (kod 7)" hatasıyla aynı sürümlerde görüldü; telefonda eski davranış korunur.
+            if (!onTvDevice) putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, tag)
+            putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, variant != 1)
+            putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, if (variant == 1) 1 else maxAlt.coerceIn(3, 5))
+            if (!onTvDevice) {
+                // Telefonda Google servisi için ağ tabanlı Türkçe modeli tercih et.
+                putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, false)
+                putExtra("android.speech.extra.SPEECH_INPUT_MINIMUM_LENGTH_MILLIS", 700)
+                putExtra("android.speech.extra.SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS", 1100)
+                putExtra("android.speech.extra.SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS", 1650)
+            }
+            // Android 13+ destekliyorsa Türkçe kanal/komut sözlüğüyle tanımayı yönlendir (yalnız telefon/tablet).
+            if (!onTvDevice && Build.VERSION.SDK_INT >= 33) {
                 putStringArrayListExtra("android.speech.extra.BIASING_STRINGS", arrayListOf(
                     "kanal aç", "sonraki kanal", "önceki kanal", "geri dön", "duraklat", "oynat", "devam et",
                     "kaldığım yerden devam et", "ses aç", "ses kapat", "sesi yükselt", "sesi azalt",
@@ -2308,6 +2323,7 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
             }
         }
         try {
+            if (variant == 1) throw IllegalStateException("bip atlandı (TV varyant 1)")   // bip mikrofon yolunu etkiliyorsa elemek için
             val tone = android.media.ToneGenerator(android.media.AudioManager.STREAM_MUSIC, 45)
             tone.startTone(android.media.ToneGenerator.TONE_PROP_BEEP, 85)
             uiHandler.postDelayed({ runCatching { tone.release() } }, 180L)

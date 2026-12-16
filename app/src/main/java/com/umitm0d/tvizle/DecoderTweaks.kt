@@ -141,7 +141,9 @@ object DecoderTweaks {
             ): AudioSink? {
                 // 34.1: Sade ses yolu (Vavoo_Stream gibi): telefon/tablet/TV'de ek işlemci, hız parametresi ve
                 // ses saati kaydırması yok; ExoPlayer'ın kendi senkronu kullanılır. Araç yolu aşağıda aynen kalır.
-                if (ctx !is CarMainActivity)
+                // 39.1: TV kutusu bu sade yoldan ÇIKARILDI. Sade yolda hiç kazanç yoktu: kısık seviyeli IPTV yayınları kumandada en
+                // yüksek seste bile kısık kalıyordu. TV kutusu aşağıda RMS tabanlı otomatik kazançla (konuşması kısık yayını da yükseltir) çalışır.
+                if (ctx !is CarMainActivity && !isTv(context))
                     return super.buildAudioSink(context, enableFloatOutput, enableAudioOutputPlaybackParameters)
                 // 30.2: Tüm cihazlarda çızırtısız otomatik kazanç (AutoGainProcessor). Kazanç PCM'de, oynatıcı
                 // sesinden ÖNCE uygulanır; kumanda/uygulama ses +/- yine sesi kısıp açar.
@@ -167,7 +169,8 @@ object DecoderTweaks {
                 if (isTv(context)) return AvSyncAudioSink(ctx, DefaultAudioSink.Builder(context)
                     .setEnableFloatOutput(enableFloatOutput)
                     .setEnableAudioOutputPlaybackParameters(enableAudioOutputPlaybackParameters)
-                    .setAudioProcessors(fxChain(AutoGainProcessor(4f)))
+                    // 39.1: eski tepe tabanlı 4x yerine ses yüksekliği (RMS) tabanlı kazanç: 8x'e kadar, tepeyi yumuşak sınırlayıcı yuvarlar.
+                    .setAudioProcessors(fxChain(AutoGainProcessor(8f, 0.20f, 1.4f)))
                     .build())
                 // 28.1: Araçta sade yol: float çıkış ve AudioTrack hız parametreleri kapalı.
                 if (ctx is CarMainActivity) return AvSyncAudioSink(ctx, DefaultAudioSink.Builder(context)
