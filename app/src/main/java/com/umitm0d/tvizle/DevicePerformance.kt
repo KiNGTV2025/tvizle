@@ -16,6 +16,25 @@ object DevicePerformance {
         return r
     }
 
+    /**
+     * Concurrent video decoders are the largest avoidable load on small TV boxes.
+     * Keep multi-view useful, but do not let 1 GB / dual-core devices start four
+     * independent ExoPlayer instances at once.
+     */
+    fun maxGridPlayers(context: Context): Int {
+        val am = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
+        val mi = ActivityManager.MemoryInfo()
+        runCatching { am?.getMemoryInfo(mi) }
+        val totalRam = mi.totalMem
+        val memoryClass = am?.memoryClass ?: 128
+        val cores = Runtime.getRuntime().availableProcessors().coerceAtLeast(1)
+        return when {
+            totalRam in 1L until (1_500L * 1024L * 1024L) || memoryClass <= 96 || cores <= 2 -> 1
+            isLowEnd(context) -> 2
+            else -> 4
+        }
+    }
+
     private fun compute(context: Context): Boolean {
         val am = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
         val memory = ActivityManager.MemoryInfo()

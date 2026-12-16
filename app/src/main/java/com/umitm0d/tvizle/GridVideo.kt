@@ -71,6 +71,7 @@ class GridVideo(
     private val handler = Handler(Looper.getMainLooper())
     private val cells = arrayOfNulls<Cell>(MAX_CELLS)
     val hasActiveCells: Boolean get() = cells.any { it?.loaded == true }
+    private val playerLimit by lazy { DevicePerformance.maxGridPlayers(act).coerceIn(1, MAX_CELLS) }
 
     private fun cell(i: Int): Cell? {
         if (i < 0 || i >= MAX_CELLS) return null
@@ -151,9 +152,6 @@ class GridVideo(
             .setMaxVideoSize(Int.MAX_VALUE, Int.MAX_VALUE)
             .setPreferredAudioLanguage("tr")
             .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
-            // Çoklu ekran hücreleri varsayılan olarak sessizdir. Ses dekoderini de kapat;
-            // dört ayrı akışın gereksiz PCM/AudioTrack yükü ana oynatıcıyı zorlamasın.
-            .setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, c.muted)
             .build()
         p.addListener(object : Player.Listener {
             override fun onPlaybackStateChanged(state: Int) {
@@ -261,6 +259,14 @@ class GridVideo(
 
     // ───────────── Sayfadan gelen komutlar (ana iş parçacığı) ─────────────
     fun load(i: Int, url: String, ua: String, ref: String, kind: String) {
+        if (i !in 0 until MAX_CELLS) return
+        val existing = cells[i]
+        val activeOthers = cells.count { it?.loaded == true && it !== existing }
+        if (existing?.loaded != true && activeOthers >= playerLimit) {
+            send(i, JSONObject().put("t", "er").put("c", -4)
+                .put("m", "Bu cihazda aynı anda en fazla $playerLimit çoklu ekran kanalı açılabilir"))
+            return
+        }
         val c = cell(i) ?: return
         val p = ensurePlayer(i, c)
         // Çoklu ekran kutuları WebView'in saydam katmanlarıyla üst üste geldiği için
@@ -373,12 +379,7 @@ class GridVideo(
     fun mute(i: Int, muted: Boolean) {
         val c = cell(i) ?: return
         c.muted = muted
-        c.player?.let { p ->
-            p.volume = if (muted) 0f else 1f
-            p.trackSelectionParameters = p.trackSelectionParameters.buildUpon()
-                .setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, muted)
-                .build()
-        }
+        c.player?.volume = if (muted) 0f else 1f
     }
 
     fun stop(i: Int) {
@@ -515,8 +516,8 @@ class GridVideo(
 
     private fun rebuildSoftware(i: Int, c: Cell) {
         val old = c.player ?: return
-        // İlk kare gelmediyse sonraki kurulumda yazılım dekoderlerini öne al.
-        // Önceki sürüm burada tercihi değiştirmediği için aynı donanım dekoderini tekrar deniyordu.
+        // First-frame recovery: explicitly prefer software codecs for this cell only.
+        // Hardware remains the default for every normal playback session.
         c.preferSw = true
         c.player = null
         old.release()

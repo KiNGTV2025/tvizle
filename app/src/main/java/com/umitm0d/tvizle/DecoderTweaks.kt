@@ -131,13 +131,14 @@ object DecoderTweaks {
     private fun fxChain(gain: AutoGainProcessor): Array<androidx.media3.common.audio.AudioProcessor> =
         arrayOf(UmitAudioFxProcessor(), gain)
 
-    /** 40.1: Kısa AudioTrack besleme dalgalanmalarına karşı PCM tamponu 3–5 sn aralığında tutulur.
-     *  Bu yalnızca kısa zamanlayıcı/iş parçacığı gecikmelerini emebilir; ağ kesintisini veya sürekli CPU darboğazını çözmez.
-     *  Stereo 16-bit PCM'de 5 sn yaklaşık 1 MB ek bellek kullanır. */
+    /** 39.5: "Ses tamponu yetişemedi: 500ms / besleme gecikmesi 552ms" düzeltmesi.
+     *  Varsayılan AudioTrack tamponu ~500 ms; zayıf TV kutusunda oynatma iş parçacığı (ses işlemcileri + dekoder + GC)
+     *  500 ms'den uzun beslenemeyince ses boşalıp kesiliyordu. Tampon 1–2 sn'ye çıkarıldı: kısa takılmalar duyulmadan emilir.
+     *  Bellek maliyeti ihmal edilebilir (stereo 16 bit ≈ 190 KB/sn). Kanal değişiminde flush anlıktır, gecikme eklemez. */
     @OptIn(UnstableApi::class)
     private fun bigAudioBuffer() = androidx.media3.exoplayer.audio.DefaultAudioTrackBufferSizeProvider.Builder()
-        .setMinPcmBufferDurationUs(3_000_000)
-        .setMaxPcmBufferDurationUs(5_000_000)
+        .setMinPcmBufferDurationUs(2_000_000)
+        .setMaxPcmBufferDurationUs(3_000_000)
         .setPcmBufferMultiplicationFactor(6)
         .build()
 
