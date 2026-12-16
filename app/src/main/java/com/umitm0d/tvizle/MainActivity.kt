@@ -172,7 +172,7 @@ open class MainActivity : Activity() {
             return String(c.doFinal(ct), Charsets.UTF_8)
         }
         /** SpeechRecognizer yok edildikten sonra yenisini açmadan önce beklenecek süre (ms). */
-        private const val REC_COOLDOWN_MS = 2000L   // v19.7: 900→2000 (Matrix Pro: art arda aç/kapa mikrofonu kilitliyor)
+        private const val REC_COOLDOWN_MS = 250L    // 38.2.1: kısa servis aralığı; destroy gecikmesi ayrıca korunur
         /** v14.6: false = çalışan v22 APK gibi her komutta yeni tanıyıcı; true = v14.5'in park/yeniden kullanma denemesi. */
         private const val REC_REUSE = false
         /** destroy() öncesi cancel()'ın Google ses servisine ulaşması için beklenen süre (ms). */
@@ -2151,10 +2151,15 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
         if (silentFails >= 2) slog("üst üste $silentFails sessiz oturum → tam sıfırlama")
         if (silentFails >= 2) destroyParked("tam sıfırlama")
         if (silentFails >= 2 && canKillVoiceServices()) killVoiceServices("üst üste $silentFails sessiz oturum")
+        // Boş recognizer için destroyRecognizer bekleme üretmez. Son gerçek destroy
+        // işleminden sonra yalnızca kısa servis-soğuma süresi korunur.
+        val hasParkedRecognizer = keepRec != null
         destroyRecognizer(immediate = true)
         val token = startToken
-        val wait = (lastRecDestroyAt + REC_COOLDOWN_MS - SystemClock.uptimeMillis()).coerceIn(0L, REC_COOLDOWN_MS + REC_DESTROY_DELAY_MS)
+        val wait = if (hasParkedRecognizer) 0L else
+            (lastRecDestroyAt + REC_COOLDOWN_MS - SystemClock.uptimeMillis()).coerceIn(0L, REC_COOLDOWN_MS + REC_DESTROY_DELAY_MS)
         if (wait > 0L) {
+            slog("önceki tanıyıcı kapanışı için ${wait}ms bekleniyor")
             uiHandler.postDelayed({ if (token == startToken) beginSpeech(lang, interim, maxAlt, attempt) }, wait)
         } else {
             beginSpeech(lang, interim, maxAlt, attempt)
@@ -2290,12 +2295,26 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
                 putExtra("android.speech.extra.SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS", 1000)
             }
         }
+        // Kısa sistem bip'i mikrofon açılmadan ÖNCE çalınır. Böylece bip mikrofona
+        // geri beslenmez ve kullanıcı bip biter bitmez konuşabilir.
+        val startListeningNow = {
+            if (gen == recGen && recognizer === r) {
+                try {
+                    r.startListening(i)
+                } catch (e: Exception) {
+                    slog("startListening hata: ${e.javaClass.simpleName}")
+                    destroyRecognizer()
+                    jsSR("error", JSONObject().put("error", "service-not-allowed")); jsSR("end")
+                }
+            }
+        }
         try {
-            r.startListening(i)
-        } catch (e: Exception) {
-            destroyRecognizer()
-            jsSR("error", JSONObject().put("error", "service-not-allowed")); jsSR("end")
-            return
+            val tone = android.media.ToneGenerator(android.media.AudioManager.STREAM_MUSIC, 45)
+            tone.startTone(android.media.ToneGenerator.TONE_PROP_BEEP, 85)
+            uiHandler.postDelayed({ runCatching { tone.release() } }, 180L)
+            uiHandler.postDelayed({ startListeningNow() }, 120L)
+        } catch (_: Throwable) {
+            startListeningNow()
         }
         // Bekçi: servis bağlantısı takılırsa (onReadyForSpeech hiç gelmezse) oturumu temiz kapatıp bir kez daha dene
         uiHandler.postDelayed({
