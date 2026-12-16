@@ -2348,7 +2348,8 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
         val variant = if (onTvDevice) noMatchStreak % 3 else 0
         // TV Box'ta ilk denemeden itibaren varsayılan dışındaki kurulu tanıma servislerini de keşfet.
         // Telefonda eski davranış korunur: iki sessiz oturumdan sonra alternatif servis rotasyonu.
-        val svcs = if (onTvDevice || silentFails >= 2) recServices() else emptyList()
+        // 39.3: TV'de de ilk oturum sistemin VARSAYILAN servisiyle başlar (36.x'te çalışan davranış). Açık bileşen seçimi kutularda boş/hatalı dönüyordu.
+        val svcs = if (silentFails >= 2) recServices() else emptyList()
         // Kotlin % negatif kalabilir: TV'de ilk oturum silentFails=0 iken (0-2)%n negatifti
         // ve bazı kutularda tanıyıcı başlamadan IndexOutOfBoundsException oluşuyordu.
         val serviceIndex = if (silentFails >= 2) Math.floorMod(silentFails - 2, svcs.size.coerceAtLeast(1))
@@ -2515,7 +2516,7 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
             }
         }
         try {
-            if (variant == 1) throw IllegalStateException("bip atlandı (TV varyant 1)")   // bip mikrofon yolunu etkiliyorsa elemek için
+            if (onTvDevice || variant == 1) throw IllegalStateException("bip atlandı (TV: 36.x'te bip yoktu, mikrofon yolunu etkiliyor)")   // bip mikrofon yolunu etkiliyorsa elemek için
             val tone = android.media.ToneGenerator(android.media.AudioManager.STREAM_MUSIC, 45)
             tone.startTone(android.media.ToneGenerator.TONE_PROP_BEEP, 85)
             uiHandler.postDelayed({ runCatching { tone.release() } }, 180L)
