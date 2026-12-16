@@ -132,6 +132,22 @@ export default {
     try {
       if (u.pathname === '/epg') return await epg(u);
 
+      // Sesli komut: TV Box'ta Google tanıyıcı boş dönerse uygulama kaydı buraya yollar.
+      if (u.pathname === '/stt' && req.method === 'POST') {
+        if (!env.AI) return json({ error: 'AI bağlı değil' }, 501);
+        if (Number(req.headers.get('content-length') || 0) > 400000) return json({ error: 'ses çok uzun' }, 413);
+        const bytes = new Uint8Array(await req.arrayBuffer());
+        if (bytes.length > 400000) return json({ error: 'ses çok uzun' }, 413);
+        let bin = '';
+        for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+        const out = await env.AI.run('@cf/openai/whisper-large-v3-turbo', {
+          audio: btoa(bin),
+          language: u.searchParams.get('lang') || 'tr',
+          vad_filter: true,
+        });
+        return json({ text: out.text || '' });
+      }
+
       if (u.pathname === '/latest') {
         const r = await latestRelease(env);
         const k = env.APP_KEY ? '?k=' + encodeURIComponent(env.APP_KEY) : '';

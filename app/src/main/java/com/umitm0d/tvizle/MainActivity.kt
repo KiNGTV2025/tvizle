@@ -1921,6 +1921,7 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
         @JavascriptInterface
         fun stopListening() {
             runOnUiThread {
+                if (cloudActive) { cloudStop = true; return@runOnUiThread }
                 val r = recognizer ?: return@runOnUiThread
                 if (!sessLive) { slog("stopListening yoksayıldı: oturum zaten bitti"); return@runOnUiThread }
                 val g = recGen
@@ -1990,6 +1991,7 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
         recGen++
         startToken++   // bekleyen (gecikmeli) bir başlatma varsa iptal et
         sessLive = false
+        cloudActive = false   // bulut kaydı recGen değişince kendiliğinden durur
         val r = recognizer
         recognizer = null
         if (r == null) return
@@ -2172,9 +2174,112 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
     private var noMatchStreak = 0
     private var lastNoMatchAt = 0L
 
+    // ───────── 39.2: Katniss boş dönerse bulut tanıma (kendi kaydımız → Worker /stt) ─────────
+    @Volatile private var cloudActive = false
+    @Volatile private var cloudStop = false      // kumanda/panel "durdur" dedi: eldeki sesi gönder
+    @Volatile private var cloudSttDead = false   // AudioRecord sessiz veya /stt yok: Katniss'e dön
+
+    private fun cloudListen(lang: String) {
+        val gen = recGen
+        cloudActive = true; cloudStop = false; sessLive = true
+        slog("bulut tanıma başladı")
+        Thread {
+            var err: String? = null
+            var text = ""
+            var rec: android.media.AudioRecord? = null
+            try {
+                val rate = 16000
+                val min = android.media.AudioRecord.getMinBufferSize(rate, android.media.AudioFormat.CHANNEL_IN_MONO, android.media.AudioFormat.ENCODING_PCM_16BIT)
+                rec = android.media.AudioRecord(android.media.MediaRecorder.AudioSource.VOICE_RECOGNITION, rate,
+                    android.media.AudioFormat.CHANNEL_IN_MONO, android.media.AudioFormat.ENCODING_PCM_16BIT, maxOf(min, 8192))
+                check(rec.state == android.media.AudioRecord.STATE_INITIALIZED) { "AudioRecord açılamadı" }
+                rec.startRecording()
+                uiHandler.post { if (gen == recGen) { jsSR("start"); jsSR("audiostart") } }
+                val pcm = java.io.ByteArrayOutputStream()
+                val buf = ShortArray(1600)            // 100 ms
+                var noise = 0.0; var frames = 0; var peak = 0.0; var voiced = 0; var quiet = 0
+                while (gen == recGen && !cloudStop && frames < 70) {
+                    val n = rec.read(buf, 0, buf.size)
+                    if (n <= 0) break
+                    var sum = 0.0
+                    for (i in 0 until n) { val v = buf[i].toInt(); sum += (v * v).toDouble(); pcm.write(v and 0xff); pcm.write((v shr 8) and 0xff) }
+                    val rms = Math.sqrt(sum / n)
+                    frames++
+                    if (rms > peak) peak = rms
+                    if (frames <= 3) noise = if (frames == 1) rms else minOf(noise, rms)
+                    val th = (noise * 2.5).coerceIn(350.0, 2500.0)
+                    if (rms > th) { voiced++; quiet = 0; if (voiced == 2) uiHandler.post { if (gen == recGen) jsSR("speechstart") } }
+                    else if (voiced >= 2) quiet++
+                    if (quiet >= 10) break                     // konuşma bitti (1 sn sessizlik)
+                    if (voiced < 2 && frames >= 45) break      // hiç konuşma yok
+                }
+                runCatching { rec.stop() }
+                slog("bulut kayıt: süre=${frames * 100}ms tepe=${peak.toInt()} konuşma=$voiced")
+                if (gen != recGen) return@Thread
+                uiHandler.post { if (gen == recGen) jsSR("speechend") }
+                if (peak < 60.0) { cloudSttDead = true; err = "no-speech" }   // uygulamaya mikrofon sesi verilmiyor
+                else {
+                    val heardText = postStt(wav(pcm.toByteArray(), rate), lang.take(2).lowercase())
+                    if (heardText == null) { cloudSttDead = true; err = "network" }
+                    else if (heardText.isBlank()) err = "no-speech"
+                    else text = heardText
+                }
+            } catch (t: Throwable) {
+                slog("bulut tanıma hatası: ${t.javaClass.simpleName} ${t.message}")
+                cloudSttDead = true; err = "audio-capture"
+            } finally {
+                runCatching { rec?.release() }
+            }
+            uiHandler.post {
+                if (gen != recGen) return@post
+                cloudActive = false; sessLive = false
+                if (err != null) jsSR("error", JSONObject().put("error", err))
+                else {
+                    lastNoMatchAt = SystemClock.uptimeMillis()   // bulut çalışıyor: sıradaki komut da buluttan
+                    slog("bulut sonuç alındı")
+                    jsSR("result", JSONObject().put("alts", JSONArray().put(JSONObject().put("t", text).put("c", 0.9))).put("final", true))
+                }
+                jsSR("end")
+                scheduleSpeechLogExport(500L)
+            }
+        }.start()
+    }
+
+    private fun wav(pcm: ByteArray, rate: Int): ByteArray {
+        val h = java.nio.ByteBuffer.allocate(44).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+        h.put("RIFF".toByteArray()).putInt(36 + pcm.size).put("WAVEfmt ".toByteArray()).putInt(16)
+        h.putShort(1).putShort(1).putInt(rate).putInt(rate * 2).putShort(2).putShort(16)
+        h.put("data".toByteArray()).putInt(pcm.size)
+        return h.array() + pcm
+    }
+
+    /** null = hiçbir Worker /stt vermedi; boş metin = ses anlaşılamadı. */
+    private fun postStt(audio: ByteArray, lang: String): String? {
+        val key = if (UPDATE_WORKER_KEY.isNotBlank()) "&k=" + UPDATE_WORKER_KEY else ""
+        for (base in WORKER_URLS) {
+            var c: HttpURLConnection? = null
+            try {
+                c = URL("$base/stt?lang=$lang$key").openConnection() as HttpURLConnection
+                c.connectTimeout = 5000; c.readTimeout = 12000; c.requestMethod = "POST"; c.doOutput = true
+                c.setRequestProperty("Content-Type", "audio/wav")
+                c.outputStream.use { it.write(audio) }
+                if (c.responseCode == 200) {
+                    val o = JSONObject(c.inputStream.bufferedReader(Charsets.UTF_8).readText())
+                    if (o.has("text")) return o.getString("text").trim().trimEnd('.', '!', '?')
+                }
+                slog("stt http=${c.responseCode}")
+            } catch (t: Throwable) {
+                slog("stt ağ hatası: ${t.javaClass.simpleName}")
+            } finally { c?.disconnect() }
+        }
+        return null
+    }
+
     private fun beginSpeech(lang: String, interim: Boolean, maxAlt: Int, attempt: Int) {
         val gen = recGen
         if (noMatchStreak > 0 && SystemClock.uptimeMillis() - lastNoMatchAt > 90_000L) noMatchStreak = 0
+        // 39.2: Katniss bu kutuda boş sonuç verdiyse sıradaki deneme bulut tanımayla yapılır.
+        if (onTvDevice && noMatchStreak > 0 && !cloudSttDead) { cloudListen(lang); return }
         val variant = if (onTvDevice) noMatchStreak % 3 else 0
         // TV Box'ta ilk denemeden itibaren varsayılan dışındaki kurulu tanıma servislerini de keşfet.
         // Telefonda eski davranış korunur: iki sessiz oturumdan sonra alternatif servis rotasyonu.
@@ -2194,6 +2299,7 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
         recognizer = r
         sessLive = true
         var gotAny = false
+        var lastPartial: JSONArray? = null
         var ready = false
         var heard = false
         var rmsMax = -100f            // oturum boyunca görülen en yüksek mikrofon seviyesi (dB); hiç değişmiyorsa mikrofondan ses gelmiyor demektir
@@ -2214,6 +2320,7 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
                 val a = alts(b)
                 if (a.length() > 0) {
                     gotAny = true
+                    lastPartial = a
                     jsSR("result", JSONObject().put("alts", a).put("final", false))
                 }
             }
@@ -2231,6 +2338,14 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
                 if (!live()) return
                 sessLive = false
                 slog("hata kodu=$e heard=$heard ready=$ready gotAny=$gotAny rmsMax=$rmsMax " + micDiag())
+                // 39.2: ara sonuç geldi ama son sonuç boş (kod 7): ara sonucu kesin sonuç say.
+                val p = lastPartial
+                if (p != null && e == SpeechRecognizer.ERROR_NO_MATCH) {
+                    silentFails = 0; noMatchStreak = 0
+                    jsSR("result", JSONObject().put("alts", p).put("final", true)); jsSR("end")
+                    releaseRecognizer(r, gen)
+                    return
+                }
                 if (onTvDevice && heard && !gotAny && e == SpeechRecognizer.ERROR_NO_MATCH) {
                     noMatchStreak++; lastNoMatchAt = SystemClock.uptimeMillis()
                     slog("boş sonuç (kod 7) → sonraki deneme varyantı=${noMatchStreak % 3}")
