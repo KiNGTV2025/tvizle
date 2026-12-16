@@ -753,9 +753,9 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
             web.isVerticalScrollBarEnabled = false
             web.isHorizontalScrollBarEnabled = false
             if (Build.VERSION.SDK_INT >= 26) {
-                // Renderer görünür değilken önemini düşür; görünür WebView önemli kalır.
-                // Android TV / düşük RAM cihazlarda arka plandaki renderer baskısını azaltır.
-                web.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, true)
+                // Ön plandayken renderer'ı waived düşük önceliğine düşürme.
+                // Arka plana geçişte onStop() önceliği düşürür.
+                web.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, false)
             }
         }
         root.addView(web, match)
@@ -1182,6 +1182,10 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
     /** Sayfa yüklenemezse önce WebView önbelleğini, o da yoksa 'çevrimdışı' sayfasını gösteren istemci. */
     private fun remoteClient(): WebViewClient = object : WebViewClient() {
         private var phase = 0 // 0: normal, 1: önbellekten deniyor, 2: çevrimdışı sayfası açık
+        private var mainDocGeneration = 0
+        private var finishedGeneration = -1
+        private fun isMainDocument(v: WebView, url: String?): Boolean =
+            url != null && url == v.url && (url.startsWith(REMOTE_URL) || url.startsWith("data:"))
         override fun shouldInterceptRequest(v: WebView, req: WebResourceRequest): WebResourceResponse? {
             if (!req.isForMainFrame) return serveBundledFont(req)
             val clean = req.url.buildUpon().clearQuery().fragment(null).build().toString().trimEnd('/')
@@ -1231,12 +1235,19 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
         }
         override fun onPageCommitVisible(v: WebView, url: String?) {
             super.onPageCommitVisible(v, url)
+            if (!isMainDocument(v, url)) return
             bootPerf("first_commit_visible", "url=${url ?: ""}")
             injectEarlyCss()
             hideLaunchSplash()
         }
         override fun onPageFinished(v: WebView, url: String?) {
             super.onPageFinished(v, url)
+            // Alt çerçevelerin ve aynı navigasyonun yinelenen callback'lerinin ağır işleri tetiklemesini önle.
+            if (!isMainDocument(v, url)) return
+            if (url != null && url.startsWith(REMOTE_URL)) {
+                if (finishedGeneration == mainDocGeneration) return
+                finishedGeneration = mainDocGeneration
+            }
             bootPerf("page_finished", "url=${url ?: ""}")
             injectEarlyCss()
             // 35.1: "Yenile" sonrası sayfa yeniden yüklenirken yerel oynatıcı sürüyorsa ses var/görüntü yok kalmasın
@@ -1272,6 +1283,8 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
         }
         override fun onPageStarted(v: WebView, url: String?, favicon: android.graphics.Bitmap?) {
             super.onPageStarted(v, url, favicon)
+            if (url != null && url == v.url && url.startsWith(REMOTE_URL)) mainDocGeneration++
+            if (!isMainDocument(v, url)) return
             bootPerf("page_started", "url=${url ?: ""}")
             injectEarlyCss()
             if (!onTvDevice) v.evaluateJavascript(PIP_SHIM_JS, null)   // TV'de PiP yok; güven denetimi enterPip() içinde yapılır
@@ -3170,8 +3183,15 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
         if (hasFocus) immersive()
     }
 
+    private fun setRendererForegroundPriority(foreground: Boolean) {
+        if (Build.VERSION.SDK_INT >= 26 && ::web.isInitialized) {
+            runCatching { web.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, !foreground) }
+        }
+    }
+
     override fun onStart() {
         super.onStart()
+        setRendererForegroundPriority(true)
         // Activity yeniden görünür olduğunda WebView zamanlayıcılarını tekrar aç.
         // pauseTimers/resumeTimers WebView motorundaki JS zamanlayıcılarını da durdurur/başlatır.
         runCatching { web.resumeTimers() }
@@ -3180,6 +3200,7 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
 
     override fun onStop() {
         if (carHosted) { super.onStop(); return }   // araç: telefon ekranı kapansa da yayın sürsün
+        setRendererForegroundPriority(false)
         // 30.2: Arka plana geçildi. Bu andan sonra sistemin/kullanıcının süreci kapatması çökme sayılmaz (yanlış rapor önlenir);
         // öne gelince onStart oturumu tekrar "running" yapar, ön planda ölürse rapor yine üretilir.
         runCatching { CrashReporter.markClean(this) }
@@ -3285,19 +3306,37 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
         web.onPause(); super.onPause()
     }
 
-    // 24.7: Düşük bellekli TV'lerde çökme öncesi bellek baskısını kaydet ve WebView/Glide önbelleklerini boşalt.
+    // ONVO gibi 1-1.5 GB RAM'li TV'lerde bellek baskısını ana yayını kesmeden azalt.
+    private fun relieveMemoryPressure(level: Int) {
+        runCatching { companionBridge.appendVodLogRaw("NATIVE_TRIM_MEMORY level=$level") }
+        runCatching {
+            val rt = Runtime.getRuntime()
+            val am = getSystemService(android.app.ActivityManager::class.java)
+            val mi = android.app.ActivityManager.MemoryInfo()
+            am?.getMemoryInfo(mi)
+            CrashReporter.event(this, "trim_memory",
+                "level=$level javaHeapMB=${(rt.totalMemory() - rt.freeMemory()) shr 20}/${rt.maxMemory() shr 20} availMB=${mi.availMem shr 20}")
+        }
+        runCatching {
+            if (::web.isInitialized && web.visibility == View.VISIBLE)
+                web.evaluateJavascript("try{window.__umitFreeMemory&&window.__umitFreeMemory($level)}catch(e){}", null)
+        }
+        if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL) {
+            // Çoklu ekranın ikincil ExoPlayer'larını ana yayından önce serbest bırak.
+            runCatching { if (::gv.isInitialized) gv.stopAll() }
+            runCatching { if (::web.isInitialized) { web.clearCache(false); web.freeMemory() } }
+            runCatching { Runtime.getRuntime().gc() }
+        }
+    }
+
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)
-        if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW) {
-            runCatching { companionBridge.appendVodLogRaw("NATIVE_TRIM_MEMORY level=$level") }
-            // 30.2: bellek baskısı sorun raporunun zaman çizelgesinde görünsün (süreç sistem tarafından öldürülürse sebebi anlaşılsın)
-            runCatching {
-                val rt = Runtime.getRuntime()
-                CrashReporter.event(this, "trim_memory", "level=$level javaHeapMB=${(rt.totalMemory() - rt.freeMemory()) shr 20}/${rt.maxMemory() shr 20}")
-            }
-            runCatching { web.evaluateJavascript("window.__umitFreeMemory&&window.__umitFreeMemory($level)", null) }
-            if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL) runCatching { web.clearCache(false) }
-        }
+        if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW) relieveMemoryPressure(level)
+    }
+
+    override fun onLowMemory() {
+        super.onLowMemory()
+        relieveMemoryPressure(android.content.ComponentCallbacks2.TRIM_MEMORY_COMPLETE)
     }
 
     override fun onDestroy() {
@@ -4027,6 +4066,29 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
     private fun canInstallUnknown(): Boolean =
         Build.VERSION.SDK_INT < 26 || packageManager.canRequestPackageInstalls()
 
+    /**
+     * Android TV üreticileri ACTION_MANAGE_UNKNOWN_APP_SOURCES ekranını sunmayabilir.
+     * Intent bulunamazsa sırayla genel kaynak izni ekranını ve uygulama bilgi ekranını dene.
+     * Hiçbiri yoksa false dön; ActivityNotFoundException asla dışarı taşmaz.
+     */
+    private fun openInstallPermissionSettings(): Boolean {
+        if (Build.VERSION.SDK_INT < 26) return true
+        val intents = listOf(
+            Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName")),
+            Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES),
+            Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName"))
+        )
+        for (intent in intents) {
+            val opened = runCatching {
+                intent.addFlags(Intent.FLAG_ACTIVITY_NO_HISTORY)
+                startActivityForResult(intent, REQ_INSTALL_SRC)
+                true
+            }.getOrDefault(false)
+            if (opened) return true
+        }
+        return false
+    }
+
     private fun beginDownload(apkUrl: String) {
         if (!canInstallUnknown()) {
             // Android 8+: "Bilinmeyen kaynaklar" izni bu uygulama için ayrıca açılmalı
@@ -4037,13 +4099,14 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
             persistUpdArgs()
             setUpdState(UPD_PERM)
             toast("Kurulum için bir sonraki ekranda ÜmitTV'ye izin ver")
-            try {
-                suppressPip(60000L)
-                val i = Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName"))
-                startActivityForResult(i, REQ_INSTALL_SRC)
-            } catch (e: Exception) {
-                suppressPip(60000L)
-                startActivityForResult(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES), REQ_INSTALL_SRC)
+            suppressPip(60000L)
+            if (!openInstallPermissionSettings()) {
+                awaitingInstallPermission = false
+                pendingApkUrl = null
+                getSharedPreferences("umittv", MODE_PRIVATE).edit()
+                    .remove("upd_perm_url").remove("upd_perm_at").remove("upd_perm_args").apply()
+                setUpdState(UPD_ERR, "Bu TV'de bilinmeyen kaynak ayarı açılamadı. TV Ayarları > Uygulamalar > Ümit TV > Bilinmeyen uygulamaları yükle bölümünden izin verip Güncelle'yi tekrar deneyin.")
+                toast("Kurulum izni ekranı açılamadı; uygulama çökmesi önlendi")
             }
             return
         }
