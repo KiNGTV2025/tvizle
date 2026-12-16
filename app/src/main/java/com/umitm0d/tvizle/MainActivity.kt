@@ -1812,11 +1812,17 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
                     jsSR("error", JSONObject().put("error", "not-allowed")); jsSR("end")
                     return@runOnUiThread
                 }
-                slog("WebView sesli komut isteği: lang=$lang tv=$onTvDevice")
+                slog("WebView sesli komut isteği: lang=$lang tv=$onTvDevice izin=${hasAudioPerm()}")
                 // TV Box dosya yöneticilerinde Android/data görünmeyebildiği için her
                 // WebView mikrofon oturumunu otomatik olarak İndirilenler'e dışa aktar.
                 scheduleSpeechLogExport(18_000L)
-                startSpeech(lang, interim, maxAlt)
+                try {
+                    startSpeech(lang.ifBlank { "tr-TR" }, interim, maxAlt.coerceIn(1, 5))
+                } catch (t: Throwable) {
+                    slog("sesli komut başlatma istisnası: ${t.javaClass.simpleName} ${t.message}")
+                    jsSR("error", JSONObject().put("error", if (!hasAudioPerm()) "not-allowed" else "audio-capture"))
+                    jsSR("end")
+                }
             }
         }
         /** Kumanda panelindeki "QR Tara": WebView kamerası yerine Google'ın hazır kod tarayıcısı (kamera izni gerekmez). */
@@ -2762,13 +2768,38 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
         micHintShown = true
     }
 
+    private var voiceTriggerGeneration = 0
     private fun triggerInAppVoice() {
-        if (!::web.isInitialized || !isTrustedUrl(web.url)) return
-        web.evaluateJavascript("(function(){try{if(typeof toggleVoiceCommand==='function'){toggleVoiceCommand();return 1}}catch(e){}return 0})()", null)
+        if (!::web.isInitialized) return
+        val generation = ++voiceTriggerGeneration
+        var attempts = 0
+        fun tryStart() {
+            if (generation != voiceTriggerGeneration || isFinishing || isDestroyed) return
+            if (!::web.isInitialized || !isTrustedUrl(web.url)) {
+                if (++attempts < 24) uiHandler.postDelayed({ tryStart() }, 250L)
+                else slog("sesli komut başlatılamadı: güvenilir sayfa hazır değil")
+                return
+            }
+            web.evaluateJavascript(
+                "(function(){try{if(typeof toggleVoiceCommand!=='function')return 0;if(typeof voiceListening!=='undefined'&&voiceListening)return 2;toggleVoiceCommand();return 1}catch(e){return -1}})()"
+            ) { result ->
+                if (generation != voiceTriggerGeneration) return@evaluateJavascript
+                val value = result?.trim('"')
+                if (value == "1" || value == "2") {
+                    slog(if (value == "2") "sesli komut zaten dinliyor" else "sesli komut arayüzü başlatıldı")
+                } else if (++attempts < 24) {
+                    uiHandler.postDelayed({ tryStart() }, 250L)
+                } else {
+                    slog("sesli komut JS köprüsü hazır değil; sonuç=$value")
+                    toast("Sesli komut açılamadı. Uygulamayı yeniden başlatıp mikrofon iznini kontrol et")
+                }
+            }
+        }
+        tryStart()
     }
 
     override fun onSearchRequested(): Boolean {
-        if (onTvDevice) { lastMicSource = "onSearchRequested"; lastMicSourceAt = SystemClock.uptimeMillis(); triggerInAppVoice(); return true }
+        if (onTvDevice) { triggerInAppVoiceFromKey("onSearchRequested"); return true }
         return super.onSearchRequested()
     }
 

@@ -47,7 +47,13 @@
     cur = this;
     var lang = this.lang || 'tr-TR';
     var n = parseInt(this.maxAlternatives, 10) || 1;
-    window.UmitNative.startListening(String(lang), !!this.interimResults, n);
+    try {
+      window.UmitNative.startListening(String(lang), !!this.interimResults, n);
+    } catch (e) {
+      if (cur === this) cur = null;
+      this._emit('error', { error: 'audio-capture' });
+      this._emit('end');
+    }
   };
   SR.prototype.stop = function () {
     if (cur === this) { try { window.UmitNative.stopListening(); } catch (e) { try { window.UmitNative.cancelListening(); } catch (_) {} } }

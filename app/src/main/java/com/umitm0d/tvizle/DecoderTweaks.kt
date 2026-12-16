@@ -137,14 +137,14 @@ object DecoderTweaks {
      *  Bellek maliyeti ihmal edilebilir (stereo 16 bit ≈ 190 KB/sn). Kanal değişiminde flush anlıktır, gecikme eklemez. */
     @OptIn(UnstableApi::class)
     private fun bigAudioBuffer() = androidx.media3.exoplayer.audio.DefaultAudioTrackBufferSizeProvider.Builder()
-        .setMinPcmBufferDurationUs(1_000_000)
-        .setMaxPcmBufferDurationUs(2_000_000)
+        .setMinPcmBufferDurationUs(2_000_000)
+        .setMaxPcmBufferDurationUs(3_000_000)
         .setPcmBufferMultiplicationFactor(6)
         .build()
 
     @OptIn(UnstableApi::class)
-    fun renderers(ctx: Context): DefaultRenderersFactory =
-        object : DefaultRenderersFactory(ctx) {
+    fun renderers(ctx: Context): DefaultRenderersFactory {
+        val factory = object : DefaultRenderersFactory(ctx) {
             override fun buildAudioSink(
                 context: Context,
                 enableFloatOutput: Boolean,
@@ -183,13 +183,20 @@ object DecoderTweaks {
                     .setAudioTrackBufferSizeProvider(bigAudioBuffer())
                     .setAudioProcessors(fxChain(AutoGainProcessor(10f, 0.26f)))
                     .build())
-                if (isTv(context)) return AvSyncAudioSink(ctx, DefaultAudioSink.Builder(context)
-                    .setEnableFloatOutput(enableFloatOutput)
-                    .setEnableAudioOutputPlaybackParameters(enableAudioOutputPlaybackParameters)
-                    .setAudioTrackBufferSizeProvider(bigAudioBuffer())
-                    // 39.1: eski tepe tabanlı 4x yerine ses yüksekliği (RMS) tabanlı kazanç: 8x'e kadar, tepeyi yumuşak sınırlayıcı yuvarlar.
-                    .setAudioProcessors(fxChain(AutoGainProcessor(8f, 0.20f, 1.4f)))
-                    .build())
+                if (isTv(context)) {
+                    // 39.6 TV Box audio-underrun fix:
+                    // The previous TV path ran UmitAudioFxProcessor + RMS AutoGainProcessor
+                    // on every PCM sample on ExoPlayer's audio feeding thread. On low-power
+                    // boxes this could starve AudioTrack (e.g. 500 ms buffer / 552 ms feed gap).
+                    // Keep native PCM output and the user's A/V offset, but remove per-sample DSP
+                    // from the real-time feed path. Player volume and Android output controls remain.
+                    val tvSink = DefaultAudioSink.Builder(context)
+                        .setEnableFloatOutput(false)
+                        .setEnableAudioOutputPlaybackParameters(false)
+                        .setAudioTrackBufferSizeProvider(bigAudioBuffer())
+                        .build()
+                    return AvSyncAudioSink(ctx, tvSink)
+                }
                 // 28.1: Araçta sade yol: float çıkış ve AudioTrack hız parametreleri kapalı.
                 if (ctx is CarMainActivity) return AvSyncAudioSink(ctx, DefaultAudioSink.Builder(context)
                     .setEnableFloatOutput(false)
@@ -204,7 +211,14 @@ object DecoderTweaks {
                     .setAudioProcessors(fxChain(AutoGainProcessor(6f)))
                     .build())
             }
-        }.forceDisableMediaCodecAsynchronousQueueing()
+        }
+        // 39.6: Android 10+ TV kutularında senkron MediaCodec kuyruğu görüntü karelerini
+        // ExoPlayer iş parçacığına seri biçimde bağlayıp dekoderi geride bırakabiliyor.
+        // Bu cihazlarda Media3'ün asenkron codec kuyruğunu açık bırak; eski Android ve
+        // telefonlarda önceki uyumluluk davranışını koru.
+        return if (isTv(ctx) && android.os.Build.VERSION.SDK_INT >= 29) factory
+        else factory.forceDisableMediaCodecAsynchronousQueueing()
+    }
 
     /** Kaynak çözünürlüğünü cihaz profiline göre sınırlama; codec ve donanım desteği belirleyicidir. */
     fun cap(ctx: Context, b: TrackSelectionParameters.Builder): TrackSelectionParameters.Builder = b
