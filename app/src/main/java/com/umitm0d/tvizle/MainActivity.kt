@@ -2032,55 +2032,77 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
     private var voiceUiSuppressUntil = 0L
 
     /** Olay günlüğü: Android/data/com.umitm0d.tvizle/files/speech_log.txt (+ logcat etiketi UmitSpeech). */
+    private val speechLogExportTask = Runnable {
+        if (!isDestroyed) exportSpeechLog(force = true, notify = false)
+    }
+
     private fun slog(msg: String) {
         android.util.Log.i("UmitSpeech", msg)
         runCatching {
             val f = File(getExternalFilesDir(null) ?: filesDir, "speech_log.txt")
+            f.parentFile?.mkdirs()
             if (f.length() > 100_000L) f.writeText("")
             f.appendText(java.text.SimpleDateFormat("MM-dd HH:mm:ss.SSS", java.util.Locale.US).format(java.util.Date()) + " " + msg + "\n")
-        }
+        }.onFailure { android.util.Log.w("UmitSpeech", "özel günlük yazılamadı", it) }
+        // Her ses olayı sonrasında kısa debounce ile dışa aktar; sadece oturum bitişine güvenme.
+        scheduleSpeechLogExport(1_200L)
     }
 
     private var lastLogExport = 0L
 
-    /** v13.8: Android 11+ dosya yöneticileri Android/data'ya giremiyor → günlüğü İndirilenler/umit_speech_log.txt olarak da yaz. */
+    /** Günlüğü ortak Downloads alanına yazar; MediaStore başarısızsa uygulama Downloads klasörüne düşer. */
     private fun exportSpeechLog(force: Boolean = false, notify: Boolean = force) {
         val now = SystemClock.uptimeMillis()
-        if (!force && lastLogExport != 0L && now - lastLogExport < 60_000L) return
+        if (!force && lastLogExport != 0L && now - lastLogExport < 5_000L) return
         lastLogExport = now
         try {
             val src = File(getExternalFilesDir(null) ?: filesDir, "speech_log.txt")
-            if (!src.exists()) { if (notify) toast("Henüz ses günlüğü yok"); return }
+            if (!src.exists() || src.length() == 0L) { if (notify) toast("Henüz ses günlüğü yok"); return }
             val bytes = src.readBytes()
-            // Günlüğü telefon kumanda panelindeki "TV'den gelen kayıtlar" bölümüne de gönder (TV box'tan dosya almak zor).
-            // Panel eşleşmemişse sayfa tarafı sessizce yok sayar.
             runCatching {
                 val txt = String(bytes, Charsets.UTF_8).takeLast(60_000)
                 web.evaluateJavascript("try{window.umitSpeechLogUpload&&window.umitSpeechLogUpload(" + org.json.JSONObject.quote(txt) + ")}catch(e){}", null)
             }
+            var saved = false
             if (Build.VERSION.SDK_INT >= 29) {
-                val col = android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI
-                runCatching { contentResolver.delete(col, android.provider.MediaStore.Downloads.DISPLAY_NAME + "=?", arrayOf("umit_speech_log.txt")) }
-                val cv = android.content.ContentValues().apply {
-                    put(android.provider.MediaStore.Downloads.DISPLAY_NAME, "umit_speech_log.txt")
-                    put(android.provider.MediaStore.Downloads.MIME_TYPE, "text/plain")
-                    put(android.provider.MediaStore.Downloads.RELATIVE_PATH, android.os.Environment.DIRECTORY_DOWNLOADS)
+                val resolver = contentResolver
+                val collection = android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI
+                val projection = arrayOf(android.provider.MediaStore.MediaColumns._ID)
+                val selection = android.provider.MediaStore.MediaColumns.DISPLAY_NAME + "=? AND " + android.provider.MediaStore.MediaColumns.RELATIVE_PATH + "=?"
+                val args = arrayOf("umit_speech_log.txt", android.os.Environment.DIRECTORY_DOWNLOADS + "/")
+                var existing: android.net.Uri? = null
+                runCatching { resolver.query(collection, projection, selection, args, null)?.use { c -> if (c.moveToFirst()) existing = android.content.ContentUris.withAppendedId(collection, c.getLong(0)) } }
+                val uri = existing ?: resolver.insert(collection, android.content.ContentValues().apply {
+                    put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME, "umit_speech_log.txt")
+                    put(android.provider.MediaStore.MediaColumns.MIME_TYPE, "text/plain")
+                    put(android.provider.MediaStore.MediaColumns.RELATIVE_PATH, android.os.Environment.DIRECTORY_DOWNLOADS)
+                })
+                if (uri != null) {
+                    resolver.openOutputStream(uri, if (existing != null) "wt" else "w")?.use { it.write(bytes); it.flush(); saved = true }
                 }
-                val uri = contentResolver.insert(col, cv) ?: return
-                contentResolver.openOutputStream(uri)?.use { it.write(bytes) }
             } else {
                 val d = android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS)
-                d.mkdirs(); File(d, "umit_speech_log.txt").writeBytes(bytes)
+                if (d.exists() || d.mkdirs()) { File(d, "umit_speech_log.txt").writeBytes(bytes); saved = true }
             }
-            if (notify) toast("Ses günlüğü kaydedildi: İndirilenler / umit_speech_log.txt")
-        } catch (t: Throwable) { android.util.Log.w("UmitSpeech", "günlük dışa aktarılamadı: " + t.message); if (notify) toast("Günlük kaydedilemedi") }
+            if (!saved) {
+                val appDownloads = getExternalFilesDir(android.os.Environment.DIRECTORY_DOWNLOADS) ?: File(filesDir, "Download")
+                if (!appDownloads.exists()) appDownloads.mkdirs()
+                File(appDownloads, "umit_speech_log.txt").writeBytes(bytes)
+                saved = true
+                android.util.Log.w("UmitSpeech", "Ortak Downloads yazımı başarısız; uygulama Downloads klasörüne yedeklendi: ${appDownloads.absolutePath}")
+            }
+            android.util.Log.i("UmitSpeech", "günlük dışa aktarıldı bytes=${bytes.size} ortakDownloads=$saved")
+            if (notify) toast("Ses günlüğü kaydedildi")
+        } catch (t: Throwable) {
+            android.util.Log.e("UmitSpeech", "günlük dışa aktarılamadı: ${t.message}", t)
+            if (notify) toast("Günlük kaydedilemedi: ${t.message ?: "izin/depolama hatası"}")
+        }
     }
 
-    /** Otomatik tanılama dışa aktarımı: kullanıcıdan dosya yöneticisine girip aramasını beklemez. */
+    /** Olay günlüğü yazımı durulduktan sonra otomatik dışa aktarım. */
     private fun scheduleSpeechLogExport(delayMs: Long = 700L) {
-        uiHandler.postDelayed({
-            if (!isDestroyed) exportSpeechLog(force = true, notify = false)
-        }, delayMs.coerceAtLeast(0L))
+        uiHandler.removeCallbacks(speechLogExportTask)
+        uiHandler.postDelayed(speechLogExportTask, delayMs.coerceAtLeast(0L))
     }
 
     /** Mikrofon durumu özeti: giriş cihazları, aktif kayıt sayısı, sessize alınan kayıt, ses modu, mikrofon mute. */
