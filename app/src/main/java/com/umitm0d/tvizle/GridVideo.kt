@@ -151,6 +151,9 @@ class GridVideo(
             .setMaxVideoSize(Int.MAX_VALUE, Int.MAX_VALUE)
             .setPreferredAudioLanguage("tr")
             .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
+            // Çoklu ekran hücreleri varsayılan olarak sessizdir. Ses dekoderini de kapat;
+            // dört ayrı akışın gereksiz PCM/AudioTrack yükü ana oynatıcıyı zorlamasın.
+            .setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, c.muted)
             .build()
         p.addListener(object : Player.Listener {
             override fun onPlaybackStateChanged(state: Int) {
@@ -370,7 +373,12 @@ class GridVideo(
     fun mute(i: Int, muted: Boolean) {
         val c = cell(i) ?: return
         c.muted = muted
-        c.player?.volume = if (muted) 0f else 1f
+        c.player?.let { p ->
+            p.volume = if (muted) 0f else 1f
+            p.trackSelectionParameters = p.trackSelectionParameters.buildUpon()
+                .setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, muted)
+                .build()
+        }
     }
 
     fun stop(i: Int) {
@@ -507,7 +515,9 @@ class GridVideo(
 
     private fun rebuildSoftware(i: Int, c: Cell) {
         val old = c.player ?: return
-        // DONANIM ZORUNLU: yazılıma geçilmez; oynatıcı donanım dekoderle yeniden kurulur
+        // İlk kare gelmediyse sonraki kurulumda yazılım dekoderlerini öne al.
+        // Önceki sürüm burada tercihi değiştirmediği için aynı donanım dekoderini tekrar deniyordu.
+        c.preferSw = true
         c.player = null
         old.release()
         val p = ensurePlayer(i, c)

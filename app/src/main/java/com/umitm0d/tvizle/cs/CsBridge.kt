@@ -29,7 +29,7 @@ class CsBridge(
                     "install" -> CsEngine.install(a.getJSONObject("plugin").toString())
                     "uninstall" -> CsEngine.uninstall(a.getString("internalName"))
                     "installed" -> CsEngine.installedList()
-                    "providers" -> CsEngine.providers()
+                    "providers" -> { CsEngine.awaitReady(); CsEngine.providers() }
                     "mainPage" -> CsEngine.mainPage(a.getString("api"), a.optInt("idx", -1), a.optInt("page", 1))
                     "search" -> CsEngine.search(a.getString("api"), a.getString("q"))
                     "load" -> CsEngine.load(a.getString("api"), a.getString("url"))

@@ -20,6 +20,7 @@ import com.lagradost.cloudstream3.utils.ExtractorLink
 import com.lagradost.cloudstream3.utils.DrmExtractorLink
 import dalvik.system.PathClassLoader
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
@@ -52,9 +53,28 @@ object CsEngine {
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     private lateinit var appCtx: Context
-    private var inited = false
+    @Volatile private var inited = false
+    private val initReady = CompletableDeferred<Unit>()
     private val plugins = ConcurrentHashMap<String, BasePlugin>()      // dosya yolu -> örnek
     private val loadLock = Any()
+
+    // Link meta verileri yalnızca oynatıcıya aktarılana kadar gereklidir.
+    // Uzun izleme oturumlarında sınırsız URL birikmesini önlemek için LRU sınırı uygula.
+    private val linkMetaLock = Any()
+    private val linkMeta = LinkedHashMap<String, LinkMeta>(128, 0.75f, true)
+    private const val MAX_LINK_META = 512
+
+    private fun rememberLinkMeta(url: String, meta: LinkMeta) {
+        synchronized(linkMetaLock) {
+            linkMeta[url] = meta
+            while (linkMeta.size > MAX_LINK_META) {
+                val oldest = linkMeta.entries.iterator()
+                if (!oldest.hasNext()) break
+                oldest.next()
+                oldest.remove()
+            }
+        }
+    }
 
     /** Oynatıcıya aktarılması gereken CS3 bağlantı meta verileri. */
     data class DrmMeta(
@@ -71,24 +91,35 @@ object CsEngine {
         val type: String = "VIDEO",
         val drm: DrmMeta? = null,
     )
-    private val linkMeta = ConcurrentHashMap<String, LinkMeta>()
-    fun metaFor(url: String): LinkMeta? = linkMeta[url]
+    fun metaFor(url: String): LinkMeta? = synchronized(linkMetaLock) { linkMeta[url] }
 
     private fun dir(): File = File(appCtx.filesDir, "cs_plugins").also { it.mkdirs() }
     private fun prefs() = appCtx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
     /** Uygulama açılışında bir kez çağır; kurulu eklentileri arka planda yükler. */
+    @Synchronized
     fun init(ctx: Context) {
         if (inited) return
-        inited = true
+        // Context, inited görünür olmadan önce hazır olmalı; aksi hâlde eşzamanlı çağrı
+        // appCtx lateinit alanına erişmeden init'ten dönebilir.
         appCtx = ctx.applicationContext
         runCatching { com.lagradost.api.setContext(java.lang.ref.WeakReference(appCtx)) }
-        // Eklentilerin CloudStreamApp.getKey/setKey çağrıları (çerez/ayar saklama) için bağlam
         runCatching { com.lagradost.cloudstream3.CloudStreamApp.context = appCtx }
-        scope.launch { runCatching { loadAllInstalled() } }
+        inited = true
+        scope.launch {
+            try {
+                synchronized(loadLock) { loadAllInstalled() }
+            } catch (t: Throwable) {
+                android.util.Log.e(TAG, "Kurulu Cloudstream eklentileri yüklenemedi", t)
+            } finally {
+                initReady.complete(Unit)
+            }
+        }
     }
 
-    // ───────────────────────── HTTP ─────────────────────────
+    /** Sağlayıcıya bağlı her işlem ilk eklenti yüklemesi tamamlanana kadar bekler. */
+    suspend fun awaitReady() { initReady.await() }
+
     private fun httpGet(url: String, maxBytes: Int = 8_000_000): String {
         var u = url
         repeat(5) {
@@ -99,7 +130,22 @@ object CsEngine {
             val code = c.responseCode
             if (code in 300..399) { u = URL(URL(u), c.getHeaderField("Location") ?: error("redirect?")).toString(); c.disconnect(); return@repeat }
             if (code !in 200..299) { c.disconnect(); error("HTTP $code") }
-            return c.inputStream.use { it.readBytes() }.let { if (it.size > maxBytes) error("too big") else String(it, Charsets.UTF_8) }
+            val bytes = try {
+                c.inputStream.use { input ->
+                    val out = java.io.ByteArrayOutputStream(minOf(maxBytes, 8192))
+                    val buffer = ByteArray(8192)
+                    var total = 0
+                    while (true) {
+                        val count = input.read(buffer)
+                        if (count < 0) break
+                        total += count
+                        if (total > maxBytes) error("too big")
+                        out.write(buffer, 0, count)
+                    }
+                    out.toByteArray()
+                }
+            } finally { c.disconnect() }
+            return String(bytes, Charsets.UTF_8)
         }
         error("too many redirects")
     }
@@ -349,17 +395,21 @@ object CsEngine {
 
     // ───────────────────────── SAĞLAYICILAR ─────────────────────────
     fun providers(): String {
+        val snapshot = synchronized(loadLock) { APIHolder.allProviders.toList() }
         val arr = JSONArray()
-        APIHolder.allProviders.toList().forEach { a ->
+        snapshot.forEach { a ->
             arr.put(JSONObject().put("name", a.name).put("lang", a.lang).put("mainUrl", a.mainUrl)
                 .put("hasMainPage", a.hasMainPage).put("types", JSONArray(a.supportedTypes.map { it.name })))
         }
         return arr.toString()
     }
 
-    private fun api(name: String): MainAPI = APIHolder.allProviders.toList().firstOrNull { it.name == name } ?: error("Sağlayıcı yüklü değil: $name")
+    private fun api(name: String): MainAPI = synchronized(loadLock) {
+        APIHolder.allProviders.toList().firstOrNull { it.name == name }
+    } ?: error("Sağlayıcı yüklü değil: $name")
 
     suspend fun search(apiName: String, query: String): String {
+        awaitReady()
         val a = api(apiName)
         val res = try { a.search(query, 1)?.items } catch (_: NotImplementedError) { null } ?: a.search(query) ?: emptyList()
         val arr = JSONArray()
@@ -379,6 +429,7 @@ object CsEngine {
      * Dönen JSON: {pages:[kategori adları], sections:[{name, idx, hasNext, items:[{name,url,apiName,type,poster}]}]}
      */
     suspend fun mainPage(apiName: String, idx: Int, page: Int): String {
+        awaitReady()
         val a = api(apiName)
         val defs = a.mainPage
         val out = JSONObject()
@@ -426,6 +477,7 @@ object CsEngine {
         .put("poster", e.posterUrl ?: "").put("desc", e.description ?: "")
 
     suspend fun load(apiName: String, url: String): String {
+        awaitReady()
         val a = api(apiName)
         val r: LoadResponse = a.load(url) ?: error("İçerik açılamadı")
         val o = JSONObject().put("name", r.name).put("url", r.url).put("apiName", a.name).put("type", r.type.name)
@@ -449,6 +501,7 @@ object CsEngine {
      * çözümlemesini yarıda kesiyordu. Bu nedenle sağlayıcı çağrısının tamamlanmasını,
      * en fazla 35 sn bekle; zaman aşımı ve hataları hassas veri yazmadan logla. */
     suspend fun links(apiName: String, data: String): String {
+        awaitReady()
         val a = api(apiName)
         val links = Collections.synchronizedList(mutableListOf<ExtractorLink>())
         val subs = Collections.synchronizedList(mutableListOf<SubtitleFile>())
@@ -486,7 +539,7 @@ object CsEngine {
                     keyRequestParameters = it.keyRequestParameters.toMap(),
                 )
             }
-            linkMeta[l.url] = LinkMeta(l.referer, l.headers.toMap(), l.type.name, drm)
+            rememberLinkMeta(l.url, LinkMeta(l.referer, l.headers.toMap(), l.type.name, drm))
             val headerJson = JSONObject().apply { l.headers.forEach { (k, v) -> put(k, v) } }
             arr.put(JSONObject().put("url", l.url).put("name", l.name).put("source", l.source).put("quality", l.quality)
                 .put("referer", l.referer).put("headers", headerJson)
