@@ -889,7 +889,10 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
         web.webChromeClient = object : WebChromeClient() {
             override fun onConsoleMessage(m: android.webkit.ConsoleMessage): Boolean {
                 // v19.0: sayfadaki JS hatalarını tanı ekranı için sakla (yalnızca ERROR, son 8)
-                if (m.messageLevel() == android.webkit.ConsoleMessage.MessageLevel.ERROR) {
+                val cm = m.message() ?: ""
+                val corsNoise = cm.startsWith("Access to fetch at") && cm.contains("blocked by CORS policy") &&
+                    Regex("\\.(jpe?g|png|webp|gif)(\\?|')", RegexOption.IGNORE_CASE).containsMatchIn(cm)   // 39.9: görsel CORS gürültüsü (sayfa proxy'ye düşüyor)
+                if (!corsNoise && m.messageLevel() == android.webkit.ConsoleMessage.MessageLevel.ERROR) {
                     val jsLine = (m.message() ?: "").take(500) + " @" + (m.sourceId() ?: "").takeLast(120) + ":" + m.lineNumber()
                     synchronized(jsErrors) {
                         jsErrors.add(jsLine.take(220))
@@ -1538,7 +1541,7 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
                         continue
                     }
                     val stream = if (code >= 400) conn.errorStream else conn.inputStream
-                    val bos = java.io.ByteArrayOutputStream()
+                    val bos = NfBuf()
                     if (stream != null) stream.use { ins ->
                         val buf = ByteArray(64 * 1024)
                         while (true) {
@@ -1548,11 +1551,12 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
                             if (bos.size() > NF_MAX_CHARS) throw java.io.IOException("Yanıt çok büyük")
                         }
                     }
-                    var raw = bos.toByteArray()
+                    var raw: ByteArray = bos.rawBuf()
+                    var rawLen = bos.size()
                     // .xml.gz / .m3u.gz gibi sıkıştırılmış dosyalar (Content-Encoding olmadan) burada açılır
-                    if (raw.size > 2 && raw[0] == 0x1f.toByte() && raw[1] == 0x8b.toByte()) {
-                        val out = java.io.ByteArrayOutputStream()
-                        java.util.zip.GZIPInputStream(java.io.ByteArrayInputStream(raw)).use { gz ->
+                    if (rawLen > 2 && raw[0] == 0x1f.toByte() && raw[1] == 0x8b.toByte()) {
+                        val out = NfBuf()
+                        java.util.zip.GZIPInputStream(java.io.ByteArrayInputStream(raw, 0, rawLen)).use { gz ->
                             val b2 = ByteArray(64 * 1024)
                             while (true) {
                                 val n = gz.read(b2)
@@ -1561,9 +1565,11 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
                                 if (out.size() > NF_MAX_CHARS) throw java.io.IOException("Açılmış yanıt çok büyük")
                             }
                         }
-                        raw = out.toByteArray()
+                        raw = out.rawBuf()
+                        rawLen = out.size()
                     }
-                    var text = String(raw, Charsets.UTF_8)
+                    var text = String(raw, 0, rawLen, Charsets.UTF_8)
+                    raw = ByteArray(0)
                     if (text.isNotEmpty() && text[0] == '\uFEFF') text = text.substring(1)
                     return Pair(code, text)
                 } finally {
@@ -1590,7 +1596,7 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
                     err = ((e.javaClass.simpleName) + ": " + (e.message ?: "")).take(200)
                 }
                 if (err == null) {
-                    while (nfStore.size >= 6) { val k = nfStore.keys.firstOrNull() ?: break; nfStore.remove(k) }
+                    while (nfStore.size >= 2) { val k = nfStore.keys.firstOrNull() ?: break; nfStore.remove(k) }   // 39.9: 6 büyük liste ~500 MB Java yığını tutabiliyordu (128 MB sınırı)
                     nfStore[id] = text
                 }
                 val len = text.length
@@ -4430,4 +4436,9 @@ private class UpdCloudIcon(ctx: Context) : View(ctx) {
         val sc = Math.min(width, height) / 24f
         c.save(); c.scale(sc, sc); c.drawPath(path, p); c.restore()
     }
+}
+
+/** 39.9: ByteArrayOutputStream.toByteArray() tüm gövdeyi ikinci kez kopyalıyordu; ham tampon doğrudan okunur. */
+private class NfBuf : java.io.ByteArrayOutputStream(64 * 1024) {
+    fun rawBuf(): ByteArray = buf
 }
