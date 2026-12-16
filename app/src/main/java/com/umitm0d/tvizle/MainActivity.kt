@@ -2146,8 +2146,18 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
             return
         }
         if (!SpeechRecognizer.isRecognitionAvailable(this)) {
-            slog("cihazda yerel SpeechRecognizer servisi bulunamadı; tek modal içinde hata döndürülüyor")
-            jsSR("error", JSONObject().put("error", "service-not-allowed")); jsSR("end")
+            // 39.3: Çoğu TV Box'ta (Allwinner/Amlogic/Rockchip, Google Arama yok) yerel tanıma servisi hiç bulunmaz.
+            // Eskiden burada doğrudan "izin yok" hatası dönüp sesli komut hiç çalışmıyordu; artık kendi kaydımız + Worker /stt.
+            if (cloudUsable()) {
+                slog("cihazda yerel SpeechRecognizer servisi yok → bulut tanıma (tv=$onTvDevice)")
+                prepareAudioForMic()
+                destroyParked("servis yok")
+                destroyRecognizer(immediate = true)
+                cloudListen(lang)
+                return
+            }
+            slog("cihazda yerel SpeechRecognizer servisi yok ve bulut tanıma kullanılamıyor")
+            jsSR("error", JSONObject().put("error", if (cloudSttNetErr) "network" else "audio-capture")); jsSR("end")
             return
         }
         prepareAudioForMic()
@@ -2178,6 +2188,15 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
     @Volatile private var cloudActive = false
     @Volatile private var cloudStop = false      // kumanda/panel "durdur" dedi: eldeki sesi gönder
     @Volatile private var cloudSttDead = false   // AudioRecord sessiz veya /stt yok: Katniss'e dön
+    @Volatile private var cloudDeadAt = 0L
+    @Volatile private var cloudSttNetErr = false
+    /** 39.3: Bulut yolu geçici bir hata (ağ kesintisi, tek sessiz kayıt) yüzünden oturum boyunca kapanmasın; 60 sn sonra yeniden denenir. */
+    private fun markCloudDead(net: Boolean) { cloudSttDead = true; cloudDeadAt = SystemClock.uptimeMillis(); cloudSttNetErr = net }
+    private fun cloudUsable(): Boolean {
+        if (!cloudSttDead) return true
+        if (SystemClock.uptimeMillis() - cloudDeadAt > 60_000L) { cloudSttDead = false; return true }
+        return false
+    }
 
     private fun cloudListen(lang: String) {
         val gen = recGen
@@ -2190,16 +2209,36 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
             try {
                 val rate = 16000
                 val min = android.media.AudioRecord.getMinBufferSize(rate, android.media.AudioFormat.CHANNEL_IN_MONO, android.media.AudioFormat.ENCODING_PCM_16BIT)
-                rec = android.media.AudioRecord(android.media.MediaRecorder.AudioSource.VOICE_RECOGNITION, rate,
-                    android.media.AudioFormat.CHANNEL_IN_MONO, android.media.AudioFormat.ENCODING_PCM_16BIT, maxOf(min, 8192))
-                check(rec.state == android.media.AudioRecord.STATE_INITIALIZED) { "AudioRecord açılamadı" }
-                rec.startRecording()
+                // 39.3: TV Box mikrofonu/kumanda mikrofonu her kutuda aynı kaynaktan gelmez. VOICE_RECOGNITION sessizse MIC, o da olmazsa VOICE_COMMUNICATION denenir.
+                val srcs = intArrayOf(android.media.MediaRecorder.AudioSource.VOICE_RECOGNITION, android.media.MediaRecorder.AudioSource.MIC,
+                    android.media.MediaRecorder.AudioSource.VOICE_COMMUNICATION)
+                var srcIdx = 0
+                fun openRec(): android.media.AudioRecord? {
+                    while (srcIdx < srcs.size) {
+                        val r = try {
+                            android.media.AudioRecord(srcs[srcIdx], rate, android.media.AudioFormat.CHANNEL_IN_MONO,
+                                android.media.AudioFormat.ENCODING_PCM_16BIT, maxOf(min, 8192))
+                        } catch (_: Throwable) { null }
+                        if (r != null && r.state == android.media.AudioRecord.STATE_INITIALIZED) {
+                            try {
+                                r.startRecording()
+                                if (r.recordingState == android.media.AudioRecord.RECORDSTATE_RECORDING) { slog("bulut mikrofon kaynağı=${srcs[srcIdx]}"); return r }
+                            } catch (_: Throwable) {}
+                        }
+                        runCatching { r?.release() }
+                        srcIdx++
+                    }
+                    return null
+                }
+                var cur = openRec()
+                check(cur != null) { "AudioRecord açılamadı" }
+                rec = cur
                 uiHandler.post { if (gen == recGen) { jsSR("start"); jsSR("audiostart") } }
                 val pcm = java.io.ByteArrayOutputStream()
                 val buf = ShortArray(1600)            // 100 ms
                 var noise = 0.0; var frames = 0; var peak = 0.0; var voiced = 0; var quiet = 0
-                while (gen == recGen && !cloudStop && frames < 70) {
-                    val n = rec.read(buf, 0, buf.size)
+                while (gen == recGen && !cloudStop && frames < 90) {
+                    val n = cur!!.read(buf, 0, buf.size)
                     if (n <= 0) break
                     var sum = 0.0
                     for (i in 0 until n) { val v = buf[i].toInt(); sum += (v * v).toDouble(); pcm.write(v and 0xff); pcm.write((v shr 8) and 0xff) }
@@ -2207,26 +2246,37 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
                     frames++
                     if (rms > peak) peak = rms
                     if (frames <= 3) noise = if (frames == 1) rms else minOf(noise, rms)
-                    val th = (noise * 2.5).coerceIn(350.0, 2500.0)
+                    // İlk 1 sn tamamen sessizse (sayısal sessizlik) bu kaynak kutuda ses vermiyor: sıradakine geç.
+                    if (frames == 10 && peak < 8.0 && srcIdx < srcs.size - 1) {
+                        slog("bulut kaynak ${srcs[srcIdx]} sessiz (tepe=${peak.toInt()}) → sıradaki kaynak")
+                        runCatching { cur!!.stop() }; runCatching { cur!!.release() }
+                        srcIdx++
+                        cur = openRec()
+                        if (cur == null) break
+                        rec = cur
+                        pcm.reset(); frames = 0; peak = 0.0; noise = 0.0; voiced = 0; quiet = 0
+                        continue
+                    }
+                    val th = (noise * 2.5).coerceIn(150.0, 2500.0)
                     if (rms > th) { voiced++; quiet = 0; if (voiced == 2) uiHandler.post { if (gen == recGen) jsSR("speechstart") } }
                     else if (voiced >= 2) quiet++
                     if (quiet >= 10) break                     // konuşma bitti (1 sn sessizlik)
-                    if (voiced < 2 && frames >= 45) break      // hiç konuşma yok
+                    if (voiced < 2 && frames >= 60) break      // hiç konuşma yok
                 }
-                runCatching { rec.stop() }
+                runCatching { rec?.stop() }
                 slog("bulut kayıt: süre=${frames * 100}ms tepe=${peak.toInt()} konuşma=$voiced")
                 if (gen != recGen) return@Thread
                 uiHandler.post { if (gen == recGen) jsSR("speechend") }
-                if (peak < 60.0) { cloudSttDead = true; err = "no-speech" }   // uygulamaya mikrofon sesi verilmiyor
+                if (peak < 60.0) { markCloudDead(false); err = "no-speech" }   // uygulamaya mikrofon sesi verilmiyor
                 else {
-                    val heardText = postStt(wav(pcm.toByteArray(), rate), lang.take(2).lowercase())
-                    if (heardText == null) { cloudSttDead = true; err = "network" }
+                    val heardText = postStt(wav(boost(pcm.toByteArray()), rate), lang.take(2).lowercase())
+                    if (heardText == null) { markCloudDead(true); err = "network" }
                     else if (heardText.isBlank()) err = "no-speech"
                     else text = heardText
                 }
             } catch (t: Throwable) {
                 slog("bulut tanıma hatası: ${t.javaClass.simpleName} ${t.message}")
-                cloudSttDead = true; err = "audio-capture"
+                markCloudDead(false); err = "audio-capture"
             } finally {
                 runCatching { rec?.release() }
             }
@@ -2243,6 +2293,21 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
                 scheduleSpeechLogExport(500L)
             }
         }.start()
+    }
+
+    /** 39.3: Kumanda/TV mikrofonları çok kısık kayıt verir (tepe < ~3000); Whisper'a göndermeden önce en fazla 16x yükselt. */
+    private fun boost(pcm: ByteArray): ByteArray {
+        if (pcm.size < 4) return pcm
+        val bb = java.nio.ByteBuffer.wrap(pcm).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+        var mx = 0
+        val cnt = pcm.size / 2
+        for (i in 0 until cnt) { val a = Math.abs(bb.getShort(i * 2).toInt()); if (a > mx) mx = a }
+        if (mx < 150 || mx > 9000) return pcm
+        val g = minOf(16.0, 14000.0 / mx)
+        if (g < 1.3) return pcm
+        for (i in 0 until cnt) bb.putShort(i * 2, (bb.getShort(i * 2) * g).toInt().coerceIn(-32768, 32767).toShort())
+        slog("bulut kayıt yükseltildi x${"%.1f".format(g)} (tepe=$mx)")
+        return pcm
     }
 
     private fun wav(pcm: ByteArray, rate: Int): ByteArray {
@@ -2279,7 +2344,7 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
         val gen = recGen
         if (noMatchStreak > 0 && SystemClock.uptimeMillis() - lastNoMatchAt > 90_000L) noMatchStreak = 0
         // 39.2: Katniss bu kutuda boş sonuç verdiyse sıradaki deneme bulut tanımayla yapılır.
-        if (onTvDevice && noMatchStreak > 0 && !cloudSttDead) { cloudListen(lang); return }
+        if (onTvDevice && noMatchStreak > 0 && cloudUsable()) { cloudListen(lang); return }
         val variant = if (onTvDevice) noMatchStreak % 3 else 0
         // TV Box'ta ilk denemeden itibaren varsayılan dışındaki kurulu tanıma servislerini de keşfet.
         // Telefonda eski davranış korunur: iki sessiz oturumdan sonra alternatif servis rotasyonu.
@@ -2349,6 +2414,18 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
                 if (onTvDevice && heard && !gotAny && e == SpeechRecognizer.ERROR_NO_MATCH) {
                     noMatchStreak++; lastNoMatchAt = SystemClock.uptimeMillis()
                     slog("boş sonuç (kod 7) → sonraki deneme varyantı=${noMatchStreak % 3}")
+                }
+                // 39.3: TV'de yerel tanıyıcı sonuç vermeden hata verdiyse (7/9/5/3/8/6) kullanıcıdan "tekrar dene" beklemeden
+                // aynı dinleme penceresinde kendi kaydımız + Worker /stt ile devam et. Yalnızca bir kez (bulut oturumu bu yola girmez).
+                if (onTvDevice && !gotAny && cloudUsable() && !cloudActive &&
+                    (e == SpeechRecognizer.ERROR_NO_MATCH || e == SpeechRecognizer.ERROR_SPEECH_TIMEOUT || e == SpeechRecognizer.ERROR_AUDIO ||
+                        e == SpeechRecognizer.ERROR_CLIENT || e == SpeechRecognizer.ERROR_RECOGNIZER_BUSY || e == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS)) {
+                    noMatchStreak = maxOf(noMatchStreak, 1); lastNoMatchAt = SystemClock.uptimeMillis()
+                    slog("TV: yerel tanıma kod=$e → aynı pencerede bulut tanımaya geçiliyor")
+                    destroyRecognizer(sessionEnded = true)
+                    val t = startToken
+                    uiHandler.postDelayed({ if (t == startToken) cloudListen(lang) }, REC_COOLDOWN_MS + 250L)
+                    return
                 }
                 scheduleSpeechLogExport(500L)
                 // v20.5: hiç ses gelmedi (rms hep -2) → Katniss mikrofon yolu takılmış. Süreci sıfırla, kullanıcıya hata göstermeden bir kez daha dene.
