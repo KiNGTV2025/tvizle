@@ -24,7 +24,13 @@ jobs:
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: 17 }
       - uses: gradle/actions/setup-gradle@v4
-        with: { gradle-version: "8.13" }
+        with:
+          gradle-version: "8.13"
+          # Configuration-cache içeriği secret/env değerleri barındırabileceğinden
+          # GitHub Actions cache'ine yalnızca kullanıcı tarafından tanımlanan anahtarla yazılır.
+          # Repository Settings > Secrets and variables > Actions:
+          # GRADLE_ENCRYPTION_KEY (en az 32 karakter rastgele gizli değer).
+          cache-encryption-key: ${{ secrets.GRADLE_ENCRYPTION_KEY }}
       - name: NDK + CMake önbelleğini yükle
         uses: actions/cache@v4
         with:
