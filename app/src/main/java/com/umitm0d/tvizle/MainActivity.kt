@@ -3472,7 +3472,17 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
                 if (System.currentTimeMillis() < sp.getLong("upd_snooze_until", 0L) && remoteCode <= sp.getInt("upd_snooze_code", 0)) return@Thread
                 val code = remoteCode; val u = url; val n = vName; val sz = sizeB; val nt = notes
                 updExpectedSha = if (src == "Worker" && UpdateUtil.isValidSha256(sha)) sha else ""
-                runOnUiThread { if (!isFinishing) showUpdateBanner(u, n, sz, nt, code) }
+                runOnUiThread {
+                    if (!isFinishing) {
+                        showUpdateBanner(u, n, sz, nt, code)
+                        // 40.6: Yeni sürüm bulunduğunda indirmeyi otomatik başlat.
+                        // Android kurulum onayını yine sistem ekranında kullanıcı verir.
+                        if (updArgs?.code == code && (updState == UPD_IDLE || updState == UPD_ERR) &&
+                            pendingDownloadId == -1L && !ownDlActive) {
+                            startUpdateFlow()
+                        }
+                    }
+                }
             } catch (e: Exception) {
                 // otomatik kontrolde sessizce geç: ağ yok / JSON bozuk / sunucu yok
                 if (manual) showUpdDiag("Kontrol edilemedi", diagText(-1, "", "yok", lastHttp, lastHttp, false, e))
