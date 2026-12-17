@@ -460,8 +460,11 @@ object CsEngine {
     private fun srJson(r: SearchResponse, a: MainAPI) = JSONObject().put("name", r.name).put("url", r.url).put("apiName", a.name)
         .put("type", r.type?.name ?: "").put("poster", r.posterUrl ?: "")
 
+    /** Ana sayfada ilk çağrıda paralel yüklenen kategori sayısı; kalanları arayüz kaydırdıkça idx ile tek tek ister. */
+    private const val HOME_FIRST_CATEGORIES = 5
+
     /**
-     * Sağlayıcının ana sayfası. idx < 0 → ilk 5 kategori paralel; idx >= 0 → yalnızca o kategori (sayfa: page, 1'den başlar).
+     * Sağlayıcının ana sayfası. idx < 0 → ilk HOME_FIRST_CATEGORIES (düşük donanımda 1) kategori paralel, kalanlar arayüzde idx ile ardışık yüklenir; idx >= 0 → yalnızca o kategori (sayfa: page, 1'den başlar).
      * Dönen JSON: {pages:[kategori adları], sections:[{name, idx, hasNext, items:[{name,url,apiName,type,poster}]}]}
      */
     suspend fun mainPage(apiName: String, idx: Int, page: Int): String {
@@ -472,7 +475,7 @@ object CsEngine {
         val targets: List<Pair<Int, MainPageRequest>> =
             if (defs.isEmpty()) listOf(0 to MainPageRequest("", "", false))
             else {
-                val idxs = if (idx in defs.indices) listOf(idx) else defs.indices.take(if (DevicePerformance.isLowEnd(appCtx)) 1 else 3)
+                val idxs = if (idx in defs.indices) listOf(idx) else defs.indices.take(if (DevicePerformance.isLowEnd(appCtx)) 1 else HOME_FIRST_CATEGORIES)
                 idxs.map { i -> i to MainPageRequest(defs[i].name, defs[i].data, defs[i].horizontalImages) }
             }
         val results = coroutineScope {

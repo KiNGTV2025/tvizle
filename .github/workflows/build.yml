@@ -23,14 +23,29 @@ jobs:
           rm -f ../auto/java/com/umitm0d/tvizle/CarTvPanel.kt
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: 17 }
+      - name: Gradle önbellek şifreleme anahtarını hazırla
+        id: gkey
+        env:
+          GRADLE_ENCRYPTION_KEY: ${{ secrets.GRADLE_ENCRYPTION_KEY }}
+        run: |
+          # setup-gradle, anahtarı Base64 olarak çözüp tam 16/24/32 bayt (AES) bekler.
+          # Secret'ın biçimi ne olursa olsun (hex, düz metin...) SHA-256 ile 32 baytlık geçerli bir AES anahtarına çevrilir.
+          if [ -n "$GRADLE_ENCRYPTION_KEY" ]; then
+            K=$(printf %s "$GRADLE_ENCRYPTION_KEY" | openssl dgst -sha256 -binary | base64 -w0)
+            echo "::add-mask::$K"
+            echo "key=$K" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::GRADLE_ENCRYPTION_KEY tanımlı değil; configuration-cache GitHub önbelleğine yazılmayacak."
+            echo "key=" >> "$GITHUB_OUTPUT"
+          fi
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.13"
           # Configuration-cache içeriği secret/env değerleri barındırabileceğinden
-          # GitHub Actions cache'ine yalnızca kullanıcı tarafından tanımlanan anahtarla yazılır.
-          # Repository Settings > Secrets and variables > Actions:
-          # GRADLE_ENCRYPTION_KEY (en az 32 karakter rastgele gizli değer).
-          cache-encryption-key: ${{ secrets.GRADLE_ENCRYPTION_KEY }}
+          # GitHub Actions cache'ine yalnızca şifreleme anahtarı varsa yazılır.
+          # Anahtar, GRADLE_ENCRYPTION_KEY secret'ından yukarıdaki adımda türetilir
+          # (secret herhangi bir rastgele gizli metin olabilir; örn. `openssl rand -hex 32`).
+          cache-encryption-key: ${{ steps.gkey.outputs.key }}
       - name: NDK + CMake önbelleğini yükle
         uses: actions/cache@v4
         with:
