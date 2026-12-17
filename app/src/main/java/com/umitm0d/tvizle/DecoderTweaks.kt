@@ -154,11 +154,18 @@ object DecoderTweaks {
                 // ses saati kaydırması yok; ExoPlayer'ın kendi senkronu kullanılır. Araç yolu aşağıda aynen kalır.
                 // 39.1: TV kutusu bu sade yoldan ÇIKARILDI. Sade yolda hiç kazanç yoktu: kısık seviyeli IPTV yayınları kumandada en
                 // yüksek seste bile kısık kalıyordu. TV kutusu aşağıda RMS tabanlı otomatik kazançla (konuşması kısık yayını da yükseltir) çalışır.
+                // 42.5: Sade yol telefon/tablette 5.1 (AC3/E-AC3) filmleri çok kısık bırakıyordu (merkez kanal karıştırıcıda
+                // düşüyor, kazanç yok; ses %100'de bile kısık). Sade yapı (ses saati kaydırması yok) korunur, yalnızca
+                // PCM çıkışı + stereoya indirgeme + RMS otomatik kazanç eklenir. Stereo yayında indirgeme devre dışıdır.
                 if (ctx !is CarMainActivity && !isTv(context))
                     return DefaultAudioSink.Builder(context)
+                        .setAudioCapabilities(androidx.media3.exoplayer.audio.AudioCapabilities.DEFAULT_AUDIO_CAPABILITIES)
                         .setEnableFloatOutput(enableFloatOutput)
                         .setEnableAudioOutputPlaybackParameters(enableAudioOutputPlaybackParameters)
                         .setAudioTrackBufferSizeProvider(bigAudioBuffer())
+                        .setAudioProcessors(
+                            if (isTablet(context)) arrayOf(StereoDownmixProcessor(), UmitAudioFxProcessor(), AutoGainProcessor(14f, 0.30f, 1.6f))
+                            else arrayOf(StereoDownmixProcessor(), UmitAudioFxProcessor(), AutoGainProcessor(10f, 0.26f)))
                         .build()
                 // 30.2: Tüm cihazlarda çızırtısız otomatik kazanç (AutoGainProcessor). Kazanç PCM'de, oynatıcı
                 // sesinden ÖNCE uygulanır; kumanda/uygulama ses +/- yine sesi kısıp açar.
