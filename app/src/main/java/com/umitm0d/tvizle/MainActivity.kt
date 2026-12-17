@@ -1936,6 +1936,18 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
         /** APK güncelleme kartı açık/indiriliyor mu? Sayfa bu sırada kendi "yeni sürüm" bildirimini göstermez. */
         @JavascriptInterface
         fun apkUpdatePending(): Boolean = updArgs != null
+        /** APK güncelleme modu: "auto" (yeni sürümde modal + otomatik indirme) veya "manual" (modal yok, sürüm bilgisi 5 sn). */
+        @JavascriptInterface
+        fun getUpdateMode(): String = this@MainActivity.updateMode()
+        @JavascriptInterface
+        fun setUpdateMode(mode: String) {
+            runOnUiThread {
+                val u = web.url
+                if (u == null || !u.startsWith(REMOTE_URL)) return@runOnUiThread
+                this@MainActivity.getSharedPreferences("umittv", MODE_PRIVATE).edit()
+                    .putString("upd_mode", if (mode == "manual") "manual" else "auto").apply()
+            }
+        }
         @JavascriptInterface
         fun checkUpdateNow() {
             runOnUiThread {
@@ -3474,6 +3486,9 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
                 updExpectedSha = if (src == "Worker" && UpdateUtil.isValidSha256(sha)) sha else ""
                 runOnUiThread {
                     if (!isFinishing) {
+                        // Manuel mod: otomatik kontrolde modal çıkmaz, indirme başlamaz; yalnızca 5 sn sürüm bilgisi görünür.
+                        // Kullanıcı Ayarlar > "Güncellemeyi kontrol et" ile kendisi başlatır (elle kontrol modalı her zaman gösterir).
+                        if (!manual && updateMode() == "manual") { showUpdateNotice(n, code); return@runOnUiThread }
                         showUpdateBanner(u, n, sz, nt, code)
                         // 40.6: Yeni sürüm bulunduğunda indirmeyi otomatik başlat.
                         // Android kurulum onayını yine sistem ekranında kullanıcı verir.
@@ -3512,6 +3527,39 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
     private fun toastUpd(msg: String) { runOnUiThread { Toast.makeText(this, msg, Toast.LENGTH_LONG).show() } }
 
     private fun currentVersionName(): String = try { packageManager.getPackageInfo(packageName, 0).versionName ?: "?" } catch (e: Exception) { "?" }
+
+    private fun updateMode(): String =
+        if (getSharedPreferences("umittv", MODE_PRIVATE).getString("upd_mode", "auto") == "manual") "manual" else "auto"
+
+    private var updNoticeCode = -1
+    private var updNoticeView: View? = null
+
+    /** Manuel mod: modalsız, dokunmayı/kumanda odağını engellemeyen küçük sürüm bilgisi; 5 sn sonra kaybolur. Aynı sürüm için oturumda bir kez. */
+    private fun showUpdateNotice(versionName: String, code: Int) {
+        if (isFinishing || updNoticeCode == code) return
+        updNoticeCode = code
+        val host = findViewById<ViewGroup>(android.R.id.content) ?: return
+        val ver = versionName.trim().removePrefix("ÜmitTV").trim()
+        val verLabel = if (ver.isEmpty()) "yeni sürüm" else if (ver.first().isDigit()) "v$ver" else ver
+        updNoticeView?.let { (it.parent as? ViewGroup)?.removeView(it) }
+        val sbH = resources.getIdentifier("status_bar_height", "dimen", "android").let { if (it > 0) resources.getDimensionPixelSize(it) else 0 }
+        val tv = android.widget.TextView(this).apply {
+            text = "Yeni sürüm var: ÜmitTV $verLabel"
+            setTextColor(Color.WHITE); textSize = 13f; gravity = Gravity.CENTER; maxLines = 1
+            setPadding(dp(16), dp(8), dp(16), dp(8))
+            background = GradientDrawable().apply { setColor(0xE6141414.toInt()); cornerRadius = dp(20).toFloat(); setStroke(dp(1), 0x33FFFFFF) }
+            isClickable = false; isFocusable = false; elevation = dp(12).toFloat(); alpha = 0f
+        }
+        host.addView(tv, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+            Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { topMargin = sbH + dp(10) })
+        updNoticeView = tv
+        tv.animate().alpha(1f).setDuration(200).start()
+        uiHandler.postDelayed({
+            tv.animate().alpha(0f).setDuration(300).withEndAction {
+                (tv.parent as? ViewGroup)?.removeView(tv); if (updNoticeView === tv) updNoticeView = null
+            }.start()
+        }, 5000)
+    }
 
     /** Ayarlar'daki "Güncellemeyi kontrol et" düğmesinden çağrılır: bekletmeyi yok sayıp hemen kontrol eder, sonucu toast ile söyler. */
     private fun checkUpdateNow() { maybeCheckForUpdate(true) }
