@@ -6,6 +6,9 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import androidx.appcompat.app.AlertDialog
+import android.graphics.Color
+import android.graphics.drawable.ColorDrawable
+import android.graphics.drawable.StateListDrawable
 import android.widget.ArrayAdapter
 import android.widget.ListView
 import android.widget.TextView
@@ -104,6 +107,16 @@ class CsSettingsActivity : AppCompatActivity() {
         }
         val view = ListView(this)
         view.adapter = ArrayAdapter(this, android.R.layout.simple_list_item_1, list.map { it.first })
+        // Kumanda (D-pad): seçili satır belirgin vurgulansın; yukarı/aşağı ile gez, OK/Enter ile aç.
+        view.selector = StateListDrawable().apply {
+            addState(intArrayOf(android.R.attr.state_focused), ColorDrawable(Color.argb(110, 255, 176, 32)))
+            addState(intArrayOf(android.R.attr.state_selected), ColorDrawable(Color.argb(110, 255, 176, 32)))
+            addState(intArrayOf(android.R.attr.state_pressed), ColorDrawable(Color.argb(90, 255, 176, 32)))
+            addState(intArrayOf(), ColorDrawable(Color.TRANSPARENT))
+        }
+        view.setDrawSelectorOnTop(false)
+        view.isFocusable = true
+        view.isFocusableInTouchMode = true
         view.setOnItemClickListener { _, _, i, _ ->
             lastPlugin = list[i].first
             try {
@@ -114,5 +127,6 @@ class CsSettingsActivity : AppCompatActivity() {
         }
         setContentView(view)
         view.requestFocus()
+        view.setSelection(0)
     }
 }
