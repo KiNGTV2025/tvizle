@@ -143,3 +143,12 @@
 -dontwarn dev.whyoleg.**
 -dontwarn org.jsoup.**
 -dontwarn com.fasterxml.jackson.**
+
+# Eklenti ayar pencereleri bu sınıflara isimle bağlanır.
+-keep class androidx.appcompat.** { *; }
+-keep class androidx.fragment.** { *; }
+-keep class androidx.activity.** { *; }
+-keep class androidx.recyclerview.** { *; }
+-keep class androidx.constraintlayout.** { *; }
+-keep class androidx.lifecycle.** { *; }
+-keep class com.google.android.material.** { *; }

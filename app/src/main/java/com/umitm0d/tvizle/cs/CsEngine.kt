@@ -83,6 +83,31 @@ object CsEngine {
     })
     fun metaFor(url: String): LinkMeta? = synchronized(linkMeta) { linkMeta[url] }
 
+    /** Nuvio bağlantılarının Referer/başlık bilgisini oynatıcıya aktarır. */
+    fun putMeta(a: JSONObject): String {
+        val url = a.getString("url")
+        val headers = HashMap<String, String>()
+        a.optJSONObject("headers")?.let { h -> h.keys().forEach { k -> headers[k] = h.optString(k) } }
+        val path = url.substringBefore('?').lowercase()
+        val type = when {
+            path.endsWith(".m3u8") -> "M3U8"
+            path.endsWith(".mpd") -> "DASH"
+            else -> "VIDEO"
+        }
+        synchronized(linkMeta) { linkMeta[url] = LinkMeta(a.optString("referer"), headers, type) }
+        return "{\"ok\":true}"
+    }
+
+    /** Ayar penceresi sunan yüklü eklentiler (ad, örnek). */
+    suspend fun settingsPlugins(): List<Pair<String, Plugin>> {
+        awaitInit()
+        return synchronized(loadLock) {
+            plugins.entries.mapNotNull { (path, p) ->
+                (p as? Plugin)?.takeIf { it.openSettings != null }?.let { File(path).nameWithoutExtension to it }
+            }.sortedBy { it.first.lowercase() }
+        }
+    }
+
     private fun dir(): File = File(appCtx.filesDir, "cs_plugins").also { it.mkdirs() }
     private fun prefs() = appCtx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 

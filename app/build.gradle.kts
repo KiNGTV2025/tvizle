@@ -119,6 +119,9 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
     // CloudflareKiller shim (okhttp3.Interceptor) için derleme sınıf yolunda gerekli
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
+    // Eklenti ayar pencereleri (AppCompat + BottomSheet)
+    implementation("androidx.appcompat:appcompat:1.7.0")
+    implementation("com.google.android.material:material:1.12.0")
 }
 // Library Kotlin 2.4 ile derlenmiş olabilir; Kotlin 2.2 derleyicisi metadata sürüm denetimine takılmasın.
 kotlin {

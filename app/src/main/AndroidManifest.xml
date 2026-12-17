@@ -71,6 +71,11 @@
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode|density"/>
 
         <activity
+            android:name=".cs.CsSettingsActivity"
+            android:exported="false"
+            android:theme="@style/CsSettingsTheme" />
+
+        <activity
             android:name=".MainActivity"
             android:label="@string/app_name"
             android:exported="true"

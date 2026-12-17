@@ -9,6 +9,7 @@ import org.json.JSONObject
  *   UmitCS.call(id, method, argsJson)  → sonuç sayfaya  window.__umitCsResult(id, ok, jsonString)  ile döner
  * Yöntemler: repo(url) · install(pluginJson) · uninstall(internalName) · installed() · providers()
  *            search({api,q}) · load({api,url}) · links({api,data}) · fetch(url)
+ *            nxHttp({url,method,headers,body,bodyKind,follow}) · nxMeta({url,referer,headers})
  * Yalnızca güvenilen sayfadan çağrılır (trusted()).
  */
 class CsBridge(
@@ -35,6 +36,13 @@ class CsBridge(
                     "load" -> CsEngine.load(a.getString("api"), a.getString("url"))
                     "links" -> CsEngine.links(a.getString("api"), a.getString("data"))
                     "fetch" -> CsEngine.fetchText(a.getString("url"))
+                    "nxHttp" -> NxHttp.request(a)
+                    "nxMeta" -> CsEngine.putMeta(a)
+                    "settings" -> {
+                        val act = com.lagradost.cloudstream3.CommonActivity.activity ?: error("Ekran bulunamadı")
+                        act.runOnUiThread { act.startActivity(android.content.Intent(act, CsSettingsActivity::class.java)) }
+                        "{\"ok\":true}"
+                    }
                     else -> error("bilinmeyen yöntem: $method")
                 }
                 reply(id, true, out)
