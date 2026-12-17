@@ -1,10 +1,14 @@
 package com.umitm0d.tvizle.cs
 
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import androidx.appcompat.app.AlertDialog
 import android.widget.ArrayAdapter
 import android.widget.ListView
 import android.widget.TextView
-import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import com.lagradost.cloudstream3.CommonActivity
 import com.lagradost.cloudstream3.plugins.Plugin
@@ -17,8 +21,19 @@ import kotlinx.coroutines.withContext
  * Eklentiler Context'i AppCompatActivity'ye çevirdiği için ayrı bir AppCompat ekranı gerekir.
  */
 class CsSettingsActivity : AppCompatActivity() {
+    private var lastPlugin = ""
+    private var resumed = false
+
+    private class StopGuard : RuntimeException()
+
+    companion object {
+        private var guardActive = false
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
+        // Eklenti pencereleri geri yüklenemez (sınıfları ayrı yükleyicide); durum bilerek atılır.
+        super.onCreate(null)
+        startGuard()
         title = "Eklenti ayarları"
         CsEngine.init(applicationContext)
         CsEngine.scope.launch {
@@ -29,7 +44,53 @@ class CsSettingsActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        resumed = true
         CommonActivity.activity = this
+    }
+
+    override fun onPause() {
+        resumed = false
+        super.onPause()
+    }
+
+    override fun onDestroy() {
+        if (guardActive) Handler(Looper.getMainLooper()).post { throw StopGuard() }
+        super.onDestroy()
+    }
+
+    /** Eklenti penceresi sonradan (ana döngüde) hata fırlatırsa uygulama kapanmasın. */
+    private fun startGuard() {
+        if (guardActive) return
+        guardActive = true
+        Handler(Looper.getMainLooper()).post {
+            while (true) {
+                try {
+                    Looper.loop()
+                } catch (_: StopGuard) {
+                    break
+                } catch (t: Throwable) {
+                    if (!resumed) { guardActive = false; throw t }   // ayar ekranı dışındaki hatalar yutulmaz
+                    report(t)
+                }
+            }
+            guardActive = false
+        }
+    }
+
+    private fun report(t: Throwable) {
+        android.util.Log.e("CsSettings", "openSettings: $lastPlugin", t)
+        val text = "Eklenti: $lastPlugin\n\n" + android.util.Log.getStackTraceString(t).take(3000)
+        runCatching {
+            AlertDialog.Builder(this)
+                .setTitle("Ayar açılamadı")
+                .setMessage(text)
+                .setPositiveButton("Kopyala") { _, _ ->
+                    getSystemService(ClipboardManager::class.java)
+                        .setPrimaryClip(ClipData.newPlainText("hata", text))
+                }
+                .setNegativeButton("Kapat", null)
+                .show()
+        }
     }
 
     private fun show(list: List<Pair<String, Plugin>>) {
@@ -44,11 +105,11 @@ class CsSettingsActivity : AppCompatActivity() {
         val view = ListView(this)
         view.adapter = ArrayAdapter(this, android.R.layout.simple_list_item_1, list.map { it.first })
         view.setOnItemClickListener { _, _, i, _ ->
+            lastPlugin = list[i].first
             try {
                 list[i].second.openSettings?.invoke(this)
             } catch (t: Throwable) {
-                android.util.Log.e("CsSettings", "openSettings", t)
-                Toast.makeText(this, "Ayar açılamadı: ${t.javaClass.simpleName}: ${t.message}", Toast.LENGTH_LONG).show()
+                report(t)
             }
         }
         setContentView(view)
