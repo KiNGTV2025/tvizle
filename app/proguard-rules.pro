@@ -152,3 +152,16 @@
 -keep class androidx.constraintlayout.** { *; }
 -keep class androidx.lifecycle.** { *; }
 -keep class com.google.android.material.** { *; }
+
+# Eklentiler bu arayüz sınıflarını isimle kullanır; R8 üyelerini silerse/sadeleştirirse çöker (NestedScrollView NPE).
+-keep class androidx.core.** { *; }
+-keep class androidx.customview.** { *; }
+-keep class androidx.coordinatorlayout.** { *; }
+-keep class androidx.drawerlayout.** { *; }
+-keep class androidx.viewpager.** { *; }
+-keep class androidx.viewpager2.** { *; }
+-keep class androidx.cardview.** { *; }
+-keep class androidx.transition.** { *; }
+-keep class androidx.vectordrawable.** { *; }
+-keep class androidx.collection.** { *; }
+-keep class androidx.swiperefreshlayout.** { *; }
