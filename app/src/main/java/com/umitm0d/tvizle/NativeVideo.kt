@@ -933,7 +933,15 @@ class NativeVideo(
         externalPauseActive = false
         externalWasPlaying = false
     }
-    fun seek(ms: Long) { player?.seekTo(ms.coerceAtLeast(0L)) }
+    fun seek(ms: Long) {
+        val p = player ?: return
+        if (!p.isCurrentMediaItemSeekable) return
+        val target = ms.coerceAtLeast(0L)
+        // VOD/DVR süresi biliniyorsa hedefi geçerli zaman aralığında tut;
+        // seek sırasında prepare/reload yapma, mevcut ExoPlayer tamponu korunsun.
+        val duration = p.duration
+        p.seekTo(if (duration > 0L) target.coerceAtMost(duration) else target)
+    }
     // Çoklu ekran açılırken ana oynatıcının ses ve oynatma durumunu sakla;
     // kapanışta sayfanın eski mute olayları bu durumu ezmesin.
     private var gridSnapVol = -1f

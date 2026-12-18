@@ -43,6 +43,7 @@ import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.SeekParameters
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.extractor.DefaultExtractorsFactory
 import androidx.media3.extractor.ts.DefaultTsPayloadReaderFactory
@@ -357,7 +358,7 @@ class PlayerActivity : Activity() {
                 if (!fromUser) return
                 val p = player ?: return
                 val d = p.duration
-                if (d > 0) p.seekTo(d * progress / 1000)
+                if (d > 0 && p.isCurrentMediaItemSeekable) p.seekTo((d * progress / 1000).coerceIn(0L, d))
                 scheduleHide()
             }
             override fun onStartTrackingTouch(sb: SeekBar) { handler.removeCallbacks(hideRunnable) }
@@ -692,6 +693,9 @@ class PlayerActivity : Activity() {
                 DefaultMediaSourceFactory(DefaultDataSource.Factory(this, http), extractors)
                     .setLoadErrorHandlingPolicy(ExoConfig.loadErrorPolicy()))
             .build()
+        // Hızlı ileri/geri: en yakın senkron anahtar karesine atla. EXACT arama bazı IPTV
+        // kaynaklarında uzun GOP nedeniyle gereksiz bekleme ve ses/görüntü ayrışması yaratabiliyor.
+        p.setSeekParameters(SeekParameters.CLOSEST_SYNC)
         p.addListener(object : Player.Listener {
             override fun onAudioSessionIdChanged(audioSessionId: Int) {
                 attachAudioEnhancer(audioSessionId)
@@ -822,7 +826,9 @@ class PlayerActivity : Activity() {
     private fun seekBy(ms: Long) {
         val p = player ?: return
         if (p.isCurrentMediaItemSeekable && !p.isCurrentMediaItemLive) {
-            p.seekTo((p.currentPosition + ms).coerceAtLeast(0L))
+            val duration = p.duration
+            val target = (p.currentPosition + ms).coerceAtLeast(0L)
+            p.seekTo(if (duration > 0L) target.coerceAtMost(duration) else target)
         }
     }
 
