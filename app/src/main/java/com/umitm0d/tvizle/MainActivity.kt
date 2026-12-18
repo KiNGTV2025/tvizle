@@ -382,7 +382,16 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
             earlyUrl = url
             // Hızlı kanal listesi yalnızca canlı yayında gerekli; VOD açılışında gereksiz dosya okuması yapma.
             val earlyVod = sp.getBoolean("el_vod", false)
-            if (!earlyVod) qLoadAsync(url)
+            // VOD/CloudStream URL'leri çoğu sağlayıcıda geçici token taşır. Açılışta
+            // eski URL'yi ExoPlayer'a vermek "Sunucuya ulaşılamadı" ekranına yol açar.
+            // Son içerik HTML/CS katmanında kimliğiyle yeniden çözülerek açılmalı.
+            if (earlyVod) {
+                earlyActive = false
+                earlyRevealed = true
+                runCatching { web.alpha = 1f; web.requestFocus() }
+                return
+            }
+            qLoadAsync(url)
             earlyActive = true
             earlyAdopted = false
             earlyRevealed = false
@@ -3624,6 +3633,14 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
                 // Kaydedilen noktanın birkaç saniye öncesinden başlatmak, yeniden açılışta ses/görüntü senkronunu korur.
                 val safePos = if (pos > 3_000L) pos - 3_000L else pos
                 sp.edit().putLong("el_pos", safePos).apply()
+                // ExoPlayer ile oynatılan ÜmitStream/Nuvio içeriklerinde HTML5 video
+                // timeupdate olayı çalışmaz. Native konumu da web progress deposuna
+                // yaz; böylece son izlenen içerik ve bölüm kimliği aynı kalır.
+                val duration = runCatching { nv.durationMs() }.getOrDefault(-1L)
+                val posSec = safePos.toDouble() / 1000.0
+                val durSec = if (duration > 0L) duration.toDouble() / 1000.0 else 0.0
+                val js = "(function(){try{if(typeof window.__umitNativeSaveProgress==='function')window.__umitNativeSaveProgress($posSec,$durSec);}catch(e){}})()"
+                runCatching { if (::web.isInitialized && !isDestroyed) web.evaluateJavascript(js, null) }
             }
         }
     }
