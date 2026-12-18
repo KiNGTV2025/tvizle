@@ -382,16 +382,7 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
             earlyUrl = url
             // Hızlı kanal listesi yalnızca canlı yayında gerekli; VOD açılışında gereksiz dosya okuması yapma.
             val earlyVod = sp.getBoolean("el_vod", false)
-            // VOD/CloudStream URL'leri çoğu sağlayıcıda geçici token taşır. Açılışta
-            // eski URL'yi ExoPlayer'a vermek "Sunucuya ulaşılamadı" ekranına yol açar.
-            // Son içerik HTML/CS katmanında kimliğiyle yeniden çözülerek açılmalı.
-            if (earlyVod) {
-                earlyActive = false
-                earlyRevealed = true
-                runCatching { web.alpha = 1f; web.requestFocus() }
-                return
-            }
-            qLoadAsync(url)
+            if (!earlyVod) qLoadAsync(url)
             earlyActive = true
             earlyAdopted = false
             earlyRevealed = false
@@ -1458,15 +1449,19 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
 
         /** Sayfa, film/dizi bölümü açtığında bildirir (lastLive'dan SONRA çağrılır). Konum onPause'da yerelden kaydedilir. */
         @JavascriptInterface
-        fun lastVod(url: String, ua: String, referer: String, kind: String) = ui {
+        fun lastVod(url: String, ua: String, referer: String, kind: String, contentId: String) = ui {
             if (qZapRaw != null && url != earlyUrl) return@ui
             if (!(url.startsWith("http://") || url.startsWith("https://"))) return@ui
             val sp = getSharedPreferences("umittv", MODE_PRIVATE)
             val e = sp.edit()
-            // Aynı içerik yeniden bildirilirse konum sıfırlanmaz; farklı içerikte baştan.
-            if (sp.getString("el_url", "") != url || !sp.getBoolean("el_vod", false)) e.putLong("el_pos", 0L)
+            val oldId = sp.getString("el_vod_id", "") ?: ""
+            val sameContent = contentId.isNotBlank() && oldId.isNotBlank() && contentId == oldId
+            // Çözücü her açılışta imzalı/farklı URL üretebilir. URL değişimi içerik değişimi değildir.
+            // Sabit içerik kimliği varsa yalnızca gerçekten başka film/bölümde konumu sıfırla.
+            val sameLegacyUrl = contentId.isBlank() && sp.getString("el_url", "") == url
+            if (!sp.getBoolean("el_vod", false) || (!sameContent && !sameLegacyUrl)) e.putLong("el_pos", 0L)
             e.putString("el_url", url).putString("el_ua", ua).putString("el_ref", referer).putString("el_kind", kind)
-                .putBoolean("el_vod", true).apply()
+                .putString("el_vod_id", contentId).putBoolean("el_vod", true).apply()
         }
 
         /** Android TV ana ekranı "Devam et" satırı (Watch Next). kind: "vod" | "live". Ağır iş arka planda; hata uygulamayı etkilemez. */
@@ -3633,14 +3628,6 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
                 // Kaydedilen noktanın birkaç saniye öncesinden başlatmak, yeniden açılışta ses/görüntü senkronunu korur.
                 val safePos = if (pos > 3_000L) pos - 3_000L else pos
                 sp.edit().putLong("el_pos", safePos).apply()
-                // ExoPlayer ile oynatılan ÜmitStream/Nuvio içeriklerinde HTML5 video
-                // timeupdate olayı çalışmaz. Native konumu da web progress deposuna
-                // yaz; böylece son izlenen içerik ve bölüm kimliği aynı kalır.
-                val duration = runCatching { nv.durationMs() }.getOrDefault(-1L)
-                val posSec = safePos.toDouble() / 1000.0
-                val durSec = if (duration > 0L) duration.toDouble() / 1000.0 else 0.0
-                val js = "(function(){try{if(typeof window.__umitNativeSaveProgress==='function')window.__umitNativeSaveProgress($posSec,$durSec);}catch(e){}})()"
-                runCatching { if (::web.isInitialized && !isDestroyed) web.evaluateJavascript(js, null) }
             }
         }
     }

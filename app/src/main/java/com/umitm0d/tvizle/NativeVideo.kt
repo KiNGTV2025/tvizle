@@ -754,7 +754,6 @@ class NativeVideo(
     @Volatile var onFirstFrameCb: (() -> Unit)? = null
     /** Geçerli oynatma konumu (ms); oynatıcı yoksa -1. Film/dizi "kaldığı yerden hemen başla" için kaydedilir. */
     fun positionMs(): Long = runCatching { player?.currentPosition ?: -1L }.getOrDefault(-1L)
-    fun durationMs(): Long = runCatching { player?.duration?.takeIf { it > 0L && it < Long.MAX_VALUE } ?: -1L }.getOrDefault(-1L)
 
     /** Erken başlatılan yayın hâlâ sağlıklı mı (sayfa aynı adresi isterse yeniden yüklemeden devralınır). */
     fun earlyHealthy(): Boolean {
