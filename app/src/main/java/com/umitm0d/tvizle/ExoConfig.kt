@@ -83,15 +83,15 @@ object ExoConfig {
     fun loadControl(context: Context? = null): DefaultLoadControl {
         val low = context?.let { DevicePerformance.isLowEnd(it) } == true
         return DefaultLoadControl.Builder()
-            // Düşük RAM'li TV kutuları: kısa ama yeterli canlı tamponu, daha küçük bellek hedefi.
-            // Normal cihazların önceki ağ dayanıklılığı ve geri sarma değerleri korunur.
+            // Düşük RAM'li TV kutuları: VOD'da kısa ağ dalgalanmalarını karşılamak için 20-60 sn
+            // tampon; 48 MB hedefle sınırlı bellek kullanımı. Normal cihaz profili değişmez.
             .setBufferDurationsMs(
-                if (low) 15000 else 25000,
-                if (low) 45000 else 90000,
-                2500,
-                if (low) 6500 else 8000
+                if (low) 20000 else 25000,
+                if (low) 60000 else 90000,
+                if (low) 3500 else 2500,
+                if (low) 7000 else 8000
             )
-            .setTargetBufferBytes(if (low) 32 * 1024 * 1024 else 128 * 1024 * 1024)
+            .setTargetBufferBytes(if (low) 48 * 1024 * 1024 else 128 * 1024 * 1024)
             // Düşük uçta süre yerine bellek sınırını önceliklendir; 20 sn'lik eski kareleri tutma.
             .setPrioritizeTimeOverSizeThresholds(!low)
             .setBackBuffer(if (low) 5000 else 60000, true)
