@@ -281,6 +281,9 @@ class NativeVideo(
     private var rate = 1f
     private var showWanted = false
     private var resumeOnStart = false
+    // VOD resume seek may arrive while ExoPlayer is still preparing its timeline.
+    // Keep it until the media item becomes READY and seekable instead of dropping it.
+    @Volatile private var pendingResumeSeekMs: Long = C.TIME_UNSET
 
     // Vavoo: sayfanın verdiği adres Vavoo ise gerçek yayın adresine çevrilir (VavooResolver)
     private var resolveGen = 0            // eski/iptal edilmiş çözümlemelerin sonucunu yok saymak için
@@ -462,12 +465,19 @@ class NativeVideo(
             override fun onPlaybackStateChanged(state: Int) {
                 adaptiveEngine.onPlaybackState(state)
                 if (state == Player.STATE_BUFFERING) { if (stallSince == 0L) stallSince = android.os.SystemClock.elapsedRealtime() } else stallSince = 0L
-                if (state == Player.STATE_READY) { everReady = true; playedOk = true; retries = 0; resolveTries = 0; if (readyStableAt == 0L) readyStableAt = android.os.SystemClock.elapsedRealtime() } else if (state != Player.STATE_BUFFERING) readyStableAt = 0L
+                if (state == Player.STATE_READY) {
+                    everReady = true; playedOk = true; retries = 0; resolveTries = 0
+                    if (readyStableAt == 0L) readyStableAt = android.os.SystemClock.elapsedRealtime()
+                    applyPendingResumeSeek()
+                } else if (state != Player.STATE_BUFFERING) readyStableAt = 0L
                 pushState()
             }
             override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) = pushState()
             override fun onAudioSessionIdChanged(audioSessionId: Int) { attachEnhancer(audioSessionId) }
-            override fun onTimelineChanged(timeline: Timeline, reason: Int) = pushState()
+            override fun onTimelineChanged(timeline: Timeline, reason: Int) {
+                applyPendingResumeSeek()
+                pushState()
+            }
             override fun onPositionDiscontinuity(
                 oldPosition: Player.PositionInfo, newPosition: Player.PositionInfo, reason: Int) = pushState()
             override fun onVideoSizeChanged(videoSize: VideoSize) {
@@ -865,6 +875,7 @@ class NativeVideo(
             return
         }
         clearVodFrameRateHint()
+        pendingResumeSeekMs = C.TIME_UNSET
         val p = ensurePlayer()
         adaptiveEngine.beginSession()
         lastAdaptiveReportAt = 0L
@@ -934,11 +945,24 @@ class NativeVideo(
         externalWasPlaying = false
     }
     fun seek(ms: Long) {
-        val p = player ?: return
-        if (!p.isCurrentMediaItemSeekable) return
         val target = ms.coerceAtLeast(0L)
-        // VOD/DVR süresi biliniyorsa hedefi geçerli zaman aralığında tut;
-        // seek sırasında prepare/reload yapma, mevcut ExoPlayer tamponu korunsun.
+        val p = player
+        if (p == null || p.playbackState != Player.STATE_READY || !p.isCurrentMediaItemSeekable) {
+            // JS resume modalı kaynak yüklenir yüklenmez seek gönderebilir.
+            // ExoPlayer henüz seekable değilken eski kod komutu sessizce atıyordu.
+            pendingResumeSeekMs = target
+            return
+        }
+        val duration = p.duration
+        p.seekTo(if (duration > 0L) target.coerceAtMost(duration) else target)
+    }
+
+    private fun applyPendingResumeSeek() {
+        val target = pendingResumeSeekMs
+        if (target == C.TIME_UNSET || target < 0L) return
+        val p = player ?: return
+        if (p.playbackState != Player.STATE_READY || !p.isCurrentMediaItemSeekable) return
+        pendingResumeSeekMs = C.TIME_UNSET
         val duration = p.duration
         p.seekTo(if (duration > 0L) target.coerceAtMost(duration) else target)
     }
