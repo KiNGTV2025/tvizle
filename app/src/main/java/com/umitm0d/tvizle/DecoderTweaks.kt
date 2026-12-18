@@ -137,8 +137,8 @@ object DecoderTweaks {
      *  Bellek maliyeti ihmal edilebilir (stereo 16 bit ≈ 190 KB/sn). Kanal değişiminde flush anlıktır, gecikme eklemez. */
     @OptIn(UnstableApi::class)
     private fun bigAudioBuffer() = androidx.media3.exoplayer.audio.DefaultAudioTrackBufferSizeProvider.Builder()
-        .setMinPcmBufferDurationUs(2_000_000)
-        .setMaxPcmBufferDurationUs(3_000_000)
+        .setMinPcmBufferDurationUs(4_000_000)
+        .setMaxPcmBufferDurationUs(6_000_000)
         .setPcmBufferMultiplicationFactor(6)
         .build()
 

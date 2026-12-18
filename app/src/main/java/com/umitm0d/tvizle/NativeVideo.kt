@@ -580,7 +580,7 @@ class NativeVideo(
                 val now = android.os.SystemClock.elapsedRealtime()
                 if (now - lastAudioUnderrunLogAt > 5000L) {
                     lastAudioUnderrunLogAt = now
-                    send(JSONObject().put("t", "dbg").put("m", "Ses tamponu yetişemedi: ${bufferSizeMs}ms / besleme gecikmesi ${elapsedSinceLastFeedMs}ms"))
+                    android.util.Log.w("UmitNV", "Ses tamponu yetişemedi: ${bufferSizeMs}ms / besleme gecikmesi ${elapsedSinceLastFeedMs}ms") // ekranda toast gösterilmez
                 }
             }
             override fun onVideoDecoderInitialized(eventTime: AnalyticsListener.EventTime, decoderName: String,
