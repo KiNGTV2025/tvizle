@@ -57,6 +57,7 @@ object CsEngine {
 
     private lateinit var appCtx: Context
     @Volatile private var inited = false
+    @Volatile private var initComplete = false
     private val initReady = CompletableDeferred<Unit>()
     private val plugins = ConcurrentHashMap<String, BasePlugin>()      // dosya yolu -> örnek
     private val loadLock = Any()
@@ -125,7 +126,7 @@ object CsEngine {
             } catch (t: Throwable) {
                 android.util.Log.e(TAG, "Installed plugin bootstrap failed", t)
             } finally {
-                // Provider requests must not observe a half-loaded/empty provider registry.
+                initComplete = true
                 initReady.complete(Unit)
             }
         }
@@ -400,12 +401,23 @@ object CsEngine {
     }
 
     private fun loadAllInstalled() {
-        synchronized(loadLock) {
+        // Do not hold the global plugin lock while loading the entire library.
+        // A slow/broken plugin must not block the WebView provider screen for the
+        // whole bootstrap. Publish providers incrementally and yield between files.
+        val files = synchronized(loadLock) {
             val m = installedMap()
-            m.keys().forEach { k ->
-                val f = File(m.getJSONObject(k).optString("file"))
-                if (f.exists()) runCatching { loadFile(f) }
+            m.keys().asSequence().mapNotNull { k ->
+                runCatching { File(m.getJSONObject(k).optString("file")) }.getOrNull()
+            }.filter { it.exists() }.toList()
+        }
+        files.forEachIndexed { index, file ->
+            try {
+                synchronized(loadLock) { loadFile(file) }
+            } catch (t: Throwable) {
+                android.util.Log.w(TAG, "Plugin bootstrap skipped: ${file.name}", t)
             }
+            // Keep the HIREMCO/TV UI responsive while a large plugin library loads.
+            if (index % 2 == 1) try { Thread.sleep(12L) } catch (_: InterruptedException) { Thread.currentThread().interrupt(); return }
         }
     }
 
@@ -444,8 +456,7 @@ object CsEngine {
     }
 
     // ───────────────────────── SAĞLAYICILAR ─────────────────────────
-    suspend fun providers(): String {
-        awaitInit()
+    private fun providerSnapshot(): JSONArray {
         val arr = JSONArray()
         synchronized(loadLock) {
             // dosya yolu → kurulu eklenti (sağlayıcının kaynağı)
@@ -459,14 +470,23 @@ object CsEngine {
                     .put("hasMainPage", a.hasMainPage).put("types", JSONArray(a.supportedTypes.map { it.name })))
             }
         }
-        return arr.toString()
+        return arr
     }
 
+    // Return providers already loaded; do not make the UI wait for every plugin.
+    suspend fun providers(): String = providerSnapshot().toString()
+
+    fun providerStatus(): String = JSONObject()
+        .put("ready", initComplete)
+        .put("providers", providerSnapshot())
+        .toString()
+
     private suspend fun api(name: String): MainAPI {
-        awaitInit()
+        // A provider can be used as soon as its own plugin has loaded; do not wait
+        // for unrelated plugins in the same repository/library to finish booting.
         return synchronized(loadLock) {
             APIHolder.allProviders.toList().firstOrNull { it.name == name }
-                ?: error("Sağlayıcı yüklü değil: $name")
+                ?: error("Sağlayıcı henüz yüklenmedi: $name")
         }
     }
 

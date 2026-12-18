@@ -1211,19 +1211,30 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
             slog("WebView renderer sonlandı: crashed=${detail.didCrash()}, priority=${detail.rendererPriorityAtExit()}")
             runCatching { companionBridge.appendVodLogRaw("NATIVE_RENDERER_GONE crashed=${detail.didCrash()} priority=${detail.rendererPriorityAtExit()} url=${v.url ?: ""}") }
             runCatching { CrashReporter.rendererGone(this@MainActivity, detail.didCrash(), detail.rendererPriorityAtExit(), v.url) }
-            if (v === web && !isFinishing && !isDestroyed) {
-                // 24.7: recreate() yeni Activity'yi eskisi yok edilmeden kuruyor; düşük RAM'li TV'de iki WebView + iki ExoPlayer aynı anda
-                // bellekte kalıp uygulama sürecini LOW_MEMORY ile öldürüyordu (onvolog: reason=3). Önce her şeyi bırak, sonra temiz aç.
-                val relaunch = Intent(intent).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+            if (v === web && !isFinishing && !isDestroyed && !rendererRecoveryInProgress) {
+                // Renderer kaybı callback'i birden fazla kez gelebilir. Tek bir kurtarma akışı çalıştır.
+                // Eski Activity kapanmadan yeni WebView açılması düşük RAM'li TV Box'larda bellek çakışması yaratabilir.
+                rendererRecoveryInProgress = true
+                val relaunch = Intent(applicationContext, this@MainActivity::class.java).apply {
+                    action = intent.action
+                    data = intent.data
+                    replaceExtras(intent)
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                }
                 val appCtx = applicationContext
                 uiHandler.post {
                     if (!isFinishing && !isDestroyed) {
                         runCatching { if (::nv.isInitialized) nv.onHostStop() }
                         runCatching { if (::gv.isInitialized) gv.onHostStop() }
+                        runCatching { v.stopLoading() }
                         val now = SystemClock.elapsedRealtime()
                         rendererGoneCount = if (now - rendererGoneAt < 120_000L) rendererGoneCount + 1 else 1
                         rendererGoneAt = now
-                        val delay = if (rendererGoneCount >= 3) 6000L else 1200L   // art arda kayıpta belleğe nefes aldır
+                        val delay = when {
+                            rendererGoneCount >= 3 -> 8000L
+                            rendererGoneCount == 2 -> 3000L
+                            else -> 1500L
+                        }
                         finish()
                         android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
                             runCatching { appCtx.startActivity(relaunch) }
@@ -3613,6 +3624,7 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
     private class UpdArgs(val url: String, val ver: String, val size: Long, val notes: String, val code: Int)
     @Volatile private var updArgs: UpdArgs? = null   // JS köprüsü arka plan thread'inden de okur
 
+    @Volatile private var rendererRecoveryInProgress = false
     private var rendererGoneAt = 0L
     private var rendererGoneCount = 0
     private val uiHandler = android.os.Handler(android.os.Looper.getMainLooper())
