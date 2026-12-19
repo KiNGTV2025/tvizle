@@ -71,7 +71,7 @@ import javax.crypto.spec.SecretKeySpec
 
 /** ÜmitTV – REMOTE_URL'deki sayfayı tam ekran WebView'de açar (sayfa APK'nın içinde gömülü değil).
  *  v1.1: mikrofon (sesli komut), dosya ekleme, direksiyon tuşlarıyla kanal değiştirme. */
-open class MainActivity : Activity() {
+open class MainActivity : com.lagradost.cloudstream3.MainActivity() {
     private lateinit var companionBridge: NativeCompanionBridge
 
     // PiP: sayfa düğmesi ve Android ana ekrana geçişi aynı yerel oynatıcıyı kullanır.

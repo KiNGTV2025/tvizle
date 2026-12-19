@@ -117,6 +117,10 @@
 
 
 # ── Cloudstream (.cs3) eklentileri ──────────────────────────────────────────
+# WatchParty ve benzeri .cs3 eklentileri bu Activity sınıfını doğrudan isimle çözer.
+# ÜmitTV MainActivity de bu sınıftan türediği için sınıf/kurucu kesinlikle silinmemeli veya yeniden adlandırılmamalı.
+-keep,allowoptimization class com.lagradost.cloudstream3.MainActivity { public <init>(); }
+-keepnames class com.lagradost.cloudstream3.MainActivity
 # Eklentiler (DEX) çalışma anında yüklenir ve kütüphane sınıflarına İSİMLE bağlanır (reflection/linkage).
 # R8 bunları silerse ya da adını değiştirirse eklentiler NoClassDefFoundError ile yüklenemez.
 -keep class com.lagradost.** { *; }
