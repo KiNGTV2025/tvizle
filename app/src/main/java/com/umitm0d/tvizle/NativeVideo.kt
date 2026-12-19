@@ -877,6 +877,11 @@ class NativeVideo(
         clearVodFrameRateHint()
         pendingResumeSeekMs = C.TIME_UNSET
         val p = ensurePlayer()
+        if (videoLost || bgNeedsRebind) {
+            videoLost = false; bgNeedsRebind = false
+            reattachSurface()
+            ensureVideoOutput(1500L)   // arka plandan sonraki ilk yayında kare akışı yoksa kademeli kurtar
+        }
         adaptiveEngine.beginSession()
         lastAdaptiveReportAt = 0L
         curUrl = url; everReady = false; retries = 0; dropped = 0; droppedAt4k = 0; capped4k = false
@@ -1171,6 +1176,10 @@ class NativeVideo(
         // PiP'te yerleşimi yalnızca setPipMode yönetir; arka plandayken gelen "gizle" bildirimi de yok sayılır.
         if (pipOn) return
         if (hostPaused && (!show || w <= 2.0 || h <= 2.0)) return
+        // Ön plana dönüşten hemen sonra gelen bayat "gizle" (sayfa arka plana giderken gönderilen visibilitychange) videoyu
+        // görünmez bırakıp ses var/görüntü yok durumuna yol açıyordu; boyutlu bir dikdörtgenle gelen gizle'yi kısa süre yok say.
+        if (!show && w > 2.0 && h > 2.0 && loaded && !gridHide &&
+            android.os.SystemClock.uptimeMillis() - hostStartAt < 1500L) return
         // donuk kare gösterilirken (kanal geçişi) sayfanın "gizle" çağrısını yok say: son kare yerinde kalsın
         if (freezeHold && (!show || w <= 2.0 || h <= 2.0)) return
         if (freezeHold && fit != fitMode) freezeClear()   // ekran modu (Orijinal/Sığdır/Uzat) değişti: eski kare yanlış oranda gerilmesin
@@ -1346,7 +1355,12 @@ class NativeVideo(
     }
 
     // ───────────── Yaşam döngüsü ─────────────
+    // Arka plana gidildi: yüzey yok edilmiş olabilir. Oynatma o an kapalı olsa bile bir sonraki yeni yayın (ör. "Kaldığın yerden
+    // devam et" kartı) ses verip görüntü vermesin diye ilk load()'da yüzey yeniden bağlanır.
+    private var bgNeedsRebind = false
+    private var hostStartAt = 0L
     fun onHostStop() {
+        bgNeedsRebind = true
         val p = player ?: return
         resumeOnStart = loaded && p.playWhenReady
         if (resumeOnStart) p.playWhenReady = false
@@ -1433,6 +1447,7 @@ class NativeVideo(
     }
 
     fun onHostStart() {
+        hostStartAt = android.os.SystemClock.uptimeMillis()
         if (videoLost) {
             videoLost = false
             handler.postDelayed({ if (loaded && !hostPaused) rebindVideo() }, 150)
