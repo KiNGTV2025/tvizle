@@ -1085,7 +1085,21 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
     private fun newPageTask(cacheFirst: Boolean = PAGE_CACHE_FIRST): FutureTask<ByteArray?> {
         val app = applicationContext
         val sig = sigSha256()
-        return FutureTask<ByteArray?> { SecurePage.load(app, BLOB_URL, KEY_URLS, APP_SEC, sig, cacheFirst) }.also { Thread(it, "UmitPageLoad").start() }
+        return FutureTask<ByteArray?> { SecurePage.load(app, BLOB_URL, KEY_URLS, APP_SEC, sig, cacheFirst, onUpdated = { onNewPageDownloaded() }) }.also { Thread(it, "UmitPageLoad").start() }
+    }
+
+    /** Arka planda YENİ sürüm indirildi: açılıştan sonraki ilk dakikalarda sayfayı hemen yeni sürümle yeniden aç
+     *  (eskiden yeni sürüm ancak bir sonraki açılışta görünüyordu). Uzun süredir kullanımdaysa kullanıcıyı bölmez. */
+    private fun onNewPageDownloaded() {
+        uiHandler.post {
+            if (isFinishing || isDestroyed) return@post
+            val sinceLaunch = SystemClock.elapsedRealtime() - launchAt
+            if (sinceLaunch > 120_000L) return@post
+            runCatching {
+                pageTask = newPageTask(cacheFirst = true)   // önbellek artık taze blob'u tutuyor
+                web.loadUrl(REMOTE_URL)
+            }
+        }
     }
 
     /** İlk açılışta hızlı yerel önbellek; kullanıcı sayfayı yenilediğinde önce sunucudaki yeni sürüm. */

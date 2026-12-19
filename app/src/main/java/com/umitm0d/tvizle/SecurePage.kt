@@ -40,7 +40,7 @@ object SecurePage {
      * Önbellek yoksa/çözülemezse eski davranış: ağdan indir.
      */
     @Synchronized
-    fun load(ctx: Context, blobUrl: String, keyUrls: List<String>, appSecret: String, certSha: String, cacheFirst: Boolean = false): ByteArray? {
+    fun load(ctx: Context, blobUrl: String, keyUrls: List<String>, appSecret: String, certSha: String, cacheFirst: Boolean = false, onUpdated: (() -> Unit)? = null): ByteArray? {
         if (cacheFirst) {
             val cached = runCatching { loadCached(ctx) }.getOrNull()
             if (cached != null) {
@@ -49,7 +49,11 @@ object SecurePage {
                     Thread({
                         val started = android.os.SystemClock.elapsedRealtime()
                         try {
+                            val before = runCatching { File(ctx.filesDir, ".pg").takeIf { it.exists() }?.readBytes()?.copyOfRange(4, 20)?.let(::hex) }.getOrNull()
                             val updated = runCatching { loadNet(ctx, blobUrl, keyUrls, appSecret, certSha) }.getOrNull()
+                            val after = runCatching { File(ctx.filesDir, ".pg").takeIf { it.exists() }?.readBytes()?.copyOfRange(4, 20)?.let(::hex) }.getOrNull()
+                            // Yeni sürüm (farklı build kimliği) indirildiyse sayfa hemen yeni sürümle açılsın.
+                            if (updated != null && before != null && after != null && before != after) runCatching { onUpdated?.invoke() }
                             android.util.Log.i("UmitBootPerf", "background_refresh_ms=${android.os.SystemClock.elapsedRealtime() - started} updated=${updated != null}")
                         } finally { refreshing = false }
                     }, "UmitPageRefresh").start()
