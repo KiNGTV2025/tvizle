@@ -183,13 +183,20 @@ object DecoderTweaks {
                     .setAudioTrackBufferSizeProvider(bigAudioBuffer())
                     .setAudioProcessors(arrayOf(StereoDownmixProcessor(), UmitAudioFxProcessor(), AutoGainProcessor(14f, 0.30f, 1.6f)))
                     .build())
-                if (ctx !is CarMainActivity && isHandheld(context)) return AvSyncAudioSink(ctx, DefaultAudioSink.Builder(context)
-                    .setAudioCapabilities(androidx.media3.exoplayer.audio.AudioCapabilities.DEFAULT_AUDIO_CAPABILITIES)
-                    .setEnableFloatOutput(enableFloatOutput)
-                    .setEnableAudioOutputPlaybackParameters(enableAudioOutputPlaybackParameters)
-                    .setAudioTrackBufferSizeProvider(bigAudioBuffer())
-                    .setAudioProcessors(fxChain(AutoGainProcessor(10f, 0.26f)))
-                    .build())
+                if (ctx !is CarMainActivity && isHandheld(context)) {
+                    // 44.0 Xiaomi/Android 17 ses uyumluluğu:
+                    // El cihazlarında AvSyncAudioSink + özel PCM DSP zinciri bazı üretici
+                    // AudioTrack yollarında ses çıkışını sessiz bırakabiliyor. Ana akışın
+                    // zamanlamasını değiştirmeden standart Media3 AudioSink kullan.
+                    // Kod çözücü ve yayın bağlantısı aynı kalır; yalnızca özel ses işleme
+                    // katmanı kaldırılır. Ses seviyesi Android STREAM_MUSIC üzerinden kalır.
+                    return DefaultAudioSink.Builder(context)
+                        .setAudioCapabilities(androidx.media3.exoplayer.audio.AudioCapabilities.DEFAULT_AUDIO_CAPABILITIES)
+                        .setEnableFloatOutput(false)
+                        .setEnableAudioOutputPlaybackParameters(false)
+                        .setAudioTrackBufferSizeProvider(bigAudioBuffer())
+                        .build()
+                }
                 if (isTv(context)) {
                     // 39.6 TV Box audio-underrun fix:
                     // The previous TV path ran UmitAudioFxProcessor + RMS AutoGainProcessor
