@@ -10,11 +10,11 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-/**
- * 28.5: Araç (Navigasyon) girişi için görünür günlük. Android Auto host'u hata ekranı gösterdiğinde uygulama
- * çökmediği için CrashReporter rapor yazmıyor; bu dosya her aşamayı ve hatayı Download/Ümittv/umit-car-log.txt
- * içine ekler (Android 10+ MediaStore, ek izin gerekmez).
- */
+   
+                                                                                                             
+                                                                                                               
+                                                          
+   
 object CarLog {
     private const val NAME = "umit-car-log.txt"
     private var uri: Uri? = null
@@ -30,7 +30,7 @@ object CarLog {
                 val r = app.contentResolver
                 var u = uri
                 if (u == null) {
-                    // Önceki oturumdan kalan aynı adlı dosya varsa yeniden kullan
+                                                                                  
                     r.query(MediaStore.Downloads.EXTERNAL_CONTENT_URI, arrayOf(MediaStore.MediaColumns._ID),
                         MediaStore.MediaColumns.DISPLAY_NAME + "=?", arrayOf(NAME), null)?.use { c ->
                         if (c.moveToFirst()) u = android.content.ContentUris.withAppendedId(MediaStore.Downloads.EXTERNAL_CONTENT_URI, c.getLong(0))

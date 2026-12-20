@@ -32,15 +32,15 @@ class UmitCarScreen(ctx: CarContext) : Screen(ctx) {
         })
     }
 
-    /** 28.4: şablon kurulurken (host doğrulaması dahil) hata olursa araç ekranı "beklenmedik hata"ya düşmesin:
-     *  sade yedek şablonla yüzey (tam ekran video) yine çalışsın; hata günlüğe yazılır. */
+                                                                                                               
+                                                                                           
     override fun onGetTemplate(): Template {
         return try { fullTemplate() } catch (t: Throwable) {
             CarLog.w(carContext, "şablon kurulamadı, yedek şablon kullanılıyor", t)
             runCatching { CarToast.makeText(carContext, "Şablon: ${t.javaClass.simpleName} ${t.message ?: ""}".take(120), CarToast.LENGTH_LONG).show() }
-            // NavigationTemplate zorunlu olarak en az bir ActionStrip eylemi ister.
-            // Önceki yedek şablonda ActionStrip olmadığı için build() tekrar hata
-            // fırlatıyor ve araç hostu "beklenmedik hata" ekranına düşüyordu.
+                                                                                    
+                                                                                  
+                                                                              
             val fallbackExit = Action.Builder()
                 .setIcon(CarIcon.Builder(IconCompat.createWithResource(carContext, R.drawable.ic_pl_close)).build())
                 .setOnClickListener { carContext.finishCarApp() }
@@ -53,15 +53,15 @@ class UmitCarScreen(ctx: CarContext) : Screen(ctx) {
     }
 
     private fun fullTemplate(): Template {
-        // Yalnızca simgeli çıkış eylemi (başlıklı eylem bazı host sürümlerinde reddediliyor).
+                                                                                              
         val exit = Action.Builder()
             .setIcon(CarIcon.Builder(IconCompat.createWithResource(carContext, R.drawable.ic_pl_close)).build())
             .setOnClickListener { carContext.finishCarApp() }
             .build()
         CarLog.w(carContext, "şablon: tam şablon kuruluyor (API=${carContext.carAppApiLevel})")
-        // 28.8: Bu sürüm yalnızca tam ekran video oynatıcıdır; bölünmüş harita düğmesi kaldırıldı (CarMainActivity zaten
-        // bölünmüş modu her açılışta kapatıyor). PAN / panModeListener Car API 2+ ister: eski host'ta şablon reddedilip
-        // "beklenmedik hata" verdiği için yalnızca destekleniyorsa eklenir.
+                                                                                                                         
+                                                                                                                        
+                                                                            
         val b = NavigationTemplate.Builder()
             .setBackgroundColor(CarColor.createCustom(Color.BLACK, Color.BLACK))
             .setActionStrip(ActionStrip.Builder().addAction(exit).build())

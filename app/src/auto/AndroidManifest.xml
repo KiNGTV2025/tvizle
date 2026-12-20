@@ -2,7 +2,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="androidx.car.app.NAVIGATION_TEMPLATES" />
     <application>
-        <!-- 28.8: Car App Library minCarApiLevel değerini UYGULAMA düzeyinde arar; yalnızca servis içinde olması host'ta "beklenmedik hata" ekranına yol açıyordu. -->
+                                                                                                                                                                       
         <meta-data android:name="androidx.car.app.minCarApiLevel" android:value="1" />
         <service
             android:name=".UmitProjectionService"
@@ -19,7 +19,7 @@
                 <category android:name="com.google.android.gms.car.category.CATEGORY_PROJECTION_OEM" />
             </intent-filter>
         </service>
-        <!-- 28.1: ÜmitAuto gibi "Navigasyon" girişi: araç yüzeyinin (Surface) TAMAMINA çizilir, ana ünitenin daralttığı Projection penceresine bağlı kalmaz. -->
+                                                                                                                                                                 
         <service
             android:name=".UmitCarService"
             android:enabled="true"

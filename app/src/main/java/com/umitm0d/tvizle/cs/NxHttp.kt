@@ -10,11 +10,11 @@ import org.json.JSONObject
 import java.net.InetAddress
 import java.util.concurrent.TimeUnit
 
-/** Nuvio eklentileri için CORS'suz HTTP (UmitCS.nxHttp). */
+                                                            
 object NxHttp {
     private const val MAX_BYTES = 8L * 1024 * 1024
 
-    // Üçüncü taraf eklenti kodu yerel ağa/cihaza erişemesin (yönlendirmeler dahil).
+                                                                                    
     private val blockLocal = Interceptor { chain ->
         val host = chain.request().url.host
         val a = InetAddress.getByName(host)
@@ -43,7 +43,7 @@ object NxHttp {
             h.keys().forEach { k ->
                 val v = h.optString(k)
                 if (k.equals("Content-Type", true)) contentType = v
-                // Accept-Encoding elle verilirse OkHttp yanıtı açmaz; uzunluk/host'u da kendisi belirler.
+                                                                                                          
                 if (!k.equals("Accept-Encoding", true) && !k.equals("Content-Length", true))
                     runCatching { builder.header(k, v) }
             }

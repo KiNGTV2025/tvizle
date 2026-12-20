@@ -4,8 +4,8 @@ pluginManagement {
         mavenCentral()
         gradlePluginPortal()
     }
-    // Cloudstream bağımlılığının Kotlin 2.4 metadata'sını küçültmek için güncel R8.
-    // AGP 8.13 korunur; yalnızca AGP'nin gömülü R8 motoru resmi R8 Maven deposundan override edilir.
+                                                                                    
+                                                                                                     
     buildscript {
         repositories {
             google()
@@ -22,7 +22,7 @@ dependencyResolutionManagement {
     repositories {
         google()
         mavenCentral()
-        maven("https://jitpack.io") // Cloudstream library (JitPack)
+        maven("https://jitpack.io")                                 
     }
 }
 

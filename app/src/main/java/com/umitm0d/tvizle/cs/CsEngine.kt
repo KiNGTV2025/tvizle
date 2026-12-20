@@ -41,13 +41,13 @@ import java.security.MessageDigest
 import java.util.Collections
 import java.util.concurrent.ConcurrentHashMap
 
-/**
- * ÜmitTV Cloudstream motoru.
- *  - repo.json → eklenti listesi (pluginLists) çözer
- *  - .cs3 dosyasını indirir (sha256 doğrular), PathClassLoader ile yükler
- *  - yüklenen MainAPI sağlayıcıları üzerinden arama / detay / bağlantı (loadLinks) çalıştırır
- * Tüm ağır işler IO dispatcher'ında; sonuçlar JSON string döner (WebView köprüsü için).
- */
+   
+                             
+                                                     
+                                                                          
+                                                                                              
+                                                                                        
+   
 object CsEngine {
     private const val TAG = "CsEngine"
     private const val PREFS = "umit_cs"
@@ -59,10 +59,10 @@ object CsEngine {
     @Volatile private var inited = false
     @Volatile private var initComplete = false
     private val initReady = CompletableDeferred<Unit>()
-    private val plugins = ConcurrentHashMap<String, BasePlugin>()      // dosya yolu -> örnek
+    private val plugins = ConcurrentHashMap<String, BasePlugin>()                            
     private val loadLock = Any()
 
-    /** Oynatıcıya aktarılması gereken CS3 bağlantı meta verileri. */
+                                                                     
     data class DrmMeta(
         val uuid: String,
         val kid: String?,
@@ -77,14 +77,14 @@ object CsEngine {
         val type: String = "VIDEO",
         val drm: DrmMeta? = null,
     )
-    // Extractor URLs can be numerous during long sessions. Keep a bounded LRU
-    // rather than retaining every resolved link for the lifetime of the process.
+                                                                              
+                                                                                 
     private val linkMeta = Collections.synchronizedMap(object : LinkedHashMap<String, LinkMeta>(128, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, LinkMeta>?): Boolean = size > 256
     })
     fun metaFor(url: String): LinkMeta? = synchronized(linkMeta) { linkMeta[url] }
 
-    /** Nuvio bağlantılarının Referer/başlık bilgisini oynatıcıya aktarır. */
+                                                                             
     fun putMeta(a: JSONObject): String {
         val url = a.getString("url")
         val headers = HashMap<String, String>()
@@ -99,7 +99,7 @@ object CsEngine {
         return "{\"ok\":true}"
     }
 
-    /** Ayar penceresi sunan yüklü eklentiler (ad, örnek). */
+                                                             
     suspend fun settingsPlugins(): List<Pair<String, Plugin>> {
         awaitInit()
         return synchronized(loadLock) {
@@ -112,12 +112,12 @@ object CsEngine {
     private fun dir(): File = File(appCtx.filesDir, "cs_plugins").also { it.mkdirs() }
     private fun prefs() = appCtx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
-    /** Uygulama açılışında bir kez çağır; kurulu eklentileri arka planda yükler. */
+                                                                                    
     @Synchronized fun init(ctx: Context) {
         if (inited) return
         appCtx = ctx.applicationContext
         runCatching { com.lagradost.api.setContext(java.lang.ref.WeakReference(appCtx)) }
-        // Eklentilerin CloudStreamApp.getKey/setKey çağrıları (çerez/ayar saklama) için bağlam
+                                                                                               
         runCatching { com.lagradost.cloudstream3.CloudStreamApp.context = appCtx }
         inited = true
         scope.launch {
@@ -137,7 +137,7 @@ object CsEngine {
         initReady.await()
     }
 
-    // ───────────────────────── HTTP ─────────────────────────
+                                                               
     private fun httpGet(url: String, maxBytes: Int = 8_000_000): String {
         require(maxBytes > 0) { "Geçersiz yanıt boyutu sınırı" }
         var u = url
@@ -196,7 +196,7 @@ object CsEngine {
         error("too many redirects")
     }
 
-    /** Doğrudan hedef dosyaya indirir (fazladan kopya yok). */
+                                                               
     private fun httpDownloadTo(url: String, out: File) {
         val maxPluginBytes = 128L * 1024L * 1024L
         var u = url
@@ -242,18 +242,18 @@ object CsEngine {
         return "sha256-" + md.digest().joinToString("") { "%02x".format(it) }
     }
 
-    // ───────────────────────── REPO ─────────────────────────
+                                                               
     fun normalizeRepoUrl(raw: String): String? {
         var s = raw.trim()
         s = s.replace(Regex("^(cloudstreamrepo://)|(https://cs\\.repo/\\?)"), "")
         if (!s.startsWith("http://") && !s.startsWith("https://")) s = "https://$s"
-        // GitHub depo ana sayfası girilmişse HTML yerine varsayılan repo.json dosyasını kullan.
+                                                                                                
         val gh = Regex("^https?://github\\.com/([^/]+)/([^/]+)/?$", RegexOption.IGNORE_CASE).matchEntire(s)
         if (gh != null) s = "https://raw.githubusercontent.com/${gh.groupValues[1]}/${gh.groupValues[2]}/main/repo.json"
         return s.takeIf { it.startsWith("https://") || it.startsWith("http://") }
     }
 
-    /** GitHub blob/tree bağlantılarını ham dosya adresine çevirir. */
+                                                                      
     private fun normalizeRepoAsset(raw: String): String {
         val s = raw.trim()
         val m = Regex("^https?://github\\.com/([^/]+)/([^/]+)/(?:blob|raw)/([^/]+)/(.*)$", RegexOption.IGNORE_CASE).matchEntire(s)
@@ -261,7 +261,7 @@ object CsEngine {
         return "https://raw.githubusercontent.com/${m.groupValues[1]}/${m.groupValues[2]}/${m.groupValues[3]}/${m.groupValues[4]}"
     }
 
-    /** Eklenti indirmelerinde geçici CDN/bağlantı hatalarına karşı sınırlı yeniden deneme. */
+                                                                                              
     private fun pluginDownloadRetry(url: String, out: File) {
         var last: Throwable? = null
         for (attempt in 0..2) {
@@ -279,7 +279,7 @@ object CsEngine {
         throw IllegalStateException("Eklenti 3 denemede indirilemedi: ${last?.message ?: "bilinmeyen ağ hatası"}", last)
     }
 
-    /** Repo/alt liste isteklerinde kısa süreli GitHub/CDN hatalarına karşı sınırlı yeniden deneme. */
+                                                                                                      
     private fun repoGetRetry(url: String, maxBytes: Int = 8_000_000): String {
         var last: Throwable? = null
         for (attempt in 0..2) {
@@ -289,7 +289,7 @@ object CsEngine {
         throw IllegalStateException(last?.message ?: "Repo isteği başarısız")
     }
 
-    /** repo.json → {name, description, plugins:[{name, internalName, url, version, status, language, tvTypes, iconUrl, fileHash, description, authors}]} */
+                                                                                                                                                            
     fun repoPlugins(repoUrl: String): String {
         val url = normalizeRepoUrl(repoUrl) ?: error("Geçersiz repo adresi")
         val base = normalizeRepoAsset(url).replace(Regex("^https://github\\.com/([^/]+)/([^/]+)/(?:blob|raw)/"), "https://raw.githubusercontent.com/$1/$2/")
@@ -329,7 +329,7 @@ object CsEngine {
             .put("plugins", out).put("warnings", warnings).toString()
     }
 
-    // ───────────────────────── KURULU EKLENTİLER ─────────────────────────
+                                                                            
     private fun installedMap(): JSONObject = runCatching { JSONObject(prefs().getString("installed", "{}")!!) }.getOrDefault(JSONObject())
     private fun saveInstalled(o: JSONObject) { prefs().edit().putString("installed", o.toString()).apply() }
     private fun safeName(s: String) = s.replace(Regex("[^A-Za-z0-9._-]"), "_")
@@ -340,9 +340,9 @@ object CsEngine {
         return arr.toString()
     }
 
-    /** Eklentiyi indir + yükle + kaydet. Dönüş: {ok, providers:[...]}
-     *  İndirme kilit DIŞINDA (paralel), yalnızca dex yükleme kilit içinde (sıralı).
-     *  Düşük öncelikli çalışır: kurulum sürerken kanal değiştirme/arayüz kasmaz. */
+                                                                      
+                                                                                    
+                                                                                    
     fun install(pluginJson: String): String {
         val oldPrio = runCatching { android.os.Process.getThreadPriority(android.os.Process.myTid()) }.getOrDefault(0)
         runCatching { android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND) }
@@ -357,18 +357,18 @@ object CsEngine {
         val want = p.optString("fileHash", "")
         val hasHash = want.isNotBlank() && want != "null"
         val ver = p.optInt("version", 0)
-        // Aynı sürüm + aynı özet zaten diskte ve yüklüyse tekrar indirme
+                                                                         
         val prev = installedMap().optJSONObject(internal)
         if (hasHash && prev != null && prev.optInt("version", -1) == ver && prev.optString("fileHash") == want &&
             file.exists() && plugins.containsKey(file.absolutePath)) {
             return JSONObject().put("ok", true).put("providers", prev.optJSONArray("providers") ?: JSONArray()).toString()
         }
-        // 1) İndir (kilitsiz, geçici dosyaya)
+                                              
         val tmp = File(appCtx.cacheDir, "cs3_" + safeName(internal) + "_" + System.nanoTime() + ".tmp")
         try {
             pluginDownloadRetry(url, tmp)
             if (hasHash && want != sha256(tmp)) error("Dosya özeti uyuşmadı (bozuk indirme)")
-            // 2) Yükle (kilitli, kısa)
+                                       
             synchronized(loadLock) {
                 unloadFile(file.absolutePath)
                 if (file.exists()) { runCatching { file.setWritable(true) }; file.delete() }
@@ -401,9 +401,9 @@ object CsEngine {
     }
 
     private fun loadAllInstalled() {
-        // Do not hold the global plugin lock while loading the entire library.
-        // A slow/broken plugin must not block the WebView provider screen for the
-        // whole bootstrap. Publish providers incrementally and yield between files.
+                                                                               
+                                                                                  
+                                                                                    
         val files = synchronized(loadLock) {
             val m = installedMap()
             m.keys().asSequence().mapNotNull { k ->
@@ -416,7 +416,7 @@ object CsEngine {
             } catch (t: Throwable) {
                 android.util.Log.w(TAG, "Plugin bootstrap skipped: ${file.name}", t)
             }
-            // Keep the HIREMCO/TV UI responsive while a large plugin library loads.
+                                                                                    
             if (index % 2 == 1) try { Thread.sleep(12L) } catch (_: InterruptedException) { Thread.currentThread().interrupt(); return }
         }
     }
@@ -428,11 +428,11 @@ object CsEngine {
         runCatching { com.lagradost.cloudstream3.utils.extractorApis.removeAll { it.sourcePlugin == path } }
     }
 
-    /** PluginManager.loadPlugin'in sadeleştirilmişi. */
+                                                        
     private fun loadFile(file: File) {
         val path = file.absolutePath
         if (plugins.containsKey(path)) return
-        runCatching { file.setReadOnly() }   // Android 14+: yazılabilir dex yüklenmez
+        runCatching { file.setReadOnly() }                                            
         val loader = PathClassLoader(path, appCtx.classLoader)
         val manifest = loader.getResourceAsStream("manifest.json").use { s ->
             JSONObject(String(s?.readBytes() ?: error("manifest.json yok"), Charsets.UTF_8))
@@ -455,11 +455,11 @@ object CsEngine {
         }
     }
 
-    // ───────────────────────── SAĞLAYICILAR ─────────────────────────
+                                                                       
     private fun providerSnapshot(): JSONArray {
         val arr = JSONArray()
         synchronized(loadLock) {
-            // dosya yolu → kurulu eklenti (sağlayıcının kaynağı)
+                                                                 
             val m = installedMap()
             val byFile = HashMap<String, JSONObject>()
             m.keys().forEach { k -> val o = m.getJSONObject(k); byFile[o.optString("file")] = o }
@@ -473,7 +473,7 @@ object CsEngine {
         return arr
     }
 
-    // Return providers already loaded; do not make the UI wait for every plugin.
+                                                                                 
     suspend fun providers(): String = providerSnapshot().toString()
 
     fun providerStatus(): String = JSONObject()
@@ -482,8 +482,8 @@ object CsEngine {
         .toString()
 
     private suspend fun api(name: String): MainAPI {
-        // A provider can be used as soon as its own plugin has loaded; do not wait
-        // for unrelated plugins in the same repository/library to finish booting.
+                                                                                   
+                                                                                  
         return synchronized(loadLock) {
             APIHolder.allProviders.toList().firstOrNull { it.name == name }
                 ?: error("Sağlayıcı henüz yüklenmedi: $name")
@@ -501,17 +501,17 @@ object CsEngine {
         return arr.toString()
     }
 
-    // ───────────────────────── ANA SAYFA (Cloudstream gibi) ─────────────────────────
+                                                                                       
     private fun srJson(r: SearchResponse, a: MainAPI) = JSONObject().put("name", r.name).put("url", r.url).put("apiName", a.name)
         .put("type", r.type?.name ?: "").put("poster", r.posterUrl ?: "")
 
-    /** Ana sayfada ilk çağrıda paralel yüklenen kategori sayısı; kalanları arayüz kaydırdıkça idx ile tek tek ister. */
+                                                                                                                        
     private const val HOME_FIRST_CATEGORIES = 5
 
-    /**
-     * Sağlayıcının ana sayfası. idx < 0 → ilk HOME_FIRST_CATEGORIES (düşük donanımda 1) kategori paralel, kalanlar arayüzde idx ile ardışık yüklenir; idx >= 0 → yalnızca o kategori (sayfa: page, 1'den başlar).
-     * Dönen JSON: {pages:[kategori adları], sections:[{name, idx, hasNext, items:[{name,url,apiName,type,poster}]}]}
-     */
+       
+                                                                                                                                                                                                                  
+                                                                                                                     
+       
     suspend fun mainPage(apiName: String, idx: Int, page: Int): String {
         val a = api(apiName)
         val defs = a.mainPage
@@ -578,10 +578,10 @@ object CsEngine {
         return o.put("episodes", eps).toString()
     }
 
-    /** loadLinks → bağlantılar. Sağlayıcının çözümleme/şifreli yanıt işlemi tamamlanmadan
-     * ilk bağlantıdan 1,2 sn sonra işi iptal etmek bazı sağlayıcılarda ikinci aşama
-     * çözümlemesini yarıda kesiyordu. Bu nedenle sağlayıcı çağrısının tamamlanmasını,
-     * en fazla 35 sn bekle; zaman aşımı ve hataları hassas veri yazmadan logla. */
+                                                                                          
+                                                                                    
+                                                                                      
+                                                                                   
     suspend fun links(apiName: String, data: String): String {
         val a = api(apiName)
         val links = Collections.synchronizedList(mutableListOf<ExtractorLink>())
@@ -634,7 +634,7 @@ object CsEngine {
             .put("elapsedMs", elapsed).toString()
     }
 
-    /** Sayfanın dış repo/eklenti listesi çekmesi için (CORS yok): mağaza Firebase listesini yerel okur. */
+                                                                                                           
     fun fetchText(url: String): String {
         require(url.startsWith("https://")) { "yalnızca https" }
         return httpGet(url)

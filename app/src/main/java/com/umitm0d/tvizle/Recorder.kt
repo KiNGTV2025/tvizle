@@ -10,11 +10,11 @@ import javax.crypto.Cipher
 import javax.crypto.spec.IvParameterSpec
 import javax.crypto.spec.SecretKeySpec
 
-/**
- * ExoPlayer ile aynı çözümlenmiş URL/UA/Referer bilgisini kullanarak canlı HLS kaydı.
- * ExoPlayer'ın Surface/ekran çıktısını yakalamaz; HLS medya parçalarını indirip gerçek
- * taşıma akışını saklar. TS parçaları TS olarak, fMP4 HLS ise init + fragment olarak yazılır.
- */
+   
+                                                                                      
+                                                                                       
+                                                                                              
+   
 class Recorder(private val dir: File, private val sourceProvider: (() -> Array<String>)? = null) {
     @Volatile private var running = false
     @Volatile private var bytes = 0L
@@ -146,7 +146,7 @@ class Recorder(private val dir: File, private val sourceProvider: (() -> Array<S
         if (text.contains("#EXT-X-STREAM-INF")) {
             val variants = parseVariants(text, playlistUrl)
             if (variants.isEmpty()) throw IllegalStateException("Ana HLS listesinde yayın bulunamadı")
-            // Kayıt için en yüksek makul bant genişliğini seç; çok yüksek profilli kutu akışını zorlamaz.
+                                                                                                          
             val chosen = variants.filter { it.second <= 8_000_000L }.maxByOrNull { it.second } ?: variants.maxBy { it.second }
             playlistUrl = chosen.first
             text = fetchText(playlistUrl, ua, ref)
@@ -210,7 +210,7 @@ class Recorder(private val dir: File, private val sourceProvider: (() -> Array<S
                     Thread.sleep((target * 450L).coerceIn(1000L, 4000L))
                 }
                 if (!running) break
-                // Vavoo imzalı adresi ExoPlayer yenilediyse, aynı kanal kimliği korunurken kayıt da yeni URL'ye geçer.
+                                                                                                                       
                 val freshSource = runCatching { sourceProvider?.invoke() }.getOrNull()
                 val freshUrl = freshSource?.getOrNull(0).orEmpty()
                 if (sourceIdentity.isNotBlank() && freshSource?.getOrNull(3) == sourceIdentity &&

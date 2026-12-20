@@ -17,9 +17,9 @@ object VavooResolver {
     val UA_APP: String get() = ObfuscatedText.get(28)
     private val UA_PING: String get() = ObfuscatedText.get(29)
 
-    private const val TTL = 120_000L          // çözülmüş adres 2 dk geçerli
-    private const val SIG_TTL = 900_000L      // imza 15 dk geçerli
-    private const val SIG_BACKOFF = 30_000L   // imza alınamazsa 30 sn bekle
+    private const val TTL = 120_000L                                        
+    private const val SIG_TTL = 900_000L                           
+    private const val SIG_BACKOFF = 30_000L                                 
 
     private class Entry(val url: String, val exp: Long)
 
@@ -51,9 +51,9 @@ object VavooResolver {
         ObfuscatedText.get(15), ObfuscatedText.get(16), ObfuscatedText.get(17), ObfuscatedText.get(18), ObfuscatedText.get(19)
     )
 
-    // ───────────── Dışarıya açık API ─────────────
+                                                    
 
-    /** Bu adres Vavoo adresi mi? */
+                                    
     @JvmStatic
     fun matches(url: String?): Boolean {
         if (url == null) return false
@@ -61,24 +61,24 @@ object VavooResolver {
         return HOST_MARKS.any { l.contains(it) }
     }
 
-    /** Süresi dolmamış çözülmüş adres varsa hemen döndürür (ağ isteği yok), yoksa null. */
+                                                                                           
     @JvmStatic
     fun cached(src: String): String? {
         val e = cache[src.trim()] ?: return null
         return if (System.currentTimeMillis() < e.exp) e.url else null
     }
 
-    /** Önbelleği temizler (çözülen adres çalışmadıysa yeniden çözdürmek için). */
+                                                                                  
     @JvmStatic
     fun invalidate(src: String) {
         cache.remove(src.trim())
         clearSig()
     }
 
-    /**
-     * Arka plan iş parçacığında çözer; [done] sonucu aynı iş parçacığında çağırır (UI'ya kendiniz geçin).
-     * Çözülemezse null verir.
-     */
+       
+                                                                                                          
+                              
+       
     @JvmStatic
     fun resolveAsync(src: String, done: (String?) -> Unit) {
         Thread {
@@ -87,10 +87,10 @@ object VavooResolver {
         }.start()
     }
 
-    /**
-     * İkinci aşama: yeni yayın adresinin erişilebilir olduğunu arka planda kontrol eder.
-     * Sadece küçük bir aralık okunur; mevcut oynatıcıya dokunulmaz.
-     */
+       
+                                                                                         
+                                                                    
+       
     @JvmStatic
     fun preflightAsync(streamUrl: String, done: (Boolean) -> Unit) {
         Thread {
@@ -118,7 +118,7 @@ object VavooResolver {
         }.start()
     }
 
-    /** Engelleyici çözüm (ana iş parçacığında ÇAĞIRMAYIN). Başarılıysa önbelleğe de yazar. */
+                                                                                              
     @JvmStatic
     fun resolveBlocking(src: String): String? {
         val key = src.trim()
@@ -128,7 +128,7 @@ object VavooResolver {
         return r
     }
 
-    // ───────────── İç işler ─────────────
+                                           
 
     private fun cachedSig(): String? {
         val s = sig
@@ -176,7 +176,7 @@ object VavooResolver {
         return c
     }
 
-    /** Gövdeyi (varsa) gönderir, 2xx ise yanıt metnini döndürür; aksi halde null. */
+                                                                                     
     private fun send(c: HttpURLConnection, body: String?): String? {
         try {
             if (body != null) {
@@ -274,7 +274,7 @@ object VavooResolver {
                         return s
                     }
                 } catch (_: Throwable) {
-                    // sıradaki denemeye geç
+                                            
                 }
             }
         }
@@ -303,7 +303,7 @@ object VavooResolver {
         }
     }
 
-    /** Yönlendirmeleri izler; sayfa HTML dönerse içinden .m3u8 / yayın adresi ayıklar. */
+                                                                                          
     private fun finalUrl(url: String, signature: String?): String {
         val low = url.lowercase(Locale.ROOT)
         if (low.contains(".m3u8") || low.contains(".ts") || low.contains("/hls/")) return url
@@ -347,7 +347,7 @@ object VavooResolver {
                     if (u != null) return u
                 }
             } catch (_: Throwable) {
-                // sıradaki sunucu
+                                  
             }
         }
         return null

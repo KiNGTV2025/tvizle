@@ -10,20 +10,20 @@ import kotlin.math.exp
 import kotlin.math.pow
 import kotlin.math.tanh
 
-/**
- * Telefon hoparlöründe sessiz IPTV yayınlarını yükseltmek için PCM dinamik ses işlemcisi.
- * Kanalları birlikte izleyen kompresör + makeup gain + güvenli tepe sınırlaması uygular.
- * TV/Box cihazlarında DecoderTweaks bu işlemciyi kullanmaz.
- */
+   
+                                                                                          
+                                                                                         
+                                                            
+   
 @UnstableApi
 internal class PhoneAudioBoostProcessor(private val makeupGain: Float = 7.94f) : BaseAudioProcessor() {
     private var envelope = 0f
     private var attackCoefficient = 0f
     private var releaseCoefficient = 0f
 
-    // Telefon hoparlörü için daha güçlü ama kontrollü seviye:
-    // yaklaşık -22 dBFS eşik, 5:1 kompresyon ve +18 dB makeup gain.
-    // Son aşamadaki yumuşak limiter ani tepelerde sert dijital kırpılmayı azaltır.
+                                                              
+                                                                    
+                                                                                   
     private val threshold = 0.08f
     private val ratio = 5f
     private val outputCeiling = 0.92f
@@ -44,8 +44,8 @@ internal class PhoneAudioBoostProcessor(private val makeupGain: Float = 7.94f) :
             return AudioProcessor.AudioFormat.NOT_SET
         }
         val rate = inputAudioFormat.sampleRate.coerceAtLeast(8000).toFloat()
-        attackCoefficient = exp(-1f / (rate * 0.005f)) // 5 ms attack
-        releaseCoefficient = exp(-1f / (rate * 0.300f)) // 300 ms release
+        attackCoefficient = exp(-1f / (rate * 0.005f))               
+        releaseCoefficient = exp(-1f / (rate * 0.300f))                  
         return inputAudioFormat
     }
 

@@ -12,11 +12,11 @@ import java.io.FileDescriptor;
 import java.io.IOException;
 import java.io.OutputStream;
 
-/**
- * ÜmitDpi: ciadpi'nin kendi çıkış soketlerini VPN tünelinin DIŞINA almak için küçük yerel sunucu.
- * ciadpi ("--protect-path") soket fd'sini unix soketle yollar, burada VpnService.protect() ile korunur.
- * Böylece uygulamanın kendi trafiği (WebView + ExoPlayer) de DPI aşmadan geçebilir, döngü oluşmaz.
- */
+   
+                                                                                                  
+                                                                                                        
+                                                                                                   
+   
 final class ProtectServer extends Thread {
     private static LocalSocket keep;
     static volatile String path;
@@ -29,7 +29,7 @@ final class ProtectServer extends Thread {
         if (started) return;
         try {
             File f = new File(service.getFilesDir(), "dpi_protect");
-            //noinspection ResultOfMethodCallIgnored
+                                                    
             f.delete();
             String p = f.getAbsolutePath();
             LocalSocket ls = new LocalSocket();
@@ -49,7 +49,7 @@ final class ProtectServer extends Thread {
     private static void handle(LocalSocket s) {
         try {
             s.setSoTimeout(1000);
-            //noinspection ResultOfMethodCallIgnored
+                                                    
             s.getInputStream().read();
             FileDescriptor[] fds = s.getAncillaryFileDescriptors();
             if (fds != null) {
@@ -68,7 +68,7 @@ final class ProtectServer extends Thread {
         try { s.close(); } catch (Throwable ignored) { }
     }
 
-    /** ciadpi argümanlarının sonuna --protect-path ekler. */
+                                                             
     static String[] withArgs(String[] args) {
         String p = path;
         if (p == null) return args;

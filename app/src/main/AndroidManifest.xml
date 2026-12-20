@@ -4,38 +4,38 @@
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE"/>
     <uses-permission android:name="android.permission.WAKE_LOCK"/>
-    <!-- Android TV ana ekranı "Devam et" (Watch Next) kaydı; yoksa sessizce atlanır -->
+                                                                                        
     <uses-permission android:name="com.android.providers.tv.permission.WRITE_EPG_DATA"/>
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK"/>
-    <!-- Sesli komut / mikrofon -->
+                                   
     <uses-permission android:name="android.permission.RECORD_AUDIO"/>
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS"/>
-    <!-- v20.5: takılan ses tanıma servisini (Katniss) sıfırlamak için -->
+                                                                          
     <uses-permission android:name="android.permission.KILL_BACKGROUND_PROCESSES"/>
-    <!-- Telefon kumandası: QR kod tarama -->
+                                             
     <uses-permission android:name="android.permission.CAMERA"/>
     <uses-feature android:name="android.hardware.camera" android:required="false"/>
     <uses-feature android:name="android.hardware.camera.autofocus" android:required="false"/>
-    <!-- Dosya ekleme (sadece cihazda sistem dosya seçici yoksa yedek gezgin için) -->
+                                                                                      
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE"/>
-    <!-- Uygulama içi güncelleme: yeni sürümü indirip kurabilmek için -->
+                                                                         
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>
-    <!-- Android Auto (araç ekranı) -->
+                                       
     <uses-permission android:name="androidx.car.app.ACCESS_SURFACE"/>
-    <!-- Arka planda etkinlik başlatma engellenirse araç ekranı için bildirim yedeği -->
+                                                                                        
     <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT"/>
-    <!-- 28.2: Araç (Navigasyon) girişi telefonda CarMainActivity'yi arka plandan başlatabilsin (siyah ekran düzeltmesi). -->
+                                                                                                                             
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW"/>
     <uses-feature android:name="android.hardware.microphone" android:required="false"/>
 
     <uses-feature android:name="android.software.leanback" android:required="false"/>
     <uses-feature android:name="android.hardware.touchscreen" android:required="false"/>
 
-    <!-- Android 11+: cihazdaki ses tanıma servisini görebilmek için -->
+                                                                        
     <queries>
         <intent><action android:name="android.speech.RecognitionService"/></intent>
-        <!-- Android 11+: harici video oynatıcılarını (VLC, MX Player, Wuffy vb.) sorgulamak için -->
+                                                                                                     
         <intent><action android:name="android.intent.action.VIEW"/><data android:scheme="https" android:mimeType="*/*"/></intent>
         <intent><action android:name="android.intent.action.VIEW"/><data android:scheme="http" android:mimeType="*/*"/></intent>
         <intent><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent>
@@ -91,13 +91,13 @@
                 <category android:name="android.intent.category.LAUNCHER"/>
                 <category android:name="android.intent.category.LEANBACK_LAUNCHER"/>
             </intent-filter>
-            <!-- Gemini / Google Asistan: "ÜmitTV'de Show TV oynat" -->
+                                                                       
             <intent-filter>
                 <action android:name="android.media.action.MEDIA_PLAY_FROM_SEARCH"/>
                 <action android:name="com.google.android.gms.actions.SEARCH_ACTION"/>
                 <category android:name="android.intent.category.DEFAULT"/>
             </intent-filter>
-            <!-- v17.8: Kumandanın Asistan/mikrofon tuşu sisteme gittiğinde (erişilebilirlik servisi tuşu kaçırırsa) yedek yol -->
+                                                                                                                                  
             <intent-filter>
                 <action android:name="android.intent.action.ASSIST"/>
                 <action android:name="android.intent.action.VOICE_ASSIST"/>
@@ -105,7 +105,7 @@
                 <action android:name="android.intent.action.SEARCH_LONG_PRESS"/>
                 <category android:name="android.intent.category.DEFAULT"/>
             </intent-filter>
-            <!-- Kısayol / rutin / Tasker: umittv://play?q=show tv -->
+                                                                      
             <intent-filter>
                 <action android:name="android.intent.action.VIEW"/>
                 <category android:name="android.intent.category.DEFAULT"/>
@@ -114,7 +114,7 @@
             </intent-filter>
         </activity>
 
-        <!-- ÜmitTV'nin kendi oynatıcısı (Media3 / ExoPlayer) -->
+                                                                 
         <activity
             android:name=".YouTubeActivity"
             android:exported="false"
@@ -133,7 +133,7 @@
             android:screenOrientation="fullSensor"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode|density"/>
 
-        <!-- İndirilen APK dosyasını sistem kurucusuna "content://" olarak güvenle göstermek için -->
+                                                                                                     
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"

@@ -8,12 +8,12 @@ import com.lagradost.cloudstream3.utils.DataStore.removeKeys
 import com.lagradost.cloudstream3.utils.DataStore.setKey
 import java.lang.ref.WeakReference
 
-/**
- * Cloudstream "app" modülündeki CloudStreamApp'in ÜmitTV karşılığı (yalnızca companion API'si).
- * Birçok .cs3 eklentisi (Netflix/Prime/Hotstar aynaları vb.) çerez/ayar saklamak için
- * CloudStreamApp.getKey/setKey çağırır; sınıf yoksa NoClassDefFoundError ile ana sayfa boş kalır.
- * Paket ve isim DEĞİŞTİRİLMEMELİ.
- */
+   
+                                                                                                
+                                                                                      
+                                                                                                  
+                                  
+   
 class CloudStreamApp {
     companion object {
         private var _context: WeakReference<Context>? = null

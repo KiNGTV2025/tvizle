@@ -24,25 +24,25 @@ import androidx.car.app.CarToast
 import androidx.car.app.SurfaceCallback
 import androidx.car.app.SurfaceContainer
 
-/**
- * Araç ekranının yüzeyine (Surface) bağlı bir VirtualDisplay oluşturur. Android 11 bu sanal ekrana ETKİNLİK
- * başlatmayı reddettiği için (SecurityException), CarMainActivity telefonun normal ekranında açılır ve arayüzü
- * sanal ekrandaki bir Presentation penceresine taşır (bkz. CarMainActivity.attachToDisplay).
- * Araç ekranındaki dokunuşlar (tık / kaydırma) o pencereye aktarılır.
- */
+   
+                                                                                                            
+                                                                                                               
+                                                                                             
+                                                                      
+   
 class CarMirror(private val ctx: CarContext) : SurfaceCallback {
     companion object {
         private const val TAG = "UmitCar"
         const val NOTIF_ID = 7101
         private const val CHANNEL_ID = "umitcar"
 
-        /** Araç ekranının sanal ekranı; CarMainActivity.onCreate ve attachToDisplay bunu kullanır. */
+                                                                                                      
         @Volatile var display: Display? = null
-        /** Araç ekranının bildirdiği yoğunluk; CarMainActivity oluşmadan ÖNCE yazılır (bkz. UiScale). */
+                                                                                                         
         @Volatile var dpi: Int = 0
-        /** Araç hostunun bildirdiği görünür alan (bölünmüş ekranda yalnızca ÜmitTV bölmesi); null = tam yüzey. */
+                                                                                                                  
         @Volatile var visible: Rect? = null
-        /** 21.9: bölünmüş mod (solda TV yayını, sağda yerleşik navigasyon). Araç ekranındaki harita düğmesi değiştirir. */
+                                                                                                                           
         @Volatile var split: Boolean = false
 
         fun loadSplit(c: Context) {
@@ -59,7 +59,7 @@ class CarMirror(private val ctx: CarContext) : SurfaceCallback {
     private val h = Handler(Looper.getMainLooper())
     private var lastVis: Rect? = null
     private var lastStable: Rect? = null
-    /** 28.1 TANI: araç ekranında yüzey/görünür/kararlı alan ölçülerini gösterir (tam ekran sorununu ölçmek için). */
+                                                                                                                     
     private fun diag() {
         val m = "yüzey ${w}x$hgt dpi=$dpi | görünür=${lastVis?.toShortString() ?: "-"} | kararlı=${lastStable?.toShortString() ?: "-"}"
         Log.i(TAG, "TANI $m")
@@ -77,13 +77,13 @@ class CarMirror(private val ctx: CarContext) : SurfaceCallback {
     private var fullW = 0
     private var fullH = 0
     private var fullDpi = 0
-    /** Yüzey gizliyken sanal ekranın çizmeye devam etmesi için küçük sahte yüzey (medya kartı karesi buradan alınır). */
+                                                                                                                         
     private var dummy: ImageReader? = null
 
     private val hostRun = Runnable { ensureHost() }
     private val launchCheckRun = Runnable { onLaunchTimeout() }
 
-    /** Arayüzün araç ekranında olmasını sağlar: etkinlik varsa Presentation'a taşır, yoksa telefonda başlatır. */
+                                                                                                                  
     private fun ensureHost() {
         val d = vd?.display
         if (d == null || !d.isValid) {
@@ -102,11 +102,11 @@ class CarMirror(private val ctx: CarContext) : SurfaceCallback {
 
     private fun launchPhoneActivity() {
         val now = SystemClock.uptimeMillis()
-        if (now - launchedAt < 4000L) return      // başlatma zaten sürüyor
+        if (now - launchedAt < 4000L) return                               
         launchedAt = now
         val app = ctx.applicationContext
         if (Build.VERSION.SDK_INT >= 23 && !android.provider.Settings.canDrawOverlays(app)) {
-            // İzin yok: Android arka plandan etkinlik başlatmayı engeller; beklemeden bildirimi göster.
+                                                                                                        
             runCatching { CarToast.makeText(ctx, "Telefonda ÜmitTV bildirimine dokunun (bir kez: Diğer uygulamaların üzerinde göster iznini verin)", CarToast.LENGTH_LONG).show() }
             showLaunchNotification()
         }
@@ -114,15 +114,15 @@ class CarMirror(private val ctx: CarContext) : SurfaceCallback {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_NO_ANIMATION)
         }
         try {
-            // Etkinlik sanal ekrana DEĞİL, telefonun varsayılan ekranına başlatılır (launchDisplayId yok).
+                                                                                                           
             app.startActivity(i)
             Log.i(TAG, "CarMainActivity telefon ekranında başlatıldı; API=${Build.VERSION.SDK_INT}")
         } catch (t: Throwable) {
             CarLog.w(ctx, "CarMainActivity başlatılamadı; API=${Build.VERSION.SDK_INT}", t)
         }
-        // Arka plandan etkinlik başlatma sessizce engellenebilir (istisna atılmaz): süre dolunca yedek yola geç.
+                                                                                                                 
         h.removeCallbacks(launchCheckRun)
-        h.postDelayed(launchCheckRun, 8000L)   // WebView soğuk açılışı ~6 sn sürebiliyor (log)
+        h.postDelayed(launchCheckRun, 8000L)                                                   
     }
 
     private fun onLaunchTimeout() {
@@ -137,7 +137,7 @@ class CarMirror(private val ctx: CarContext) : SurfaceCallback {
         showLaunchNotification()
     }
 
-    /** Yedek yol: tam ekran niyetli bildirim; telefonda dokununca CarMainActivity açılır ve araç ekranına bağlanır. */
+                                                                                                                       
     private fun showLaunchNotification() {
         runCatching {
             val app = ctx.applicationContext
@@ -168,7 +168,7 @@ class CarMirror(private val ctx: CarContext) : SurfaceCallback {
         try {
             val cur = vd
             if (cur == null) {
-                dpi = c.dpi          // CarMainActivity oluşmadan önce: arayüz bu yoğunlukla kurulur
+                dpi = c.dpi                                                                         
                 val dm = ctx.getSystemService(Context.DISPLAY_SERVICE) as DisplayManager
                 val flags = DisplayManager.VIRTUAL_DISPLAY_FLAG_OWN_CONTENT_ONLY or
                     DisplayManager.VIRTUAL_DISPLAY_FLAG_PRESENTATION
@@ -182,9 +182,9 @@ class CarMirror(private val ctx: CarContext) : SurfaceCallback {
             fullW = c.width; fullH = c.height; fullDpi = c.dpi
             hostAttempts = 0
             h.removeCallbacks(hostRun)
-            // Surface callback ile VirtualDisplay'nin gerçekten hazır olması arasında kısa gecikme olabiliyor.
+                                                                                                               
             h.post(hostRun)
-            // resize sonrası sistem Presentation'ı kapatabilir; kapanma bildirimi gecikmeli gelir, bu yüzden bir kez daha dene
+                                                                                                                               
             h.postDelayed(hostRun, 600L)
             CarMainActivity.current?.let { a ->
                 a.applyVisibleArea(visible)
@@ -198,8 +198,8 @@ class CarMirror(private val ctx: CarContext) : SurfaceCallback {
     override fun onSurfaceDestroyed(c: SurfaceContainer) {
         endDrag()
         h.removeCallbacks(hostRun)
-        // Yüzey gidince sanal ekran çizmeyi bırakmasın: küçük sahte yüzeye (480x270) geç; arayüz aynı CSS boyutunda
-        // kalsın diye yoğunluk orantılı düşürülür. Medya kartına bu ekrandaki videodan kare basılır.
+                                                                                                                    
+                                                                                                     
         try {
             val d = vd
             if (d != null && fullW > 0) {
@@ -223,11 +223,11 @@ class CarMirror(private val ctx: CarContext) : SurfaceCallback {
     }
 
     override fun onVisibleAreaChanged(visibleArea: Rect) {
-        // Android Auto bazı ana ünitelerde visibleArea değerini yalnızca daraltılmış uygulama
-        // sütunu olarak bildiriyor. Bu Rect'i Presentation penceresine uygularsak WebView de
-        // o sütuna sıkışıyor ve ekranın sağ tarafı siyah/başka uygulama alanı olarak kalıyor.
-        // ÜmitTV video oynatıcı olduğundan tam SurfaceContainer alanını kullanmalı. null,
-        // CarPresentation.applyArea() içinde MATCH_PARENT (tam sanal ekran) anlamına gelir.
+                                                                                              
+                                                                                             
+                                                                                              
+                                                                                          
+                                                                                            
         lastVis = Rect(visibleArea)
         visible = null
         Log.i(TAG, "host görünür alanı: $visibleArea; ÜmitTV tam yüzeye genişletildi (${w}x$hgt)")
@@ -236,13 +236,13 @@ class CarMirror(private val ctx: CarContext) : SurfaceCallback {
     override fun onStableAreaChanged(stableArea: Rect) { lastStable = Rect(stableArea);  }
     private val diagRun = Runnable { diag() }
 
-    // ───── Dokunuş aktarımı ─────
+                                   
 
     private fun inject(action: Int, x: Float, y: Float) {
         val a = CarMainActivity.current ?: return
         val now = SystemClock.uptimeMillis()
         if (action == MotionEvent.ACTION_DOWN) downTime = now
-        // Pencere görünür alana oturduğu için yüzey koordinatlarını pencereye göre çevir
+                                                                                         
         val ox = visible?.left ?: 0
         val oy = visible?.top ?: 0
         val e = MotionEvent.obtain(downTime, now, action, x - ox, y - oy, 0)
@@ -262,10 +262,10 @@ class CarMirror(private val ctx: CarContext) : SurfaceCallback {
         h.postDelayed({ inject(MotionEvent.ACTION_UP, x, y) }, 50)
     }
 
-    /** 32.3: Host onScroll'da parmak konumunu vermez; eski kod sürüklemeyi son dokunulan noktadan başlatıp listeyi kaçırıyordu
-     *  (ör. Ayarlar'a dokunduktan sonra sürükleme dişli simgesinin üstünde başlıyordu). Artık önce sayfadaki kaydırılabilir
-     *  öğe (kanal listesi / ayarlar paneli) bulunup doğrudan kaydırılır (CarMainActivity.CAR_JS: __umitCarScroll).
-     *  Sayfada kaydırılabilir öğe yoksa (JS 0 döner) o hareket için eski dokunuş enjeksiyonuna düşülür. */
+                                                                                                                               
+                                                                                                                            
+                                                                                                                   
+                                                                                                           
     private var gestureLegacy = false
     private val gestureEnd = Runnable { gestureLegacy = false; endDrag() }
 
@@ -292,8 +292,8 @@ class CarMirror(private val ctx: CarContext) : SurfaceCallback {
         h.postDelayed(upRun, 260)
     }
 
-    /** 29.10: Host hızlı kaydırmayı (flick) onScroll yerine onFling olarak gönderir; eskiden yok sayılıyordu → listeler (Ayarlar) kaymıyordu.
-     *  Hızdan kısa bir parmak hareketi üretilip sayfaya aktarılır. */
+                                                                                                                                              
+                                                                      
     override fun onFling(velocityX: Float, velocityY: Float) {
         val act = CarMainActivity.current
         if (act != null && w > 0 && hgt > 0) {
@@ -301,7 +301,7 @@ class CarMirror(private val ctx: CarContext) : SurfaceCallback {
             try {
                 act.runWebJs(js) { r -> if (r?.trim() != "1") legacyFling(velocityX, velocityY) }
                 return
-            } catch (_: Throwable) { /* JS yolu yok: eski yola düş */ }
+            } catch (_: Throwable) {                                  }
         }
         legacyFling(velocityX, velocityY)
     }
@@ -328,7 +328,7 @@ class CarMirror(private val ctx: CarContext) : SurfaceCallback {
         endDrag()
         h.removeCallbacks(hostRun)
         h.removeCallbacks(launchCheckRun)
-        // Presentation sanal ekran kaldırılmadan önce kapanır (CarMainActivity.onDestroy dismiss eder).
+                                                                                                        
         CarMainActivity.current?.finish()
         try { vd?.release() } catch (_: Throwable) {}
         vd = null

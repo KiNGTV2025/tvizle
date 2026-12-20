@@ -36,17 +36,17 @@ import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
 
-/**
- * ÜmitTV'ye GÖMÜLÜ "YouTube Pro 4.0" (ayrı APK gerekmez).
- * YouTube_Pro_4.0.apk'nın çalışma mantığı buraya taşındı:
- *  - m.youtube.com ana sayfası araya girilerek alınır, CSP başlığı/meta'sı silinir
- *  - sayfa yüklenince trustedTypes politikası + ytpro / bgplay / innertube betikleri enjekte edilir
- *    (betikler jsdelivr'den çekilir, ilk indirmeden sonra cihazda önbelleğe alınır → çevrimdışı da açılır)
- *  - "Android" JS köprüsü (bgStart/bgPlay/bgPause/bgStop, pipvid, downvid, parlaklık/ses, vb.)
- *  - arka planda oynatma: YtProService (MediaSession + bildirim: önceki/oynat-duraklat/sonraki)
- *  - izleme sayfasında ana ekrana çıkınca otomatik PiP (arka plan oynatma açıksa)
- * TV / kumandalı cihazda: youtube.com/tv (leanback, D-pad uyumlu).
- */
+   
+                                                          
+                                                          
+                                                                                   
+                                                                                                    
+                                                                                                           
+                                                                                               
+                                                                                                
+                                                                                  
+                                                                   
+   
 class YouTubeActivity : Activity() {
     private lateinit var root: FrameLayout
     private lateinit var web: WebView
@@ -55,22 +55,22 @@ class YouTubeActivity : Activity() {
     private var tvMode = false
     private lateinit var backBtn: android.widget.TextView
 
-    @Volatile private var bgActive = false      // YouTube Pro: MainActivity.b
-    @Volatile private var bgStarted = false     // YouTube Pro: MainActivity.c
+    @Volatile private var bgActive = false                                    
+    @Volatile private var bgStarted = false                                   
     @Volatile private var inPip = false
     private var bgTitle = ""; private var bgSub = ""; private var bgIcon = ""; private var bgDur = 0L
     private var receiver: BroadcastReceiver? = null
 
-    // 16.2: YouTube iskelet (gri kutular) ekranında takılırsa eklentisiz "düz mod"a düşme güvenlik ağı
+                                                                                                       
     @Volatile private var safeMode = false
     private var safeNotified = false
     private val uiHandler = android.os.Handler(android.os.Looper.getMainLooper())
     private val feedCheck = Runnable { checkFeed() }
     @Volatile private var reqLog = 0
-    private var stage = 0   // 0: eklentili, 1: düz mod, 2: düz mod + temizlenmiş veri
+    private var stage = 0                                                             
     private val dbg = ArrayList<String>()
 
-    /** Tanı günlüğü: İndirilenler/ytpro_log.txt */
+                                                   
     private val logEx = java.util.concurrent.Executors.newSingleThreadExecutor()
     private var logUri: Uri? = null
 
@@ -80,7 +80,7 @@ class YouTubeActivity : Activity() {
         try { logEx.execute { writeLog() } } catch (_: Throwable) {}
     }
 
-    /** Günlüğün tamamını İndirilenler klasörüne yazar (Android 10+ MediaStore, eski sürümlerde doğrudan dosya). */
+                                                                                                                   
     private fun writeLog() {
         val text = synchronized(dbg) { dbg.joinToString("\n") }
         try {
@@ -115,7 +115,7 @@ class YouTubeActivity : Activity() {
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         tvMode = intent.getBooleanExtra(EXTRA_TV, false)
         applyYtOrientation()
-        // 16.6: YouTube Pro (gömülü) her zaman öncelikli. Eski sürümlerin kaydettiği "6 saat düz mod" kalıntısı silinir.
+                                                                                                                         
         safeMode = false
         getSharedPreferences("YTPRO", 0).edit().remove("safe_until").apply()
         root = FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
@@ -127,7 +127,7 @@ class YouTubeActivity : Activity() {
         root.addView(web, FrameLayout.LayoutParams(-1, -1))
         setContentView(root)
 
-        // ÜmitTV'ye dön düğmesi (dokunmatik + kumanda D-pad: odaklanınca vurgulanır, TAMAM/ENTER ile çalışır)
+                                                                                                              
         val dp = resources.displayMetrics.density
         backBtn = android.widget.TextView(this).apply {
             text = if (tvMode) "ÜmitTV  (MENÜ / KIRMIZI)" else "ÜmitTV"
@@ -194,7 +194,7 @@ class YouTubeActivity : Activity() {
                 return false
             }
             override fun onPermissionRequest(req: PermissionRequest) {
-                // YouTube Pro: sesli arama için mikrofon izni (yalnızca youtube.com)
+                                                                                     
                 runOnUiThread {
                     if (req.origin.host?.endsWith("youtube.com") == true) {
                         if (Build.VERSION.SDK_INT >= 23 &&
@@ -209,16 +209,16 @@ class YouTubeActivity : Activity() {
         web.webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(v: WebView, req: WebResourceRequest): Boolean {
                 val h = req.url.host ?: return true
-                return !isAllowedHost(h)   // YouTube/Google dışına gitme
+                return !isAllowedHost(h)                                 
             }
             override fun shouldInterceptRequest(v: WebView, req: WebResourceRequest): WebResourceResponse? {
                 val url = req.url.toString()
                 if (reqLog < 70) { reqLog++; dlog("istek" + (if (req.isForMainFrame) "[ANA]" else "") + (if (tvMode || safeMode) "[düz]" else "") + " " + req.method + " " + url.take(110)) }
                 if (tvMode || safeMode) return null
                 val h = req.url.host ?: return null
-                // giriş / hesap sayfalarına dokunma
+                                                    
                 if (SIGNIN.any { url.contains(it) }) return null
-                // ana sayfa HTML'i: CSP'yi sil (ytpro betikleri çalışabilsin)
+                                                                              
                 if (req.isForMainFrame && (h == "m.youtube.com" || h == "www.youtube.com") && req.method == "GET") {
                     return fetchPage(req, url)
                 }
@@ -234,16 +234,16 @@ class YouTubeActivity : Activity() {
                 val h = Uri.parse(u).host ?: return
                 val yt = h.endsWith("youtube.com") && !SIGNIN.any { u.contains(it) }
                 if (yt && !safeMode) {
-                    // 16.2: reklam engelleyici + sayfa içi düğme artık HTML'e gömülmüyor (sayfa orijinaliyle aynı kalsın), burada enjekte edilir
+                                                                                                                                                 
                     v.evaluateJavascript(PRO_JS, null)
                     v.evaluateJavascript(TR_JS, null)
                     v.evaluateJavascript(ADBLOCK_JS, null)
                     v.evaluateJavascript("(function(){try{var o=screen.orientation;if(o){o.lock=function(){return Promise.resolve()};o.unlock=function(){}}}catch(e){}})();", null)
-                    // 16.9: sayfa içi yedek ÜmitTV düğmesi kaldırıldı (yerel düğmeyle çift görünüyordu)
+                                                                                                        
                     v.evaluateJavascript("var __b=document.getElementById('umit-back');if(__b)__b.remove();", null)
                 }
                 dlog("bitti " + u.take(80) + (if (safeMode) " [düz]" else " [pro]"))
-                // izleme sayfasından çıkıldıysa arka plan servisini durdur
+                                                                           
                 if (!u.contains("youtube.com/watch") && !u.contains("youtube.com/shorts") && bgActive) stopBg()
             }
             override fun onPageStarted(v: WebView?, url: String?, favicon: Bitmap?) {
@@ -280,9 +280,9 @@ class YouTubeActivity : Activity() {
         web.requestFocus()
     }
 
-    // ---------------------------------------------------------------- iskelet ekranı güvenlik ağı (16.2)
+                                                                                                          
 
-    /** Ana sayfa yüklendikten 12 sn sonra hâlâ hiç video bağlantısı yoksa (gri iskelet kutuları) kontrol eder. */
+                                                                                                                  
     private fun scheduleFeedCheck() {
         uiHandler.removeCallbacks(feedCheck)
         uiHandler.postDelayed(feedCheck, 10000)
@@ -292,22 +292,22 @@ class YouTubeActivity : Activity() {
         if (tvMode || isFinishing || isDestroyed || customView != null) return
         val u = web.url ?: return
         val p = Uri.parse(u).path ?: "/"
-        if (p != "/" && p.isNotEmpty()) return          // yalnızca ana sayfa akışı
+        if (p != "/" && p.isNotEmpty()) return                                     
         web.evaluateJavascript(CHECK_JS) { r ->
             dlog("kontrol: video bağlantısı=" + r + " aşama=" + stage + " ilerleme=%" + web.progress)
-            if (r?.trim() != "0") return@evaluateJavascript   // içerik var (ya da ölçülemedi) → dokunma
+            if (r?.trim() != "0") return@evaluateJavascript                                             
             stage++
             val last = synchronized(dbg) { dbg.filter { it.contains("HATA") || it.contains("HTTP") || it.contains("JS:") }.lastOrNull() ?: "hata kaydı yok" }
             when (stage) {
                 1 -> {
-                    // 16.6: önce YouTube Pro'yu önbelleği temizleyip yeniden dene (düz moda hemen düşme)
+                                                                                                         
                     Toast.makeText(this, "YouTube Pro yeniden deneniyor\n" + last.takeLast(110), Toast.LENGTH_LONG).show()
                     try { web.stopLoading(); web.clearCache(true); web.resumeTimers() } catch (_: Throwable) {}
                     web.loadUrl("https://m.youtube.com/")
                 }
                 2 -> {
-                    // YALNIZCA YouTube'un verisi silinir. deleteAllData()/removeAllCookies() ÜmitTV sayfasının da
-                    // üyelik kaydını siliyor, kullanıcı "Erişim engellendi" ile üyelikten atılıyordu.
+                                                                                                                  
+                                                                                                      
                     Toast.makeText(this, "YouTube verisi temizleniyor, Pro tekrar deneniyor", Toast.LENGTH_LONG).show()
                     try {
                         web.stopLoading()
@@ -326,7 +326,7 @@ class YouTubeActivity : Activity() {
         }
     }
 
-    // ---------------------------------------------------------------- ağ yardımcıları
+                                                                                       
 
     private fun isAllowedHost(h: String): Boolean =
         h.endsWith("youtube.com") || h.endsWith("google.com") || h.endsWith("googleusercontent.com") ||
@@ -346,10 +346,10 @@ class YouTubeActivity : Activity() {
         for ((k, v) in c.headerFields) {
             if (k == null) continue
             val lk = k.lowercase()
-            // 16.2: araya girilen yanıtlarda WebView çerezleri kendi kaydetmez (YSC, VISITOR_INFO1_LIVE...) → elle kaydet
+                                                                                                                          
             if (lk == "set-cookie") { for (ck in v) try { cm.setCookie(url, ck) } catch (_: Throwable) {}; continue }
             if (lk == "content-security-policy" || lk == "content-security-policy-report-only") continue
-            // gövdeyi değiştirdiğimiz için uzunluk/sıkıştırma başlıkları artık yanlış → sayfa yarım kalıyordu
+                                                                                                              
             if (lk == "content-length" || lk == "content-encoding" || lk == "transfer-encoding" || lk == "content-type" || lk == "etag") continue
             hdr[k] = v.joinToString(", ")
         }
@@ -371,7 +371,7 @@ class YouTubeActivity : Activity() {
         WebResourceResponse(ct, c.contentEncoding ?: "utf-8", c.responseCode, "OK", CORS, c.inputStream)
     } catch (_: Throwable) { null }
 
-    /** youtube.com/ytpro_cdn/npm/…  → cdn.jsdelivr.net/npm/…  (esm → esm.sh). Cihazda önbelleğe alınır. */
+                                                                                                           
     private fun fetchPro(url: String): WebResourceResponse? {
         var real = url
         if (real.contains("youtube.com/ytpro_cdn/esm")) real = real.replace("youtube.com/ytpro_cdn/esm", "esm.sh")
@@ -399,7 +399,7 @@ class YouTubeActivity : Activity() {
         return if (f.exists()) WebResourceResponse(mime, "utf-8", 200, "OK", CORS, f.inputStream()) else null
     }
 
-    // ---------------------------------------------------------------- arka plan oynatma
+                                                                                         
 
     private fun startBgService(action: String, pos: Long) {
         val i = Intent(applicationContext, YtProService::class.java)
@@ -433,20 +433,20 @@ class YouTubeActivity : Activity() {
         @JavascriptInterface fun fullScreen(on: Boolean) {
             runOnUiThread {
                 dlog("fullScreen(" + on + ") " + (web.url ?: "").takeLast(40))
-                // Tam ekran yalnızca sistem çubuklarını etkiler; cihaz yönü sabit kalır.
+                                                                                         
                 desiredFs = on
-                // Hızlı art arda gelen istekleri birleştir.
+                                                            
                 uiHandler.removeCallbacks(fsApply)
                 val wait = (1500L - (android.os.SystemClock.elapsedRealtime() - lastFsAt)).coerceAtLeast(0L)
                 uiHandler.postDelayed(fsApply, wait)
             }
         }
         @JavascriptInterface fun showToast(t: String) { runOnUiThread { Toast.makeText(applicationContext, t, Toast.LENGTH_SHORT).show() } }
-        @JavascriptInterface fun getInfo(): String = "4.0"   // YouTube Pro betikleri kendi sürüm numarasını bekler (ÜmitTV'nin 16.x'i değil)
+        @JavascriptInterface fun getInfo(): String = "4.0"                                                                                   
         @JavascriptInterface fun getAllCookies(u: String): String? = CookieManager.getInstance().getCookie(u)
-        @JavascriptInterface fun isWebViewSupported(): Boolean = false   // ikili port (indirme birleştirme) bu sürümde yok
+        @JavascriptInterface fun isWebViewSupported(): Boolean = false                                                     
         @JavascriptInterface fun hasStoragePermission(): Boolean = true
-        @JavascriptInterface fun gohome(u: String?) { runOnUiThread { finish() } }   // ÜmitTV'ye dön
+        @JavascriptInterface fun gohome(u: String?) { runOnUiThread { finish() } }                   
         @JavascriptInterface fun oplink(u: String) {
             runOnUiThread { try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(u)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (_: Throwable) {} }
         }
@@ -459,13 +459,13 @@ class YouTubeActivity : Activity() {
         }
         @JavascriptInterface fun getVolume(): Float {
             val a = getSystemService(AUDIO_SERVICE) as AudioManager
-            return a.getStreamVolume(AudioManager.STREAM_MUSIC).toFloat() / a.getStreamMaxVolume(AudioManager.STREAM_MUSIC)   // 0..1 (orijinal YouTube Pro gibi)
+            return a.getStreamVolume(AudioManager.STREAM_MUSIC).toFloat() / a.getStreamMaxVolume(AudioManager.STREAM_MUSIC)                                      
         }
         @JavascriptInterface fun setVolume(v: Float) {
             val a = getSystemService(AUDIO_SERVICE) as AudioManager
             a.setStreamVolume(AudioManager.STREAM_MUSIC, (v.coerceIn(0f, 1f) * a.getStreamMaxVolume(AudioManager.STREAM_MUSIC)).toInt(), 0)
         }
-        /** Dosya adı, adres, mime → İndirilenler/YTPRO */
+                                                          
         @JavascriptInterface fun downvid(name: String, url: String, mime: String) {
             runOnUiThread {
                 try {
@@ -486,11 +486,11 @@ class YouTubeActivity : Activity() {
         @JavascriptInterface fun getSNlM0e(k: String) {}
     }
 
-    // ---------------------------------------------------------------- PiP
+                                                                           
 
-    // Ekran yönü cihaz türüne göre sabittir: telefon dikey, tablet ve TV yatay (bkz. YtOrientation.kt).
-    // YouTube tam ekran/Shorts istekleri cihaz yönünü değiştiremez; böylece
-    // WebView resize + YouTube fullscreen olaylarının birbirini tetiklediği döngü önlenir.
+                                                                                                        
+                                                                            
+                                                                                           
     private var ytFullscreen = false
     private var desiredFs = false
     private var lastFsAt = 0L
@@ -498,15 +498,15 @@ class YouTubeActivity : Activity() {
         if (desiredFs != ytFullscreen) {
             ytFullscreen = desiredFs
             lastFsAt = android.os.SystemClock.elapsedRealtime()
-            // Yalnızca sistem çubuklarını gizle/göster; ekran yönünü sabit tut.
+                                                                                
             hideSystemUi(ytFullscreen)
         }
     }
     private fun applyYtOrientation() {
-        // PiP/bölünmüş ekranda smallestScreenWidthDp pencereyi ölçer; yön kararını değiştirmesin.
+                                                                                                  
         if (Build.VERSION.SDK_INT >= 24 && (isInPictureInPictureMode || isInMultiWindowMode)) return
         @Suppress("DEPRECATION")
-        val mode = windowManager.defaultDisplay.mode   // physicalWidth/Height dönüşten bağımsızdır
+        val mode = windowManager.defaultDisplay.mode                                               
         requestedOrientation = when (ytOrientationFor(
             tvMode || DecoderTweaks.isTv(this),
             resources.configuration.smallestScreenWidthDp,
@@ -548,7 +548,7 @@ class YouTubeActivity : Activity() {
     override fun onUserLeaveHint() {
         super.onUserLeaveHint()
         if (tvMode || Build.VERSION.SDK_INT < 26 || isFinishing) return
-        // YouTube Pro: izleme/shorts sayfasındayken ve oynatma açıkken ana ekrana çıkınca PiP
+                                                                                              
         if (customView == null && onWatchPage() && bgActive) {
             enterYtPip(false)
         }
@@ -562,7 +562,7 @@ class YouTubeActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
-        // 16.5: MainActivity daha önce pauseTimers() çağırmış olabilir (süreç geneli) → YouTube sayfası donmasın
+                                                                                                                 
         try { web.onResume(); web.resumeTimers() } catch (_: Throwable) {}
     }
 
@@ -571,14 +571,14 @@ class YouTubeActivity : Activity() {
         CookieManager.getInstance().flush()
     }
 
-    // ---------------------------------------------------------------- kumanda kısayolları
+                                                                                           
     override fun dispatchKeyEvent(e: android.view.KeyEvent): Boolean {
         if (e.action == android.view.KeyEvent.ACTION_DOWN && customView == null) {
             when (e.keyCode) {
-                // MENÜ / KIRMIZI / BİLGİ tuşu → doğrudan ÜmitTV'ye dön
+                                                                       
                 android.view.KeyEvent.KEYCODE_MENU, android.view.KeyEvent.KEYCODE_PROG_RED,
                 android.view.KeyEvent.KEYCODE_INFO, android.view.KeyEvent.KEYCODE_BOOKMARK -> { finish(); return true }
-                // Düğmeye odaklıyken AŞAĞI/YUKARI → sayfaya geri odaklan
+                                                                         
                 android.view.KeyEvent.KEYCODE_DPAD_DOWN, android.view.KeyEvent.KEYCODE_DPAD_UP,
                 android.view.KeyEvent.KEYCODE_DPAD_RIGHT ->
                     if (backBtn.isFocused) { backBtn.clearFocus(); web.requestFocus(); return true }
@@ -588,7 +588,7 @@ class YouTubeActivity : Activity() {
         return super.dispatchKeyEvent(e)
     }
 
-    // ---------------------------------------------------------------- tam ekran / geri
+                                                                                        
 
     private fun leaveCustomView() {
         val v = customView ?: return
@@ -619,7 +619,7 @@ class YouTubeActivity : Activity() {
         val now = System.currentTimeMillis()
         when {
             customView != null -> leaveCustomView()
-            // 1,5 sn içinde 2. kez geri → her durumda ÜmitTV'ye dön
+                                                                    
             now - lastBack < 1500 -> finish()
             web.canGoBack() && !atYoutubeHome() -> {
                 lastBack = now
@@ -630,7 +630,7 @@ class YouTubeActivity : Activity() {
         }
     }
 
-    /** Ana sayfadaysa geri tuşu YouTube'dan çıkıp ÜmitTV'ye döner. */
+                                                                      
     private fun atYoutubeHome(): Boolean {
         val u = web.url ?: return true
         val p = Uri.parse(u).path ?: "/"
@@ -659,7 +659,7 @@ class YouTubeActivity : Activity() {
 
     companion object {
         const val EXTRA_TV = "tv"
-        /** YouTube ekranı açık mı? MainActivity.onStop bunu görürse WebView zamanlayıcılarını durdurmaz (süreç geneli etki). */
+                                                                                                                                
         @Volatile @JvmStatic var alive = false
         private const val TV_UA = "Mozilla/5.0 (SMART-TV; LINUX; Tizen 6.0) AppleWebKit/537.36 (KHTML, like Gecko) 76.0.3809.146/6.0 TV Safari/537.36"
         private val SIGNIN = listOf("accounts.google.com", "myaccount.google.com", "accounts.youtube.com",
@@ -667,7 +667,7 @@ class YouTubeActivity : Activity() {
         private val CORS = mapOf(
             "Access-Control-Allow-Origin" to "*", "Access-Control-Allow-Methods" to "GET, POST, OPTIONS",
             "Access-Control-Allow-Headers" to "*", "Cross-Origin-Resource-Policy" to "cross-origin")
-        /** Reklam engelleyici: oynatıcı yanıtlarından reklam alanlarını siler, kalan reklamı atlar/gizler. */
+                                                                                                              
         private const val ADBLOCK_JS = "(function(){try{if(window.__umAd)return;window.__umAd=1;" +
             "var st=document.createElement('style');st.textContent='ytm-promoted-sparkles-web-renderer,ytm-promoted-video-renderer,ytm-companion-ad-renderer,ytm-ad-slot-renderer,ytm-in-feed-ad-layout-renderer,ytm-rich-item-renderer:has(ytm-ad-slot-renderer),ytm-rich-item-renderer:has(ytm-promoted-sparkles-web-renderer),ytm-statement-banner-renderer,ytm-companion-slot,.ad-container,.video-ads,.ytp-ad-module,.ytp-ad-overlay-container,#player-ads{display:none!important}';" +
             "(document.head||document.documentElement).appendChild(st);var mu=false;" +
@@ -676,7 +676,7 @@ class YouTubeActivity : Activity() {
             "var b=d.querySelector('.ytp-skip-ad-button,.ytp-ad-skip-button,.ytp-ad-skip-button-modern,.ytp-skip-ad-button__text');if(b)b.click();" +
             "if(isFinite(vd.duration)&&vd.duration>0)vd.currentTime=vd.duration;}" +
             "else if(mu&&vd){mu=false;if(vd.dataset.umm==='0')vd.muted=false}}catch(e){}},300);}catch(e){}})();"
-        /** Sayfa içi "ÜmitTV" düğmesi (yerel düğme görünmezse yedek): Android.gohome() → ÜmitTV'ye döner. */
+                                                                                                             
         private const val BACKBTN_JS = "(function(){try{if(window.__umBk)return;window.__umBk=1;function mk(){try{if(!window.Android||!document.body)return;" +
             "var b=document.getElementById('umit-back');var fs=!!(document.fullscreenElement||document.webkitFullscreenElement);" +
             "if(b){b.style.display=fs?'none':'flex';return}" +
@@ -685,12 +685,12 @@ class YouTubeActivity : Activity() {
             "b.innerHTML='<svg width=\\'20\\' height=\\'20\\' viewBox=\\'0 0 24 24\\' fill=\\'#fff\\'><path d=\\'M20,3H10L7.5,5.5V8H9.5V5H20V16H11V18H20A2,2 0 0,0 22,16V5A2,2 0 0,0 20,3ZM2,13.5L7,9V12H14V15H7V18Z\\'/></svg><span>ÜmitTV</span>';" +
             "b.onclick=function(e){e.preventDefault();e.stopPropagation();try{Android.gohome('')}catch(x){}};" +
             "document.body.appendChild(b)}catch(e){}}setInterval(mk,700);}catch(e){}})();"
-        /** Ana sayfada gerçek video/shorts bağlantısı sayısı; 0 = hâlâ iskelet (gri kutular). */
+                                                                                                 
         private const val CHECK_JS = "(function(){try{if(document.querySelector('ytm-feed-nudge-renderer'))return 1;var n=0,l=document.links;for(var i=0;i<l.length;i++){var h=l[i].getAttribute('href')||'';" +
             "if(h.indexOf('/watch')>-1||h.indexOf('/shorts/')>-1)n++}return n}catch(e){return -1}})()"
         private const val TT = "if (window.trustedTypes && window.trustedTypes.createPolicy && !window.trustedTypes.defaultPolicy) {" +
             "window.trustedTypes.createPolicy('default', {createHTML: (string) => string,createScriptURL: string => string, createScript: string => string, });}"
-        /** YT PRO ayar ekranı: Türkçe çeviri, Instagram→Telegram (@umitmod), imza "By ÜmitMod", disclaimer silinir. */
+                                                                                                                       
         private const val TR_JS = """(function(){try{if(window.__umTr)return;window.__umTr=1;
 var D={'YT PRO Settings':'YT PRO Ayarları','Liked Videos':'Beğenilen Videolar','Check for Updates':'Güncellemeleri Denetle','Autoskip Sponsors':'Sponsorları Otomatik Atla','Gesture Controls':'Hareket Kontrolleri','Miniplayer Gesture':'Mini Oynatıcı Hareketi','Force Zoom':'Zorla Yakınlaştır','Background Play':'Arka Planda Oynat','Please follow Habitius on Instagram':'Telegram\'da bize katılın','For daily habit,lifestyle and health tips':'İletişim: @umitmod','Made with':'','by Prateek Chaubey':'By ÜmitMod','Prateek Chaubey':'By ÜmitMod','Enter Youtube URL':'YouTube bağlantısını girin','Picture in Picture':'Pencere İçinde Pencere','Picture-in-Picture':'Pencere İçinde Pencere','Block Ads':'Reklamları Engelle','Ad Block':'Reklam Engelleyici','Download':'İndir','Downloads':'İndirilenler','Close':'Kapat','Cancel':'İptal','Save':'Kaydet','Update':'Güncelle','Dark Mode':'Karanlık Mod','Theme':'Tema','Language':'Dil','Quality':'Kalite','Speed':'Hız','Autoplay':'Otomatik Oynat','Loop':'Döngü','Volume':'Ses','Brightness':'Parlaklık'};
 var DISC=/disclaimer|not affiliated|unofficial|trademark|educational|javascript injection|source code|github\.com|prateek|YTPRO|responsib/i;

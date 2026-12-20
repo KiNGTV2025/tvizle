@@ -22,8 +22,8 @@ import javax.crypto.spec.GCMParameterSpec
 import java.net.HttpURLConnection
 import java.net.URL
 
-/** Native companion services for ÜmitTV's Stremio/Trakt and TV interfaces.
- *  Secrets are encrypted with an Android Keystore AES-GCM key; only the trusted app page can call this bridge. */
+                                                                           
+                                                                                                                  
 class NativeCompanionBridge(
     private val context: Context,
     private val trustedPage: () -> Boolean,
@@ -92,7 +92,7 @@ class NativeCompanionBridge(
         }.getOrDefault(-1L)
     }
 
-    /** ESPN scoreboard bridge: WebView CORS/network failures are bypassed natively. Only the public ESPN API host is allowed. */
+                                                                                                                                 
     @JavascriptInterface fun fetchJson(url: String): String {
         if (!allowed()) return JSONObject().put("ok", false).put("error", "Güvenli sayfa doğrulanamadı").toString()
         var conn: HttpURLConnection? = null
@@ -123,7 +123,7 @@ class NativeCompanionBridge(
     }
 
 
-    /** Crash/diagnostic log: append-only, bounded input, stored in public Download/onvolog.txt. */
+                                                                                                   
     @JavascriptInterface fun writeVodLog(line: String): Boolean = appendVodLog(line)
 
     fun appendVodLog(line: String): Boolean {
@@ -131,7 +131,7 @@ class NativeCompanionBridge(
         return appendVodLogRaw(line)
     }
 
-    /** 24.7: yerel (güvenilir) olaylar için güven denetimsiz yazım: açılışta önceki çıkış nedeni, düşük bellek vb. */
+                                                                                                                      
     fun appendVodLogRaw(line: String): Boolean {
         val safe = line.replace(Regex("[\\r\\n\\u0000]"), " ").take(3000)
         val entry = "${java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss.SSS", java.util.Locale.US).format(java.util.Date())} $safe\n"

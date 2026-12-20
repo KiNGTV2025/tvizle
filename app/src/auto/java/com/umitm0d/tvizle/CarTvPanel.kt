@@ -17,11 +17,11 @@ import org.json.JSONArray
 import org.json.JSONObject
 import org.json.JSONTokener
 
-/**
- * Araç ekranı (HizliTV düzeni): solda kanal listesi, sağda video. Görünümler araç penceresinin bağlamıyla
- * oluşturulur. Yayın motoru yine sayfadır; liste sayfadan okunur, seçim playIdx ile oynatılır.
- * Videoya dokununca liste gizlenir/gösterilir.
- */
+   
+                                                                                                          
+                                                                                               
+                                               
+   
 class CarTvPanel(private val ctx: Context) : LinearLayout(ctx) {
     private val handler = Handler(Looper.getMainLooper())
     private val names = ArrayList<String>()
@@ -69,7 +69,7 @@ class CarTvPanel(private val ctx: Context) : LinearLayout(ctx) {
         val video = FrameLayout(ctx)
         surface.setZOrderMediaOverlay(true)
         video.addView(surface, FrameLayout.LayoutParams(-1, -1, Gravity.CENTER))
-        // 16:9 oranını koru
+                            
         video.addOnLayoutChangeListener { v, _, _, _, _, _, _, _, _ ->
             val w = v.width
             val h = v.height

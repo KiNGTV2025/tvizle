@@ -17,17 +17,17 @@ import java.util.concurrent.ScheduledExecutorService
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 
-/**
- * Vavoo HLS için tek ve sabit yerel URL.
- *
- * PlaylistRefresh: Yeni imzalı URL geldiğinde kök playlist arka planda okunur ve
- * master playlist'teki kalite/audio yolları aynı yerel route kimliklerine bağlanır.
- * ExoPlayer'ın açık MediaSource'u ve buffer'ı değiştirilmez.
- *
- * PlaylistKeepAlive: Aktif media playlist düşük frekansta arka planda tazelenir.
- * Precache: Son playlist kısa süre bellekte tutulur; ExoPlayer hemen ardından aynı
- * listeyi isterse ikinci bir ağ isteği yerine cache kullanılır. Segmentler cache'lenmez.
- */
+   
+                                         
+  
+                                                                                 
+                                                                                    
+                                                             
+  
+                                                                                 
+                                                                                   
+                                                                                         
+   
 class VavooHlsProxy private constructor(
     initialUrl: String,
     private val ua: String,
@@ -59,7 +59,7 @@ class VavooHlsProxy private constructor(
         if (closed.get() || !url.startsWith("http", true)) return
         originUrl = url
         playlistCache.clear()
-        // Yeni master playlist'i önceden oku; seçili kalite yolunun yerel kimliği değişmez.
+                                                                                            
         workers.execute { refreshRootMappings(url) }
     }
 
@@ -106,7 +106,7 @@ class VavooHlsProxy private constructor(
                     if (ix > 0) headers[line.substring(0, ix).trim().lowercase()] = line.substring(ix + 1).trim()
                 }
                 if (method != "GET" && method != "HEAD") { respond(output, 405, "Method Not Allowed", ByteArray(0)); return }
-                // KeepAlive/Precache tarafından son 1.5 saniyede alınan playlist'i doğrudan sun.
+                                                                                                 
                 if (method == "GET") {
                     val warm = playlistCache[path]
                     if (warm != null && System.currentTimeMillis() - warm.savedAt <= 1_500L) {
@@ -275,7 +275,7 @@ class VavooHlsProxy private constructor(
                     }
                 }
                 trimmed.startsWith("#") -> {
-                    // KEY, MAP, SESSION-KEY vb. kaynakları da proxy'den geçir; URI'si olmayan etiketler değişmez.
+                                                                                                                  
                     Regex("URI=\"([^\"]+)\"").replace(line) { m -> "URI=\"${resource(m.groupValues[1])}\"" }
                 }
                 master && pendingVariant -> {
@@ -288,7 +288,7 @@ class VavooHlsProxy private constructor(
         }
     }
 
-    /** Yeni imzalı master playlist'i alıp seçili kalite route'larını günceller. */
+                                                                                   
     private fun refreshRootMappings(url: String) {
         if (closed.get()) return
         try {
@@ -303,10 +303,10 @@ class VavooHlsProxy private constructor(
                     cachePlaylist("/root.m3u8", rewritten)
                 }
             } finally { c.disconnect() }
-        } catch (_: Throwable) { /* eski route eşlemeleri korunur */ }
+        } catch (_: Throwable) {                                     }
     }
 
-    /** PlaylistKeepAlive + hafif playlist pre-cache; medya segmentlerine ekstra istek atılmaz. */
+                                                                                                  
     private fun keepAliveAndPrecache() {
         if (closed.get()) return
         val path = activeRoute
@@ -326,7 +326,7 @@ class VavooHlsProxy private constructor(
                     cachePlaylist(path, rewritten)
                 }
             } finally { c.disconnect() }
-        } catch (_: Throwable) { /* KeepAlive başarısızlığı oynatımı etkilemez */ }
+        } catch (_: Throwable) {                                                  }
     }
 
     private fun cachePlaylist(path: String, body: ByteArray) {

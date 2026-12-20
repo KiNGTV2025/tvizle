@@ -15,12 +15,12 @@ import java.io.File
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
-/**
- * KingInstaller'ın ShizukuUtils sınıfından (GPL-3.0, fcaronte/KingInstaller) sadeleştirildi.
- * Sistem paket yükleyicisi shell kimliğiyle (uid 2000) açılır; shell'in verdiği
- * INSTALLER_PACKAGE_NAME = com.android.vending bilgisi yükleyici tarafından kabul edilir.
- * Tüm fonksiyonlar arka plan iş parçacığından çağrılmalıdır.
- */
+   
+                                                                                             
+                                                                                
+                                                                                          
+                                                             
+   
 object ShizukuUtils {
     private const val TAG = "Kurulum/Shizuku"
 
@@ -36,7 +36,7 @@ object ShizukuUtils {
 
     fun ready() = isAvailable() && hasPermission()
 
-    /** Yükleyici ekranını açmayı dener. Açıldıysa true (kurulum sonucu ayrıca kontrol edilir). */
+                                                                                                  
     fun launchInstaller(context: Context, apk: File): Boolean {
         val uri = InstallUtils.contentUri(context, apk)
         InstallUtils.grantToInstallers(context, uri)
@@ -52,10 +52,10 @@ object ShizukuUtils {
             putExtra("android.content.pm.extra.INSTALL_REASON", 1)
         }
 
-        // 1) Doğrudan Binder ile (en hızlı yol)
+                                                
         if (startAsShell(intent)) return true
 
-        // 2) UserService üzerinden "am start"
+                                              
         connect(context)
         val s = service
         if (s?.asBinder()?.pingBinder() == true) {
@@ -105,7 +105,7 @@ object ShizukuUtils {
         false
     }
 
-    /** Xiaomi/MIUI: kurulumdan sonra "Installed by" bilgisini düzeltmeyi dener (her cihazda izin verilmez). */
+                                                                                                               
     fun setInstaller(context: Context, pkg: String): Boolean {
         connect(context)
         val s = service ?: return false
@@ -123,7 +123,7 @@ object ShizukuUtils {
             .daemon(false)
             .version(1)
 
-    /** UserService'e bağlanır (en fazla 3,5 sn bekler). Ana iş parçacığında çağırmayın. */
+                                                                                           
     private fun connect(context: Context) {
         if (!ready()) return
         if (service?.asBinder()?.pingBinder() == true) return

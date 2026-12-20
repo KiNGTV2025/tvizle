@@ -19,10 +19,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-/**
- * Eklentilerin kendi ayar pencerelerini (Plugin.openSettings) açar.
- * Eklentiler Context'i AppCompatActivity'ye çevirdiği için ayrı bir AppCompat ekranı gerekir.
- */
+   
+                                                                    
+                                                                                              
+   
 class CsSettingsActivity : AppCompatActivity() {
     private var lastPlugin = ""
     private var resumed = false
@@ -34,7 +34,7 @@ class CsSettingsActivity : AppCompatActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        // Eklenti pencereleri geri yüklenemez (sınıfları ayrı yükleyicide); durum bilerek atılır.
+                                                                                                  
         super.onCreate(null)
         startGuard()
         title = "Eklenti ayarları"
@@ -61,7 +61,7 @@ class CsSettingsActivity : AppCompatActivity() {
         super.onDestroy()
     }
 
-    /** Eklenti penceresi sonradan (ana döngüde) hata fırlatırsa uygulama kapanmasın. */
+                                                                                        
     private fun startGuard() {
         if (guardActive) return
         guardActive = true
@@ -72,7 +72,7 @@ class CsSettingsActivity : AppCompatActivity() {
                 } catch (_: StopGuard) {
                     break
                 } catch (t: Throwable) {
-                    if (!resumed) { guardActive = false; throw t }   // ayar ekranı dışındaki hatalar yutulmaz
+                    if (!resumed) { guardActive = false; throw t }                                            
                     report(t)
                 }
             }
@@ -107,7 +107,7 @@ class CsSettingsActivity : AppCompatActivity() {
         }
         val view = ListView(this)
         view.adapter = ArrayAdapter(this, android.R.layout.simple_list_item_1, list.map { it.first })
-        // Kumanda (D-pad): seçili satır belirgin vurgulansın; yukarı/aşağı ile gez, OK/Enter ile aç.
+                                                                                                     
         view.selector = StateListDrawable().apply {
             addState(intArrayOf(android.R.attr.state_focused), ColorDrawable(Color.argb(110, 255, 176, 32)))
             addState(intArrayOf(android.R.attr.state_selected), ColorDrawable(Color.argb(110, 255, 176, 32)))

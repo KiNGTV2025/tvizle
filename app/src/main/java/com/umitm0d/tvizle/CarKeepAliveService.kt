@@ -9,10 +9,10 @@ import android.content.Intent
 import android.os.Build
 import android.os.IBinder
 
-/**
- * Android Auto'da telefon kilitli ve uygulama arka plandayken süreç öncelikli kalsın (yayın kesilmesin / süreç öldürülmesin).
- * CarMainActivity araç ekranına bağlanınca başlatılır, kapanınca durdurulur.
- */
+   
+                                                                                                                              
+                                                                             
+   
 class CarKeepAliveService : Service() {
     override fun onBind(i: Intent?): IBinder? = null
 

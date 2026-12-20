@@ -6,13 +6,13 @@ import android.view.MotionEvent
 import android.webkit.WebView
 import kotlin.math.hypot
 
-/**
- * Araç ekranı yansıtma (Android Auto yansıtıcıları vb.) dokunuşları titrek / eksik iletir:
- *  - parmak sabitken küçük kaymalar kaydırma sayılır,
- *  - kaydırma sırasında MOVE olayları kaybolup DOWN -> uzak bir noktada UP gelirse "dokunma" sanılır
- *    ve parmağın altındaki kanal açılır.
- * Bu sınıf küçük titreşimleri yutar ve MOVE'suz uzak UP'yi dokunma yerine İPTAL olarak iletir.
- */
+   
+                                                                                           
+                                                      
+                                                                                                     
+                                         
+                                                                                               
+   
 @SuppressLint("ViewConstructor", "ClickableViewAccessibility")
 class SlopWebView(c: Context) : WebView(c) {
     private val slop = 18f * resources.displayMetrics.density
@@ -29,7 +29,7 @@ class SlopWebView(c: Context) : WebView(c) {
             }
             MotionEvent.ACTION_MOVE -> {
                 if (active && !moved) {
-                    if (hypot(e.x - downX, e.y - downY) < slop) return true   // titreşimi yut
+                    if (hypot(e.x - downX, e.y - downY) < slop) return true                   
                     moved = true
                 }
             }

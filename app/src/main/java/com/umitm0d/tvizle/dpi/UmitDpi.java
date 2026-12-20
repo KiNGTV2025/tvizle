@@ -28,10 +28,10 @@ import java.util.regex.Pattern;
 
 import io.github.romanvht.byedpi.core.ByeDpiProxy;
 
-/**
- * ÜmitDpi — ISS engelini (SNI/DPI) aşmak için ByeDPI (ciadpi) + tun2socks tabanlı yerel VPN.
- * DNS koruma (DoH) özelliğinin yerine geçer. Durum bilgisini sayfaya (WebView) iter.
- */
+   
+                                                                                             
+                                                                                     
+   
 public final class UmitDpi {
     private UmitDpi() {}
 
@@ -39,7 +39,7 @@ public final class UmitDpi {
     static final String PREFS = "umit_dpi_prefs";
     static final int TEST_PORT = 1081;
     static final String DEFAULT_SNI = "www.iana.org";
-    /** Varsayılan strateji (Otomatik seç ile değiştirilebilir). */
+                                                                   
     public static final String DEFAULT_STRATEGY =
         "-o1 -d1 -a1 -At,r,s -s1 -d1 -s5+s -s10+s -s15+s -s20+s -r1+s -S -a1 -As -s1 -d1 -s5+s -s10+s -s15+s -s20+s -S -a1";
     private static final Pattern SAFE = Pattern.compile("^[A-Za-z0-9 :+,._{}=/\\-]{1,700}$");
@@ -47,14 +47,14 @@ public final class UmitDpi {
     public interface Listener { void onJs(String js); }
 
     private static volatile Listener listener;
-    static volatile String state = "off";   // off | starting | on | error
+    static volatile String state = "off";                                 
     static volatile String error = "";
     private static Boolean sup;
     private static volatile boolean testing, testCancel;
 
     public static void setListener(Listener l) { listener = l; }
 
-    // ───────────────────────── destek / ayarlar ─────────────────────────
+                                                                           
     public static synchronized boolean supported() {
         if (sup == null) {
             try {
@@ -75,7 +75,7 @@ public final class UmitDpi {
         String s = prefs(c).getString("strategy", DEFAULT_STRATEGY);
         return (s == null || !SAFE.matcher(s).matches()) ? DEFAULT_STRATEGY : s;
     }
-    /** Yalnızca güvenli karakterlerden oluşan stratejiyi kaydeder (yerel koda argüman olarak gider). */
+                                                                                                        
     public static boolean setStrategy(Context c, String s) {
         if (s == null) return false;
         s = s.trim().replaceAll("\\s+", " ");
@@ -86,7 +86,7 @@ public final class UmitDpi {
     static int getPort(Context c) { return 1080; }
     static String getDns(Context c) { return "8.8.8.8"; }
 
-    // ───────────────────────── durum ─────────────────────────
+                                                                
     public static String stateJson(Context c) {
         JSONObject o = new JSONObject();
         try {
@@ -113,7 +113,7 @@ public final class UmitDpi {
         if (l != null) { try { l.onJs(js); } catch (Throwable ignored) { } }
     }
 
-    // ───────────────────────── başlat / durdur ─────────────────────────
+                                                                          
     public static void start(Activity a) {
         if (!supported()) { setState("error", "Bu cihaz mimarisi desteklenmiyor"); return; }
         if ("on".equals(state) || "starting".equals(state)) return;
@@ -149,7 +149,7 @@ public final class UmitDpi {
         else if (!"off".equals(state)) setState("off", "");
     }
 
-    /** Uygulama açılırken: "otomatik aç" seçiliyse ve VPN izni daha önce verildiyse sessizce başlatır. */
+                                                                                                          
     public static void autoStart(Context c) {
         try {
             if (!isAuto(c) || !supported()) return;
@@ -157,17 +157,17 @@ public final class UmitDpi {
         } catch (Throwable ignored) { }
     }
 
-    /** Uygulamadan çıkarken: "otomatik" modda VPN de kapanır. */
+                                                                 
     public static void onAppExit(Context c) {
         try { if (isAuto(c)) stop(c); } catch (Throwable ignored) { }
     }
 
-    // ───────────────────────── ciadpi argümanları ─────────────────────────
+                                                                             
     static String[] buildArgs(String strategy, int port, String protectPath) {
         String s = (strategy == null ? DEFAULT_STRATEGY : strategy).replace("{sni}", DEFAULT_SNI).trim();
         ArrayList<String> a = new ArrayList<String>();
         a.add("ciadpi");
-        a.add("-i127.0.0.1");   // yalnızca yerel; dışarıdan erişilemez
+        a.add("-i127.0.0.1");                                          
         a.add("-p" + port);
         for (String t : s.split("\\s+")) if (!t.isEmpty()) a.add(t);
         if (protectPath != null) { a.add("--protect-path"); a.add(protectPath); }
@@ -190,7 +190,7 @@ public final class UmitDpi {
         return false;
     }
 
-    // ───────────────────────── hazır stratejiler ─────────────────────────
+                                                                            
     public static List<String> readAssetLines(Context c, String name) {
         ArrayList<String> r = new ArrayList<String>();
         try {
@@ -208,7 +208,7 @@ public final class UmitDpi {
         return a.toString();
     }
 
-    // ───────────────────────── otomatik strateji seçimi ─────────────────────────
+                                                                                   
     public static boolean isTesting() { return testing; }
     public static void cancelTest() { testCancel = true; }
 
@@ -221,7 +221,7 @@ public final class UmitDpi {
         push("window.__umitDpiTest&&window.__umitDpiTest(" + o + ")");
     }
 
-    /** Hazır stratejileri sırayla dener, hedef sitelere en çok ulaşanı kaydeder. ÜmitDpi KAPALIYKEN çalışır. */
+                                                                                                                
     public static void autoPick(final Context ctx) {
         if (testing) return;
         if (!supported()) { pushTest(0, 0, 0, 0, true, "Bu cihaz mimarisi desteklenmiyor"); return; }
@@ -253,7 +253,7 @@ public final class UmitDpi {
                         try { pt.join(1500); } catch (InterruptedException ignored) { }
                         if (pt.isAlive()) { try { px.jniForceClose(); } catch (Throwable ignored) { } }
                         if (ok > bestOk) { bestOk = ok; best = strategies.get(i); }
-                        if (ok * 10 >= total * 9) break;   // %90+ yeterli
+                        if (ok * 10 >= total * 9) break;                  
                     }
                     if (testCancel) msg = "Test iptal edildi";
                     else if (best != null && bestOk > 0) { setStrategy(ctx, best); msg = bestOk + "/" + total + " site açıldı — strateji kaydedildi"; }

@@ -1,8 +1,8 @@
-// ÜmitTV · Güncelleme Worker'ı
+
 const CACHE_SEC = 5;
 
-// ───── EPG kaynakları (worker üzerinden çekilir) ─────
-const EPG_TTL = 900; // 15 dk önbellek
+
+const EPG_TTL = 900; 
 const EPG_URLS = [
   'https://raw.githubusercontent.com/umitm0d/Liveinlive/refs/heads/main/epg.xml',
   'https://www.dropbox.com/scl/fi/3pjlobi13kyuhe2x7tgzh/kabloepg.xml?rlkey=x94qwq7bkaleh58dqmav05487&st=soajh7i7&dl=1',
@@ -12,7 +12,7 @@ const EPG_URLS = [
   'https://www.dropbox.com/scl/fi/o78wibe7dhsm8mkygwsfr/epg.xml?rlkey=bdl2dyjc41h5hpkbur0egkm93&st=rppnx4a4&dl=1',
 ];
 
-// ───── /pk : şifreli sayfanın anahtarını sadece doğrulanmış APK'ya verir ─────
+
 const hex = (buf) => [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('');
 const unhex = (h) => new Uint8Array(h.match(/../g).map((x) => parseInt(x, 16)));
 
@@ -46,7 +46,7 @@ async function pageKey(env, u) {
   return new Response(hex(key), { headers: { 'content-type': 'text/plain', 'cache-control': 'no-store' } });
 }
 
-// ALLOWED_ORIGIN (örn. https://umitm0d.github.io) tanımlıysa CORS yalnızca ona açılır; yoksa eski davranış (*).
+
 let CORS = '*';
 
 const json = (o, s = 200) =>
@@ -59,7 +59,7 @@ const json = (o, s = 200) =>
     },
   });
 
-// ───── /epg?i=0..5 : EPG XML dosyalarını tek tek aktarır ─────
+
 async function epg(u) {
   const i = u.searchParams.get('i');
   if (i === null) return json({ count: EPG_URLS.length, usage: '/epg?i=0..' + (EPG_URLS.length - 1) });
@@ -79,7 +79,7 @@ async function epg(u) {
   });
 }
 
-// ───── GitHub release ─────
+
 async function gh(env, path, accept, extra = {}) {
   const h = { 'User-Agent': 'umittv-update-worker', Accept: accept || 'application/vnd.github+json' };
   if (env.GH_TOKEN) h.Authorization = 'Bearer ' + env.GH_TOKEN;
@@ -94,8 +94,8 @@ async function latestRelease(env) {
   const r = await gh(env, '/releases/latest');
   if (!r.ok) throw new Error('github ' + r.status);
   const j = await r.json();
-  // Release'te iki APK var: UmitTV.apk (uygulama) ve UmitTV-Kurulum.apk (kurulum yardımcısı, FARKLI paket).
-  // Alfabetik sırada Kurulum önce geldiği için eskiden yanlış APK indiriliyordu ("eski sürüm" hatası).
+  
+  
   const apks = (j.assets || []).filter((x) => /\.apk$/i.test(x.name));
   const a = apks.find((x) => /^umittv\.apk$/i.test(x.name)) || apks.find((x) => !/kurulum|installer/i.test(x.name));
   if (!a) throw new Error('apk yok');
@@ -104,7 +104,7 @@ async function latestRelease(env) {
     versionName: j.name || j.tag_name,
     notes: j.body || '',
     size: a.size || 0,
-    // GitHub asset 'digest' alanı: "sha256:<hex>" (yoksa boş; istemci doğrulamayı atlar)
+    
     sha256: /^sha256:([0-9a-f]{64})$/i.test(a.digest || '') ? a.digest.slice(7).toLowerCase() : '',
     assetId: a.id,
     browserUrl: a.browser_download_url,
@@ -116,7 +116,7 @@ export default {
     const u = new URL(req.url);
     CORS = (env && env.ALLOWED_ORIGIN) || '*';
     if (u.pathname === '/pk') {
-      // Ek Worker'lar secret tutmaz: PK_UPSTREAM (ana Worker adresi) tanımlıysa /pk ona iletilir.
+      
       if (env.PK_UPSTREAM) {
         try {
           const r = await fetch(String(env.PK_UPSTREAM).replace(/\/+$/, '') + '/pk' + u.search, { cf: { cacheTtl: 0 } });
@@ -127,12 +127,12 @@ export default {
       }
       return pageKey(env, u);
     }
-    // /epg anahtarsız kalır (uzak sayfa çekiyor, anahtar göndermiyor); /latest ve /apk APP_KEY ister.
+    
     if (env.APP_KEY && u.pathname !== '/epg' && u.searchParams.get('k') !== env.APP_KEY) return json({ error: 'yetkisiz' }, 403);
     try {
       if (u.pathname === '/epg') return await epg(u);
 
-      // Sesli komut: TV Box'ta Google tanıyıcı boş dönerse uygulama kaydı buraya yollar.
+      
       if (u.pathname === '/stt' && req.method === 'POST') {
         if (!env.AI) return json({ error: 'AI bağlı değil' }, 501);
         if (Number(req.headers.get('content-length') || 0) > 400000) return json({ error: 'ses çok uzun' }, 413);

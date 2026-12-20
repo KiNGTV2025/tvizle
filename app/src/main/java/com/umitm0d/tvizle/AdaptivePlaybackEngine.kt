@@ -4,11 +4,11 @@ import android.os.SystemClock
 import androidx.media3.common.Player
 import androidx.media3.common.PlaybackException
 
-/**
- * ÜmitTV adaptive playback supervisor.
- * Tracks startup, throughput and buffering, then offers bounded retry/recovery decisions.
- * It does not rewrite stream URLs or retry permanent authentication/parser failures indefinitely.
- */
+   
+                                       
+                                                                                          
+                                                                                                  
+   
 internal class AdaptivePlaybackEngine {
     enum class NetworkGrade { UNKNOWN, WEAK, FAIR, GOOD }
 
@@ -77,7 +77,7 @@ internal class AdaptivePlaybackEngine {
         }
     }
 
-    /** One recovery per prolonged live stall, with a cooldown to prevent prepare loops. */
+                                                                                           
     @Synchronized fun shouldRecoverStall(isBuffering: Boolean, hasRenderedFrame: Boolean, isLive: Boolean): Boolean {
         if (!isBuffering || !hasRenderedFrame || !isLive || bufferingStartedAt == 0L || recoveredThisStall) return false
         val now = SystemClock.elapsedRealtime()
@@ -90,7 +90,7 @@ internal class AdaptivePlaybackEngine {
 
     @Synchronized fun retryDelayMs(httpCode: Int, errorCode: Int): Long {
         retryCount++
-        // Authentication/expired-token errors must be refreshed by the caller, not retried with the same URL.
+                                                                                                              
         if (httpCode in setOf(401, 403, 410)) return 0L
         val base = when {
             httpCode == 429 -> 3_000L

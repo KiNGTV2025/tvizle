@@ -8,10 +8,10 @@ import android.view.ViewGroup
 import android.widget.FrameLayout
 import com.google.android.apps.auto.sdk.CarActivity
 
-/**
- * Fermata'nın Projection girişine benzer Android Auto hostu.
- * Mevcut ÜmitTV WebView/video arayüzünü telefonda oluşturup bu araç penceresine taşır.
- */
+   
+                                                             
+                                                                                       
+   
 class UmitProjectionActivity : CarActivity() {
     private lateinit var host: FrameLayout
     private val handler = Handler(Looper.getMainLooper())
@@ -39,7 +39,7 @@ class UmitProjectionActivity : CarActivity() {
         )
         setContentView(host)
 
-        // Ana uygulama etkinliği WebView, JS köprüleri ve oynatıcı katmanlarını kurar.
+                                                                                       
         val launch = Intent(this, CarMainActivity::class.java).apply {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
         }

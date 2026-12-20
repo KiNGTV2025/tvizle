@@ -14,48 +14,48 @@ import kotlin.math.exp
 import kotlin.math.pow
 import kotlin.math.sqrt
 
-/** Ses panelinin %100 üstü değeri (100..200). Tüm oynatıcılar aynı değeri okur. */
+                                                                                   
 object UmitBoost {
     @Volatile @JvmField var percent = 100
-    private const val MAX_DB = 12f   // %200 = +12 dB (4x)
+    private const val MAX_DB = 12f                        
 
     fun set(p: Int) { percent = p.coerceIn(100, 200) }
     fun gain(): Float = 10f.pow((percent - 100) / 100f * MAX_DB / 20f)
 }
 
-/**
- * ExoPlayer PCM verisini doğrudan yükseltir; cihazın ses efektlerine bağlı değildir.
- * %100'de örnekler değişmeden geçer (yalnızca ~8 ms gecikme).
- *
- * 3.04 – ÇIZIRTISIZ %200: Eski 5 ms ileri bakışlı sınırlayıcı kazancı tepede bir anda kısıp 150 ms'de bırakıyordu;
- * bu "tepe-yakalama" her tonun periyodunda kazancı oynattığı için harmonik bozulma (çızırtı) üretiyordu
- * (0,9 genlikli sinüste %200'de THD ≈ -47 dB). Yeni tasarım:
- *   1) her örnek için gereken kazanç sınırı  need[n] = min(1, tavan / (toplamKazanç · tepe[n]))
- *   2) son L örnekte kayan MİNİMUM  → tepe gelmeden L örnek önce kazanç düşmeye başlar
- *   3) aynı L penceresinde kayan ORTALAMA → kazanç eğrisi pürüzsüz, tepede aşım matematiksel olarak imkânsız
- *   4) yavaş (180 ms) bırakma; bırakma eğrisi asla 3. adımın altına inmez ⇒ sert kırpma (hard clip) hiç devreye girmez.
- * Sınırlayıcı tüm kanalları ortak tepeyle sürer (stereo görüntü kaymaz). Çıktı Math.round ile yuvarlanır.
- *
- * [loudnessLift]: açıkken %100 üstünde, ses yüksekliğine (RMS) bakan ek kazanç devreye girer; sadece sessiz yayınlar
- * yükselir, zaten yüksek yayın ek kazanç almaz. [liftCap]: %200'de ek kazanç üst sınırı (TV kutusu 3x, el cihazı 6x);
- * düşük tutulması yayındaki fısıltı/kodek gürültüsünün (hışırtı) şişmesini önler.
- */
+   
+                                                                                     
+                                                              
+  
+                                                                                                                   
+                                                                                                        
+                                                             
+                                                                                                
+                                                                                       
+                                                                                                             
+                                                                                                                        
+                                                                                                          
+  
+                                                                                                                     
+                                                                                                                      
+                                                                                  
+   
 @UnstableApi
 internal class UmitBoostProcessor(
     private val loudnessLift: Boolean = false,
     private val liftCap: Float = 6f
 ) : BaseAudioProcessor() {
     private var channels = 2
-    private var look = 384                 // L: ileri bakış penceresi (örnek) ≈ 8 ms
+    private var look = 384                                                           
     private var boost = 1f
     private var boostCoef = 0f
     private var relCoef = 0f
-    // gecikme hattı: giriş çerçeveleri + her çerçevenin giriş anındaki toplam kazancı
+                                                                                      
     private var delay = FloatArray(0)
     private var totRing = FloatArray(0)
-    private var dLen = 0                   // L-1 çerçeve
+    private var dLen = 0                                 
     private var pos = 0
-    // kayan minimum (tek yönlü kuyruk) ve kayan ortalama
+                                                         
     private var dqIdx = LongArray(0)
     private var dqVal = FloatArray(0)
     private var dqHead = 0
@@ -66,8 +66,8 @@ internal class UmitBoostProcessor(
     private var maRing = FloatArray(0)
     private var maPos = 0
     private var maSum = 0.0
-    private var rel = 1f                   // bırakma sonrası uygulanan limiter kazancı
-    // ses yüksekliği (RMS) tabanlı ek kazanç
+    private var rel = 1f                                                               
+                                             
     private var meanSq = 0f
     private var lift = 1f
     private var rmsCoef = 0f
@@ -97,9 +97,9 @@ internal class UmitBoostProcessor(
         boostCoef = 1f - exp(-1f / (rate * 0.030f))
         relCoef = 1f - exp(-1f / (rate * 0.180f))
         meanSq = 0f; lift = 1f
-        rmsCoef = 1f - exp(-1f / (rate * 0.250f))      // RMS ölçüm penceresi ~250 ms
-        liftUpCoef = 1f - exp(-1f / (rate * 0.800f))   // ek kazanç yavaş yükselir (pompalama yok)
-        liftDownCoef = 1f - exp(-1f / (rate * 0.003f)) // ... ve hızlı düşer (patlama yok)
+        rmsCoef = 1f - exp(-1f / (rate * 0.250f))                                    
+        liftUpCoef = 1f - exp(-1f / (rate * 0.800f))                                              
+        liftDownCoef = 1f - exp(-1f / (rate * 0.003f))                                    
     }
 
     override fun queueInput(inputBuffer: ByteBuffer) {
@@ -119,13 +119,13 @@ internal class UmitBoostProcessor(
             boost += (target - boost) * boostCoef
             if (abs(target - boost) < 0.001f) boost = target
 
-            // Sessiz yayın için RMS tabanlı ek kazanç (%100'de lift = 1, örnekler değişmeden geçer)
+                                                                                                    
             var wantedLift = 1f
             if (loudnessLift && target > 1f) {
                 var sq = 0f
                 for (c in 0 until channels) sq += frame[c] * frame[c]
                 meanSq += (sq / channels - meanSq) * rmsCoef
-                wantedLift = if (meanSq < FLOOR * FLOOR) lift   // sessizlik/gürültü tabanı: kazancı değiştirme
+                wantedLift = if (meanSq < FLOOR * FLOOR) lift                                                  
                 else {
                     val frac = ((UmitBoost.percent - 100) / 100f).coerceIn(0f, 1f)
                     val targetRms = LIFT_RMS_MIN + (LIFT_RMS_MAX - LIFT_RMS_MIN) * frac
@@ -137,9 +137,9 @@ internal class UmitBoostProcessor(
             if (lift < 1.0005f && wantedLift <= 1f) lift = 1f
             val total = boost * lift
 
-            // 1) bu örnek için izin verilen en yüksek limiter kazancı
+                                                                      
             val need = if (total * peak > CEILING) CEILING / (total * peak) else 1f
-            // 2) kayan minimum: son 'look' örnek (tek yönlü kuyruk)
+                                                                    
             while (dqCount > 0 && dqVal[(dqTail - 1 + dqCap) % dqCap] >= need) {
                 dqTail = (dqTail - 1 + dqCap) % dqCap; dqCount--
             }
@@ -147,23 +147,23 @@ internal class UmitBoostProcessor(
             dqTail = (dqTail + 1) % dqCap; dqCount++
             while (dqIdx[dqHead] <= n - look) { dqHead = (dqHead + 1) % dqCap; dqCount-- }
             val m = dqVal[dqHead]
-            // 3) kayan ortalama: pürüzsüz kazanç eğrisi (L-1 örnek gecikmeli çıkışta aşım olmaz)
+                                                                                                 
             maSum += m - maRing[maPos]
             maRing[maPos] = m
             maPos = if (maPos + 1 == look) 0 else maPos + 1
             val g = (maSum / look).toFloat().coerceIn(0f, 1f)
-            // 4) yavaş bırakma; asla g'nin üstüne çıkmaz
+                                                         
             rel = if (g < rel) g else rel + (g - rel) * relCoef
             n++
 
-            // gecikmeli çıkış: L-1 örnek önce girmiş çerçeve, kendi giriş kazancıyla
+                                                                                     
             val tOld = totRing[pos]
             val k = tOld * rel
             for (c in 0 until channels) {
                 val i = pos * channels + c
                 var y = delay[i] * k
                 delay[i] = frame[c]
-                if (total > 1f || tOld > 1f) y = y.coerceIn(-CEILING, CEILING)   // yalnızca güvenlik; normalde tetiklenmez
+                if (total > 1f || tOld > 1f) y = y.coerceIn(-CEILING, CEILING)                                             
                 if (isFloat) out.putFloat(y)
                 else out.putShort(Math.round(y * 32768f).coerceIn(-32768, 32767).toShort())
             }
@@ -176,13 +176,13 @@ internal class UmitBoostProcessor(
 
     private companion object {
         const val CEILING = 0.98f
-        const val FLOOR = 0.010f        // ≈ -40 dBFS: bunun altı sessizlik sayılır, gürültü yükseltilmez
-        const val LIFT_RMS_MIN = 0.10f  // %100'e yakın: hafif hedef (≈ -20 dBFS RMS)
-        const val LIFT_RMS_MAX = 0.20f  // %200: ≈ -14 dBFS RMS hedef seviye (eski -11.7: sürekli ağır sınırlama gerektiriyordu)
+        const val FLOOR = 0.010f                                                                         
+        const val LIFT_RMS_MIN = 0.10f                                               
+        const val LIFT_RMS_MAX = 0.20f                                                                                          
     }
 }
 
-/** Yükseltme açıkken AC3/DTS ham aktarımını (passthrough) reddeder; ses PCM'e çözülür ve yükseltilebilir. */
+                                                                                                             
 @UnstableApi
 open class BoostAudioSink(sink: AudioSink) : ForwardingAudioSink(sink) {
     private fun blocked(format: Format) = UmitBoost.percent > 100 && format.sampleMimeType != MimeTypes.AUDIO_RAW

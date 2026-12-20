@@ -15,24 +15,24 @@ import kotlin.math.sin
 import kotlin.math.sqrt
 import kotlin.math.tanh
 
-/**
- * 31.1: "Yeni Özellikler" sayfasındaki ses ayarlarının ExoPlayer (yerel oynatıcı) karşılığı.
- * Web Audio yalnızca hls.js/MSE (blob:) yayınlarında çalışır; yerel oynatıcıda ses PCM olarak burada işlenir.
- *
- * Değerler sayfadan JS köprüsüyle (MainActivity → UmitVideo.fx*) yazılır, işlemci oynatma iş parçacığında okur.
- *   EQ (5 bant) → seviye ölçer → kanal seviyesi (trim) → kompresör (gece / normalize) → AutoGainProcessor
- */
+   
+                                                                                             
+                                                                                                              
+  
+                                                                                                                
+                                                                                                          
+   
 object UmitAudioFx {
     const val BANDS = 5
     @JvmField val eq = FloatArray(BANDS)
     @Volatile @JvmField var ver = 0
     @Volatile @JvmField var trim = 1f
-    @Volatile @JvmField var cTh = 0f        // dB
-    @Volatile @JvmField var cKnee = 30f     // dB
+    @Volatile @JvmField var cTh = 0f             
+    @Volatile @JvmField var cKnee = 30f          
     @Volatile @JvmField var cRatio = 1f
-    @Volatile @JvmField var cAtt = 0.003f   // sn
-    @Volatile @JvmField var cRel = 0.25f    // sn
-    @Volatile @JvmField var cGain = 1f      // makeup (doğrusal)
+    @Volatile @JvmField var cAtt = 0.003f        
+    @Volatile @JvmField var cRel = 0.25f         
+    @Volatile @JvmField var cGain = 1f                          
     @Volatile private var levelDb = -120f
     @Volatile private var levelAt = 0L
 
@@ -58,7 +58,7 @@ object UmitAudioFx {
         levelAt = android.os.SystemClock.elapsedRealtime()
     }
 
-    /** Son ölçülen (EQ sonrası, trim öncesi) RMS seviyesi dBFS; ses akmıyorsa -120. */
+                                                                                       
     fun levelNow(): Float =
         if (android.os.SystemClock.elapsedRealtime() - levelAt > 1500L) -120f else levelDb
 }
@@ -105,7 +105,7 @@ internal class UmitAudioFxProcessor : BaseAudioProcessor() {
             val nb0: Double; val nb1: Double; val nb2: Double
             val na0: Double; val na1: Double; val na2: Double
             when (i) {
-                0 -> { // lowshelf (S = 1)
+                0 -> {                    
                     val alpha = sw / 2.0 * sqrt(2.0)
                     val sq = 2.0 * sqrt(a) * alpha
                     nb0 = a * ((a + 1) - (a - 1) * cw + sq)
@@ -115,7 +115,7 @@ internal class UmitAudioFxProcessor : BaseAudioProcessor() {
                     na1 = -2 * ((a - 1) + (a + 1) * cw)
                     na2 = (a + 1) + (a - 1) * cw - sq
                 }
-                4 -> { // highshelf (S = 1)
+                4 -> {                     
                     val alpha = sw / 2.0 * sqrt(2.0)
                     val sq = 2.0 * sqrt(a) * alpha
                     nb0 = a * ((a + 1) + (a - 1) * cw + sq)
@@ -125,7 +125,7 @@ internal class UmitAudioFxProcessor : BaseAudioProcessor() {
                     na1 = 2 * ((a - 1) - (a + 1) * cw)
                     na2 = (a + 1) - (a - 1) * cw - sq
                 }
-                else -> { // peaking, Q = 1
+                else -> {                  
                     val alpha = sw / 2.0
                     nb0 = 1 + alpha * a
                     nb1 = -2 * cw
@@ -216,7 +216,7 @@ internal class UmitAudioFxProcessor : BaseAudioProcessor() {
                 sq += f * f
             }
 
-            // Seviye ölçer: EQ sonrası, trim öncesi (Web Audio AnalyserNode ile aynı konum), ~2048 örnek pencere
+                                                                                                                 
             msAcc += (sq / channels).toDouble()
             if (++msN >= 2048) {
                 UmitAudioFx.publishLevel((10.0 * log10(msAcc / msN + 1e-12)).toFloat())

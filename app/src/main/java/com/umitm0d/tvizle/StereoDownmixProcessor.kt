@@ -6,17 +6,17 @@ import androidx.media3.common.audio.BaseAudioProcessor
 import androidx.media3.common.util.UnstableApi
 import java.nio.ByteBuffer
 
-/**
- * 33.5: Tablet hoparlörlerinde 5.1/7.1 (AC3, E-AC3, AAC 5.1) yayınların sessiz kalmasını önler.
- *
- * Çok kanallı PCM doğrudan ses sistemine gittiğinde Android/üretici (Dolby, 4 hoparlör) karıştırıcısı konuşmanın
- * bulunduğu MERKEZ kanalı büyük ölçüde kısıp ön/arka kanallara dağıtabiliyor; sonuç tablette çok kısık ses.
- * Burada kanallar uygulama içinde stereoya indirilir, merkez (konuşma) kanalı belirgin tutulur. Ardından gelen
- * AutoGainProcessor seviyeyi zaten uyarlamalı yükselttiği için indirgeme katsayıları bilerek ihtiyatlıdır.
- *
- * Kanal sırası (Android PCM): 3ch = FL FR FC · 6ch = FL FR FC LFE BL BR · 8ch = FL FR FC LFE BL BR SL SR.
- * Stereo/mono ve diğer kanal sayılarında işlemci devre dışıdır (ses olduğu gibi geçer).
- */
+   
+                                                                                                
+  
+                                                                                                                 
+                                                                                                            
+                                                                                                               
+                                                                                                           
+  
+                                                                                                          
+                                                                                        
+   
 @UnstableApi
 internal class StereoDownmixProcessor : BaseAudioProcessor() {
     private var channels = 0
@@ -49,7 +49,7 @@ internal class StereoDownmixProcessor : BaseAudioProcessor() {
             val br = if (channels >= 6) s[5] else 0f
             val sl = if (channels >= 8) s[6] else 0f
             val sr = if (channels >= 8) s[7] else 0f
-            // LFE (s[3]) küçük hoparlörde sadece enerji harcar; bilerek karıştırılmaz.
+                                                                                       
             val l = (fl + CENTER * fc + BACK * bl + SIDE * sl) * SCALE
             val r = (fr + CENTER * fc + BACK * br + SIDE * sr) * SCALE
             val yl = l.coerceIn(-1f, 1f)
@@ -65,9 +65,9 @@ internal class StereoDownmixProcessor : BaseAudioProcessor() {
     }
 
     private companion object {
-        const val CENTER = 0.95f  // konuşma kanalı: neredeyse tam seviye
+        const val CENTER = 0.95f                                         
         const val BACK = 0.45f
         const val SIDE = 0.45f
-        const val SCALE = 0.55f   // toplam katsayı ≈ 2.9 → kırpılmayı sınırlar; seviyeyi AutoGainProcessor telafi eder
+        const val SCALE = 0.55f                                                                                        
     }
 }

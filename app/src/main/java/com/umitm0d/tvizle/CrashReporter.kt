@@ -13,7 +13,7 @@ import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
 
-/** Persists crash breadcrumbs in app-private storage and uploads pending reports on next launch. */
+                                                                                                    
 object CrashReporter {
     private const val ENDPOINT = "https://sorun.umittv.workers.dev/report"
     private const val SESSION = "umit_crash_session.json"
@@ -27,7 +27,7 @@ object CrashReporter {
         (value ?: "").replace(Regex("[\\u0000-\\u001F]"), " ").trim().take(max)
 
     private fun savedMember(ctx: Context): JSONObject? {
-        // SharedPreferences ana kaynak; yan dosya ani süreç kapanmalarına karşı ikinci kalıcı kopyadır.
+                                                                                                        
         val p = ctx.getSharedPreferences(MEMBER_PREFS, Context.MODE_PRIVATE)
         val fromPrefs = runCatching {
             val uid = p.getString("uid", "").orEmpty()
@@ -44,7 +44,7 @@ object CrashReporter {
         }.getOrNull()
     }
 
-    /** Called only by the trusted membership page; credentials/tokens are never accepted. */
+                                                                                             
     fun setMemberIdentity(ctx: Context, uid: String, username: String, memberPackage: String, status: String) {
         val safeUid = cleanMember(uid, 128)
         if (safeUid.isBlank()) return
@@ -56,7 +56,7 @@ object CrashReporter {
                 val member = JSONObject()
                     .put("uid", safeUid).put("username", safeName)
                     .put("package", safePackage).put("status", safeStatus)
-                // commit() disk yazımını tamamlamadan dönmez; apply() süreç aniden öldürülürse kaydı kaçırabilir.
+                                                                                                                  
                 val committed = ctx.getSharedPreferences(MEMBER_PREFS, Context.MODE_PRIVATE).edit()
                     .putString("uid", safeUid).putString("username", safeName)
                     .putString("package", safePackage).putString("status", safeStatus).commit()
@@ -70,7 +70,7 @@ object CrashReporter {
         }
     }
 
-    /** Üyelik doğrulama sonucu, uygulama oturumunun running/clean durumundan bağımsız tutulur. */
+                                                                                                  
     fun setMembershipVerification(ctx: Context, state: String, detail: String, uid: String) {
         val safeState = state.takeIf { it in setOf("pending", "verified", "denied", "unverified", "no_login") } ?: "unverified"
         val safeDetail = cleanMember(detail, 240)
@@ -116,7 +116,7 @@ object CrashReporter {
 
     private fun file(ctx: Context, name: String) = File(ctx.filesDir, name)
 
-    /** Her alan bağımsız okunur; tek bir metadata hatası raporun tamamını boş bırakmaz. */
+                                                                                           
     private fun baseSession(ctx: Context): JSONObject {
         val now = System.currentTimeMillis()
         val appVersion = runCatching { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName ?: "?" }.getOrDefault("?")
@@ -157,7 +157,7 @@ object CrashReporter {
         }
     }
 
-    /** Save a human-readable copy in public Download/Ümittv without broad storage permission on Android 10+. */
+                                                                                                                
     private fun savePublicReport(ctx: Context, report: JSONObject) {
         runCatching {
             val stamp = java.text.SimpleDateFormat("yyyyMMdd-HHmmss", java.util.Locale.US)
@@ -193,7 +193,7 @@ object CrashReporter {
 
     fun begin(ctx: Context) {
         synchronized(lock) {
-            // Önce minimum oturum kaydını diske yaz; sonraki metadata okumaları ayrı ayrı korumalıdır.
+                                                                                                       
             runCatching {
                 val old = file(ctx, SESSION)
                 if (old.exists()) {
@@ -266,7 +266,7 @@ object CrashReporter {
         }
     }
 
-    /** 30.2: Uygulama yeniden öne gelince oturumu tekrar "running" yap (arka plana geçerken "clean" işaretlenmişti). */
+                                                                                                                        
     fun markRunning(ctx: Context) {
         synchronized(lock) {
             runCatching {
@@ -291,7 +291,7 @@ object CrashReporter {
         }
     }
 
-    /** Consume the timestamp of the last report confirmed by the Worker, for the in-app success modal. */
+                                                                                                          
     fun consumeLastSentAt(ctx: Context): Long {
         val prefs = ctx.getSharedPreferences("umit_crash_report_ui", Context.MODE_PRIVATE)
         val sentAt = prefs.getLong("sent_at", 0L)
@@ -321,12 +321,12 @@ object CrashReporter {
                 val response = (if (code in 200..299) conn.inputStream else conn.errorStream)?.bufferedReader()?.use { it.readText() }.orEmpty()
                 if (code in 200..299 && JSONObject(response).optBoolean("ok")) {
                     pending.delete()
-                    // Persist until the WebView page is ready; upload runs on a background thread.
+                                                                                                   
                     ctx.getSharedPreferences("umit_crash_report_ui", Context.MODE_PRIVATE)
                         .edit().putLong("sent_at", System.currentTimeMillis()).apply()
                 }
             } catch (_: Exception) {
-                // Keep the report for the next launch; diagnostics must never block app startup.
+                                                                                                 
             } finally { conn?.disconnect() }
         }.apply { name = "UmitCrashReportUpload"; isDaemon = true }.start()
     }

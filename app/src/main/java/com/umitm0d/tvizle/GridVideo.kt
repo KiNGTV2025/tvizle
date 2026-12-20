@@ -29,11 +29,11 @@ import androidx.media3.extractor.DefaultExtractorsFactory
 import androidx.media3.extractor.ts.DefaultTsPayloadReaderFactory
 import org.json.JSONObject
 
-/**
- * Çoklu ekran (2-4 kanal): her kutu için ayrı bir ExoPlayer + SurfaceView.
- * Yüzeyler WebView'in ARKASINDA durur; sayfa kutuların dikdörtgenini [rect] ile bildirir (ana oynatıcıyla aynı yöntem).
- * Native → sayfa: window.__umitGV({i:kutu, t:'ready'|'sz'|'er', ...})
- */
+   
+                                                                           
+                                                                                                                        
+                                                                      
+   
 class GridVideo(
     private val act: Activity,
     private val root: FrameLayout,
@@ -59,12 +59,12 @@ class GridVideo(
         var src = ""; var rgen = 0; var vavooRetried = false
         var refreshGen = 0; var refreshTask: Runnable? = null
         var lastRect: DoubleArray? = null
-        // Görüntü gelmeme koruması (ana oynatıcıdaki gibi): ses çalıp kare çizilmezse yüzeyi yeniden bağla → TextureView → yazılım dekoder
+                                                                                                                                           
         var tex: TextureView? = null; var useTex = false; var forceTex = false
         var preferSw = false
         var frameShown = false; var hasVideo = false
         var readySince = 0L; var frameFix = 0; var wgen = 0
-        var revealed = false          // sayfaya 'ready' bildirildi mi (logo kalkar)
+        var revealed = false                                                        
         var bufSince = 0L; var bgen = 0; var sgen = 0; var stgen = 0
     }
 
@@ -80,24 +80,24 @@ class GridVideo(
         holder.clipChildren = true
         holder.visibility = View.INVISIBLE
         val surface = SurfaceView(act)
-        // Ana oynatıcıyla aynı SurfaceView katman sırasını kullan.
-        // MediaOverlay, WebView'in saydam video penceresiyle çakışıp bazı cihazlarda
-        // yalnızca ses duyulmasına ve video yüzeyinin siyah kalmasına yol açabiliyor.
-        // Bu nedenle varsayılan SurfaceView sıralaması korunur.
+                                                                   
+                                                                                     
+                                                                                      
+                                                                
         holder.addView(surface, FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT, Gravity.CENTER))
         val c = Cell(holder, surface)
-        // SurfaceView'in ilk oluşturulması sırasında holder INVISIBLE kalırsa bazı Android
-        // sürümlerinde surfaceCreated hiç tetiklenmiyor. Yüzey hazır olduğunda ilgili
-        // ExoPlayer'a açıkça yeniden bağla; her hücre kendi callback'ini taşır.
+                                                                                           
+                                                                                      
+                                                                                
         surface.holder.addCallback(object : SurfaceHolder.Callback {
             override fun surfaceCreated(h: SurfaceHolder) {
                 handler.post {
                     if (cells.getOrNull(i) !== c || !c.loaded) return@post
                     c.holder.visibility = View.VISIBLE
                     c.surface.visibility = View.VISIBLE
-                    // TextureView aktifse SurfaceView'e yeniden bağlanma:
-                    // bu, TextureView'e çizilen kareleri siyah yüzeyle değiştiriyordu.
+                                                                          
+                                                                                       
                     if (!c.useTex) {
                         c.player?.let { p ->
                             runCatching { p.setVideoSurfaceView(c.surface) }
@@ -115,7 +115,7 @@ class GridVideo(
                 }
             }
             override fun surfaceDestroyed(h: SurfaceHolder) {
-                // Media3 yüzey yok oluşunu kendi takip eder; eski yüzeye dokunma.
+                                                                                  
             }
         })
         val at = root.indexOfChild(web).let { if (it < 0) 0 else it }
@@ -128,7 +128,7 @@ class GridVideo(
         c.player?.let { return it }
         val sel = DecoderTweaks.selector { c.preferSw }
         val renderers = DecoderTweaks.renderers(act).setMediaCodecSelector(sel).setEnableDecoderFallback(true)
-            .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON) // v26.9: PREFER her sesi yazılımla (FFmpeg) çözüp TV box CPU'sunu yoruyor, ses kaymasına yol açıyordu; ON = önce donanım, FFmpeg yalnız desteklenmeyen biçimde (AC3/DTS vb.)
+            .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)                                                                                                                                                                              
         val lowEndGrid = DevicePerformance.isLowEnd(act)
         val lcBuilder = DefaultLoadControl.Builder().setBufferDurationsMs(
             if (lowEndGrid) 4500 else 8000,
@@ -147,7 +147,7 @@ class GridVideo(
                 .setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), false)
             .setHandleAudioBecomingNoisy(true)
             .build()
-        // Çoklu ekranda da kaynak çözünürlüğüne yapay tavan koyma; cihazın codec/performansı belirleyicidir.
+                                                                                                             
         p.trackSelectionParameters = p.trackSelectionParameters.buildUpon()
             .setMaxVideoSize(Int.MAX_VALUE, Int.MAX_VALUE)
             .setPreferredAudioLanguage("tr")
@@ -157,8 +157,8 @@ class GridVideo(
             override fun onPlaybackStateChanged(state: Int) {
                 if (state == Player.STATE_READY) {
                     c.everReady = true; c.retries = 0; c.bufSince = 0L; c.bgen++
-                    // İlk kare çizildiyse (ya da yayın sadece sesse) hemen hazır de. Kare olayı gecikirse/hiç gelmezse
-                    // 1,2 sn sonra yine de hazır de: aksi halde ses çalarken logo sonsuza dek kutuyu örter.
+                                                                                                                       
+                                                                                                            
                     if (c.frameShown || !c.hasVideo) reveal(i, c)
                     else {
                         val sg = ++c.sgen
@@ -171,7 +171,7 @@ class GridVideo(
                     if (state == Player.STATE_BUFFERING) {
                         if (c.bufSince == 0L) c.bufSince = SystemClock.elapsedRealtime()
                         if (c.revealed) {
-                            // Oynarken takılma: 1,2 sn'den uzun sürerse sayfa küçük yükleniyor halkası gösterir
+                                                                                                                
                             val bg = ++c.bgen
                             handler.postDelayed({
                                 if (c.bgen == bg && c.loaded && c.player?.playbackState == Player.STATE_BUFFERING)
@@ -192,7 +192,7 @@ class GridVideo(
                 send(i, JSONObject().put("t", "fr"))
             }
             override fun onVideoSizeChanged(vs: VideoSize) {
-                if (vs.height >= 2000) setTexture(c, true)        // 4K: SurfaceView/HW overlay yolu bozuk/boş çıkabiliyor → GPU yolu
+                if (vs.height >= 2000) setTexture(c, true)                                                                           
                 else if (vs.height in 1..1500) setTexture(c, c.forceTex)
                 if (vs.height > 0) {
                     c.ratio = vs.width * vs.pixelWidthHeightRatio / vs.height
@@ -209,13 +209,13 @@ class GridVideo(
         return p
     }
 
-    /** Sayfaya "kutu hazır" bildirir; kutu logosu kalkar. Tekrar tekrar çağrılabilir (takılmadan kurtulunca da). */
+                                                                                                                    
     private fun reveal(i: Int, c: Cell) {
         c.revealed = true
         send(i, JSONObject().put("t", "ready"))
     }
 
-    /** Takılma bekçisi: oynarken 15 sn'den uzun BUFFERING'de kalan canlı yayını yeniden hazırlar. */
+                                                                                                     
     private fun watchStall(i: Int, c: Cell) {
         val g = ++c.stgen
         val r = object : Runnable {
@@ -257,7 +257,7 @@ class GridVideo(
             .createMediaSource(item.build())
     }
 
-    // ───────────── Sayfadan gelen komutlar (ana iş parçacığı) ─────────────
+                                                                             
     fun load(i: Int, url: String, ua: String, ref: String, kind: String) {
         if (i !in 0 until MAX_CELLS) return
         val existing = cells[i]
@@ -269,12 +269,12 @@ class GridVideo(
         }
         val c = cell(i) ?: return
         val p = ensurePlayer(i, c)
-        // Çoklu ekran kutuları WebView'in saydam katmanlarıyla üst üste geldiği için
-        // SurfaceView bazı cihazlarda ses üretirken görüntüyü siyah bırakabiliyor.
-        // Her kutuda TextureView'i yayın başlamadan önce bağla; böylece çözünürlük
-        // değişimini beklemeden aynı composited view katmanında çizim yapılır.
-        // TextureView bu cihazlarda (qcom OMX) ses var/görüntü yok sorununa yol açtı. Ana oynatıcıda kanıtlanmış
-        // SurfaceView yolu kullanılır; kare gelmezse watchFrames() kendisi TextureView'e geçer, 4K'da onVideoSizeChanged geçer.
+                                                                                     
+                                                                                   
+                                                                                   
+                                                                               
+                                                                                                                 
+                                                                                                                                
         c.forceTex = act is CarMainActivity
         setTexture(c, false)
         val g = ++c.rgen
@@ -287,9 +287,9 @@ class GridVideo(
         c.revealed = false; c.bufSince = 0L; c.sgen++
         c.loaded = true
         p.stop()
-        // gLoad bazen WebView'in ilk gRect ölçümünden önce gelir. Tutucu sıfır
-        // ölçüdeyken SurfaceView oluşturulmasını beklemek yerine görünürlüğü aç;
-        // ölçü geldiğinde rect() gerçek boyutu uygular.
+                                                                               
+                                                                                 
+                                                        
         c.holder.visibility = View.VISIBLE
         c.surface.visibility = View.VISIBLE
         refresh(c)
@@ -305,7 +305,7 @@ class GridVideo(
             startSource(c, url, ua, ref)
             return
         }
-        // Vavoo adresleri düz oynatılamaz: tek kanal oynatıcıdaki gibi önce çözülür (yoksa kutu sonsuza dek BUFFERING'de kalır)
+                                                                                                                                
         resolveThenStart(i, c, g)
     }
 
@@ -330,7 +330,7 @@ class GridVideo(
             override fun run() {
                 if (!c.loaded || c.refreshGen != g || cells.getOrNull(i) !== c) return
                 val original = c.src
-                // Aşama 1: yeni Vavoo adresini arka planda çöz.
+                                                                
                 VavooResolver.resolveAsync(original) { fresh ->
                     if (fresh == null || fresh == c.url) {
                         handler.post {
@@ -339,7 +339,7 @@ class GridVideo(
                         }
                         return@resolveAsync
                     }
-                    // Aşama 2: yeni adresi doğrula; doğrulanana kadar mevcut player devam eder.
+                                                                                                
                     VavooResolver.preflightAsync(fresh) { ready ->
                         handler.post {
                             if (!c.loaded || c.refreshGen != g || c.src != original || cells.getOrNull(i) !== c) return@post
@@ -405,7 +405,7 @@ class GridVideo(
 
     private fun webOffX(): Int = (web.layoutParams as? ViewGroup.MarginLayoutParams)?.leftMargin ?: 0
     private fun webOffY(): Int = (web.layoutParams as? ViewGroup.MarginLayoutParams)?.topMargin ?: 0
-    /** WebView güncelleme şeridi yüzünden aşağı itilince ızgara hücrelerini aynı kadar kaydırır. */
+                                                                                                    
     fun reapply() {
         for (c in cells) {
             if (c == null) continue
@@ -436,7 +436,7 @@ class GridVideo(
         applyFit(c)
     }
 
-    // ───────────── Yaşam döngüsü ─────────────
+                                                
     fun onHostStop() {
         for (c in cells) {
             val p = c?.player ?: continue
@@ -447,17 +447,17 @@ class GridVideo(
     fun onHostStart() {
         for (c in cells) {
             if (c != null && c.resumeOnStart) { c.player?.playWhenReady = true; c.resumeOnStart = false }
-            if (c != null) handler.postDelayed({ if (c.loaded && !c.frameShown) reattach(c) }, 400)   // ön plana dönüşte yüzey yeniden kurulmuş olabilir
+            if (c != null) handler.postDelayed({ if (c.loaded && !c.frameShown) reattach(c) }, 400)                                                      
         }
     }
     fun release() { stopAll() }
 
-    // ───────────── İç işler ─────────────
+                                           
     private fun refresh(c: Cell) {
         val lp = c.holder.layoutParams
-        // Sayfa kutuyu ancak 'ready' gelince göstermek ister (logo kalkınca show=true). Ama kutu INVISIBLE iken SurfaceView'in
-        // yüzeyi oluşmaz; yeni Media3 (1.9+) yüzey olmadan hazır olmadığı için 'ready' hiç gelmez ve kutu sonsuza dek
-        // "Açmaya çalışıyorum.." der. Bu yüzden ilk hazır oluşa kadar (yükleme sırasında) kutu görünür kalır; üstünü sayfadaki logo örter.
+                                                                                                                               
+                                                                                                                      
+                                                                                                                                           
         val visible = c.loaded && lp.width > 0 && lp.height > 0 && (c.showWanted || !c.frameShown)
         c.holder.visibility = if (visible) View.VISIBLE else View.INVISIBLE
     }
@@ -469,7 +469,7 @@ class GridVideo(
         val sl = vv.layoutParams as FrameLayout.LayoutParams
         var nw = ViewGroup.LayoutParams.MATCH_PARENT
         var nh = ViewGroup.LayoutParams.MATCH_PARENT
-        if (c.ratio > 0f && w > 0 && h > 0) {   // contain: en-boy korunur, ortalanır
+        if (c.ratio > 0f && w > 0 && h > 0) {                                        
             if (w.toFloat() / h > c.ratio) { nh = h; nw = (h * c.ratio).toInt() }
             else { nw = w; nh = (w / c.ratio).toInt() }
         }
@@ -516,8 +516,8 @@ class GridVideo(
 
     private fun rebuildSoftware(i: Int, c: Cell) {
         val old = c.player ?: return
-        // First-frame recovery: explicitly prefer software codecs for this cell only.
-        // Hardware remains the default for every normal playback session.
+                                                                                      
+                                                                          
         c.preferSw = true
         c.player = null
         old.release()
@@ -527,7 +527,7 @@ class GridVideo(
         p.prepare()
     }
 
-    /** Ses çalıyor ama ilk kare çizilmiyorsa kademeli kurtarma: yüzeyi yeniden bağla (2,5 sn) → TextureView (3 sn) → yazılım dekoder (3,5 sn). */
+                                                                                                                                                  
     private fun watchFrames(i: Int, c: Cell) {
         val g = ++c.wgen
         val r = object : Runnable {
@@ -564,13 +564,13 @@ class GridVideo(
             handler.postDelayed({ c.player?.let { it.prepare(); it.playWhenReady = true } }, 1500)
             return
         }
-        if (!c.everReady && !c.vavooRetried && VavooResolver.matches(c.src)) {   // süresi dolmuş/bozuk çözülmüş adres: bir kez yeniden çözdür
+        if (!c.everReady && !c.vavooRetried && VavooResolver.matches(c.src)) {                                                                
             c.vavooRetried = true
             VavooResolver.invalidate(c.src)
             resolveThenStart(i, c, ++c.rgen)
             return
         }
-        if (!c.everReady && !c.altTried && e.errorCode in 3000..3999) {   // HLS ↔ düz TS yanlış tahmini: bir kez diğeriyle dene
+        if (!c.everReady && !c.altTried && e.errorCode in 3000..3999) {                                                         
             c.altTried = true
             c.kind = if (c.kind == "hls") "raw" else "hls"
             p.setMediaSource(buildSource(c, c.kind))
@@ -582,13 +582,13 @@ class GridVideo(
     }
 
 
-    // ───────────── Tanı: hücredeki "Açmaya çalışıyorum.." metnine canlı durum yazar; 20 sn hazır olmazsa hata bildirir ─────────────
+                                                                                                                                      
     private fun stateName(s: Int) = when (s) {
         Player.STATE_IDLE -> "IDLE"; Player.STATE_BUFFERING -> "BUFFERING"
         Player.STATE_READY -> "READY"; Player.STATE_ENDED -> "ENDED"; else -> "?"
     }
 
-    /** Tanı satırı: sayfa yalnızca yavaş açılışta (6 sn+) küçük gri yazı olarak gösterir. */
+                                                                                             
     private fun dbg(i: Int, s: String) {
         send(i, JSONObject().put("t", "dg").put("m", s))
     }
@@ -615,7 +615,7 @@ class GridVideo(
         handler.post(r)
     }
 
-    /** MainActivity: http(s) olmayan adres geldiyse sayfaya hata bildir (sessizce yutulmasın). */
+                                                                                                  
     fun reject(i: Int, url: String) {
         dbg(i, "adres http değil: " + url.take(40))
         send(i, JSONObject().put("t", "er").put("c", -2).put("m", "bad url"))

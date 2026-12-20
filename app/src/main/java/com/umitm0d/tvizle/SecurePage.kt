@@ -22,23 +22,23 @@ import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 import javax.crypto.spec.SecretKeySpec
 
-/**
- * Sayfa APK'da DÜZ HTML olarak bulunmaz. Sunucudan ŞİFRELİ blob (UTV1 biçimi) çekilir,
- * anahtar yalnızca Worker'dan (/pk) alınır, çözülen HTML sadece bellekte tutulur.
- *
- * Blob: "UTV1" | buildId(16) | iv(12) | AES-256-GCM(gzip(html)) + tag(16)
- * Çevrimdışı: şifreli blob + anahtar (Android Keystore ile sarılı) dosyada saklanır; düz HTML asla diske yazılmaz.
- */
+   
+                                                                                       
+                                                                                  
+  
+                                                                          
+                                                                                                                   
+   
 object SecurePage {
     private const val KS_ALIAS = "utv_pk_wrap"
 
     @Volatile private var refreshing = false
 
-    /**
-     * cacheFirst=true: önbellekte şifreli blob + sarılı anahtar varsa HTML ağa hiç gitmeden hemen döner;
-     * taze blob arka planda indirilip önbelleğe yazılır; sonraki manuel yenileme taze sürümü öne alır.
-     * Önbellek yoksa/çözülemezse eski davranış: ağdan indir.
-     */
+       
+                                                                                                         
+                                                                                                       
+                                                             
+       
     @Synchronized
     fun load(ctx: Context, blobUrl: String, keyUrls: List<String>, appSecret: String, certSha: String, cacheFirst: Boolean = false, onUpdated: (() -> Unit)? = null): ByteArray? {
         if (cacheFirst) {
@@ -52,7 +52,7 @@ object SecurePage {
                             val before = runCatching { File(ctx.filesDir, ".pg").takeIf { it.exists() }?.readBytes()?.copyOfRange(4, 20)?.let(::hex) }.getOrNull()
                             val updated = runCatching { loadNet(ctx, blobUrl, keyUrls, appSecret, certSha) }.getOrNull()
                             val after = runCatching { File(ctx.filesDir, ".pg").takeIf { it.exists() }?.readBytes()?.copyOfRange(4, 20)?.let(::hex) }.getOrNull()
-                            // Yeni sürüm (farklı build kimliği) indirildiyse sayfa hemen yeni sürümle açılsın.
+                                                                                                               
                             if (updated != null && before != null && after != null && before != after) runCatching { onUpdated?.invoke() }
                             android.util.Log.i("UmitBootPerf", "background_refresh_ms=${android.os.SystemClock.elapsedRealtime() - started} updated=${updated != null}")
                         } finally { refreshing = false }
@@ -64,7 +64,7 @@ object SecurePage {
         return loadNet(ctx, blobUrl, keyUrls, appSecret, certSha)
     }
 
-    /** Yalnızca yerel veriyle (ağ yok): önbellekteki blob + Keystore ile sarılı anahtar. */
+                                                                                            
     private fun loadCached(ctx: Context): ByteArray? {
         val started = android.os.SystemClock.elapsedRealtime()
         val blob = File(ctx.filesDir, ".pg").takeIf { it.exists() }?.readBytes() ?: return null
@@ -80,7 +80,7 @@ object SecurePage {
     private fun loadNet(ctx: Context, blobUrl: String, keyUrls: List<String>, appSecret: String, certSha: String): ByteArray? {
         val dir = ctx.filesDir
         val cacheBlob = File(dir, ".pg")
-        // 1) ağdan taze blob; olmazsa önbellekteki şifreli kopya
+                                                                 
         val fetchStarted = android.os.SystemClock.elapsedRealtime()
         val bust = blobUrl + (if (blobUrl.contains('?')) "&" else "?") + "_=" + System.currentTimeMillis()
         val fresh = runCatching { download(bust) }.getOrNull()
@@ -92,22 +92,22 @@ object SecurePage {
             val buildId = blob.copyOfRange(4, 20)
             val key = getKey(ctx, buildId, keyUrls, appSecret, certSha) ?: continue
             val html = runCatching { decrypt(blob, key) }.getOrNull() ?: continue
-            // Eski önbellek dosyası indirme ortasında kesilirse bozulmasın; yeni blob tek rename ile yayınlanır.
+                                                                                                                 
             if (isFresh) runCatching { writeAtomic(cacheBlob, blob) }
             return html
         }
         return null
     }
 
-    // ───────────── anahtar ─────────────
+                                          
     private fun getKey(ctx: Context, buildId: ByteArray, keyUrls: List<String>, secret: String, cert: String): ByteArray? {
         val idHex = hex(buildId)
         val f = File(ctx.filesDir, ".pk_$idHex")
-        // önbellekteki (Keystore ile sarılmış) anahtar
+                                                       
         runCatching { if (f.exists()) return unwrap(f.readBytes()) }
-        // Worker'dan iste. Eski kod URL'leri sırayla 12+20 sn zaman aşımıyla denerdi;
-        // tek bir erişilemeyen Worker güncelleme beklemesini dakikaya yaklaştırabiliyordu.
-        // Artık adaylar paralel sorgulanır ve ilk geçerli 32 baytlık anahtar kazanır.
+                                                                                      
+                                                                                           
+                                                                                      
         val ts = (System.currentTimeMillis() / 1000).toString()
         val nonce = ByteArray(12).also { SecureRandom().nextBytes(it) }.let(::hex)
         val sig = hex(hmac(secret.toByteArray(Charsets.UTF_8), listOf(idHex, ts, nonce, cert).joinToString(".")))
@@ -139,7 +139,7 @@ object SecurePage {
                 return null
             }
             val key = unhex(body)
-            // Önce yeni anahtarı atomik kaydet; sonra eski build anahtarlarını temizle.
+                                                                                        
             val keyStored = runCatching { writeAtomic(f, wrap(key)) }.isSuccess
             if (keyStored) {
                 ctx.filesDir.listFiles { x -> x.name.startsWith(".pk_") && x.name != f.name }?.forEach { it.delete() }
@@ -154,7 +154,7 @@ object SecurePage {
     private fun decrypt(blob: ByteArray, key: ByteArray): ByteArray {
         val started = android.os.SystemClock.elapsedRealtime()
         val iv = blob.copyOfRange(20, 32)
-        val ct = blob.copyOfRange(32, blob.size)           // şifreli veri + 16 bayt tag (JCE tag'i sonda bekler)
+        val ct = blob.copyOfRange(32, blob.size)                                                                 
         val c = Cipher.getInstance("AES/GCM/NoPadding")
         c.init(Cipher.DECRYPT_MODE, SecretKeySpec(key, "AES"), GCMParameterSpec(128, iv))
         val gz = c.doFinal(ct)
@@ -165,7 +165,7 @@ object SecurePage {
         return html
     }
 
-    // ───────────── Android Keystore ile anahtar sarma ─────────────
+                                                                     
     private fun wrapKey(): SecretKey {
         val ks = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
         (ks.getKey(KS_ALIAS, null) as? SecretKey)?.let { return it }
@@ -188,7 +188,7 @@ object SecurePage {
         return c.doFinal(data.copyOfRange(12, data.size))
     }
 
-    // ───────────── yardımcılar ─────────────
+                                              
     private fun downloadKey(url: String): ByteArray {
         val c = URL(url).openConnection() as HttpURLConnection
         c.connectTimeout = 6000
@@ -202,7 +202,7 @@ object SecurePage {
         } finally { c.disconnect() }
     }
 
-    /** Aynı dosya sisteminde fsync + rename: uygulama güncelleme ortasında kapanırsa eski cache sağlam kalır. */
+                                                                                                                 
     private fun writeAtomic(target: File, bytes: ByteArray) {
         val parent = target.parentFile ?: error("cache parent missing")
         val temp = File.createTempFile(target.name.take(80) + ".", ".tmp", parent)

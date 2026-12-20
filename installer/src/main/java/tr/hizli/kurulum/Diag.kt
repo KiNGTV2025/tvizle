@@ -5,7 +5,7 @@ import android.os.Build
 import android.os.PowerManager
 import android.provider.Settings
 
-/** "Neden Android Auto'da görünmüyor?" sorusunun cevabını telefondan okunan bilgilerle üretir. */
+                                                                                                  
 object Diag {
     private const val AA = "com.google.android.projection.gearhead"
 
@@ -15,7 +15,7 @@ object Diag {
         if (v == null || v <= 0) null else "One UI ${v / 10000}.${v % 10000 / 100}" + (if (v % 100 != 0) ".${v % 100}" else "")
     } catch (_: Throwable) { null }
 
-    /** Samsung Auto Blocker: true açık, false kapalı, null okunamadı. */
+                                                                         
     private fun autoBlocker(c: Context): Boolean? {
         val cr = c.contentResolver
         for (get in listOf({ Settings.Secure.getInt(cr, "auto_blocker_enabled", -1) }, { Settings.Global.getInt(cr, "auto_blocker_enabled", -1) })) {
@@ -34,14 +34,14 @@ object Diag {
         oneUi()?.let { out.append(" · $it") }
         out.append("\n\n")
 
-        // Android Auto
+                       
         val aaVer = try { c.packageManager.getPackageInfo(AA, 0).versionName } catch (_: Exception) { null }
         if (aaVer == null) {
             line(false, "Android Auto bu telefonda bulunamadı")
             tips += "Android Auto'yu Play Store'dan kurup güncelleyin."
         } else line(true, "Android Auto: $aaVer")
 
-        // ÜmitTV ve yükleyen bilgisi
+                                     
         var compatible = false
         if (pkg != null) when (InstallUtils.status(c, pkg)) {
             InstallUtils.AAStatus.NOT_INSTALLED -> {
@@ -61,7 +61,7 @@ object Diag {
             InstallUtils.AAStatus.PENDING -> line(null, "Kurulum bilgisi henüz okunamadı. Birkaç saniye sonra tekrar kontrol edin")
         }
 
-        // Samsung Auto Blocker
+                               
         if (InstallUtils.isSamsung) {
             when (autoBlocker(c)) {
                 true -> {
@@ -76,7 +76,7 @@ object Diag {
             }
         }
 
-        // Shizuku (normal yöntem yetmediğinde gereken yardımcı) ve geliştirici ayarları
+                                                                                        
         val cr = c.contentResolver
         fun g(key: String): Int = try { Settings.Global.getInt(cr, key, -1) } catch (_: Throwable) { -1 }
         val mgr = InstallUtils.shizukuManagerPackage(c)
@@ -111,12 +111,12 @@ object Diag {
             }
         }
 
-        // Bilinmeyen kaynaklar izni (Kurulum için)
+                                                   
         val canInstall = try { c.packageManager.canRequestPackageInstalls() } catch (_: Exception) { true }
         line(canInstall, "Kurulum uygulamasının \"bilinmeyen uygulama yükleme\" izni " + if (canInstall) "açık" else "kapalı")
         if (!canInstall) tips += "YÜKLE'ye dokunup çıkan ekranda \"Bu kaynaktan izin ver\"i açın."
 
-        // Pil
+              
         if (pkg != null && InstallUtils.isInstalled(c, pkg)) try {
             val pm = c.getSystemService(Context.POWER_SERVICE) as PowerManager
             val free = pm.isIgnoringBatteryOptimizations(pkg)

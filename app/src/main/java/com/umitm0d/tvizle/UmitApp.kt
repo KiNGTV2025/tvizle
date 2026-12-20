@@ -6,21 +6,21 @@ import android.os.Bundle
 import android.util.Log
 import java.util.concurrent.ConcurrentHashMap
 
-/**
- * 37.0: Cloudstream eklentileri (.cs3) kendi sınıf yükleyicisiyle gelir ve çoğu zaman Application'a
- * ActivityLifecycleCallbacks kaydeder (ör. WatchParty). Bu dinleyiciler uygulamanın KENDİ etkinliklerinde
- * (YouTubeActivity, PlayerActivity, MainActivity...) ana iş parçacığında çalışır; eklenti ÜmitTV'de bulunmayan bir sınıfa
- * (androidx.appcompat.app.AppCompatActivity gibi) başvurursa NoClassDefFoundError fırlar ve tüm uygulama düşer.
- *
- * Çözüm: eklenti sınıf yükleyicisinden gelen dinleyiciler Throwable yakalayan bir sarmalayıcıyla kaydedilir.
- * Uygulamanın ve kütüphanelerin kendi dinleyicileri (ana sınıf yükleyici) olduğu gibi kaydedilir.
- */
+   
+                                                                                                    
+                                                                                                          
+                                                                                                                          
+                                                                                                                
+  
+                                                                                                             
+                                                                                                  
+   
 class UmitApp : Application() {
     private val safe = ConcurrentHashMap<Application.ActivityLifecycleCallbacks, Application.ActivityLifecycleCallbacks>()
 
     override fun registerActivityLifecycleCallbacks(callback: Application.ActivityLifecycleCallbacks?) {
         val cl = callback?.javaClass?.classLoader
-        // sistem (cl == null) ve uygulama/kütüphane (aynı sınıf yükleyici) dinleyicilerine dokunma; yalnızca eklenti yükleyicisinden gelenleri sar
+                                                                                                                                                   
         if (callback == null || callback is SafeCallbacks || cl == null || cl === UmitApp::class.java.classLoader) {
             super.registerActivityLifecycleCallbacks(callback)
             return

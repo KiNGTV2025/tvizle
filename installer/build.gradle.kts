@@ -4,7 +4,7 @@ plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
 }
-// Configuration cache uyumu: imza bilgilerini Gradle'ın izlediği Provider API'sinden al.
+                                                                                         
 val signingKeyStorePath = providers.environmentVariable("KEYSTORE_FILE").orNull
 val signingKeyStorePassword = providers.environmentVariable("KEYSTORE_PASSWORD").orNull
 val signingKeyAlias = providers.environmentVariable("KEY_ALIAS").orNull
@@ -59,8 +59,8 @@ kotlin {
     }
 }
 
-// Kurulum yardımcısının içine aynı workflow'da üretilen, aynı imza anahtarıyla imzalanmış
-// ÜmitTV autoRelease APK'sını göm. Böylece kullanıcı iki ayrı dosya aramaz.
+                                                                                          
+                                                                            
 tasks.register<Copy>("prepareEmbeddedUmitTvApk") {
     dependsOn(":app:assembleAutoRelease")
     from(rootProject.file("app/build/outputs/apk/auto/release/app-auto-release.apk"))
@@ -68,8 +68,8 @@ tasks.register<Copy>("prepareEmbeddedUmitTvApk") {
     rename { "app.apk" }
 }
 
-// Shizuku-Next APK'sı (varsa) kurulum yardımcısına gömülür: installer/shizuku/shizuku.apk -> assets/shizuku.apk
-// Dosya yoksa görev sessizce atlanır ve uygulama eski "Shizuku-Next'i indir" düğmesine döner.
+                                                                                                                
+                                                                                              
 tasks.register<Copy>("prepareEmbeddedShizukuApk") {
     from(layout.projectDirectory.file("shizuku/shizuku.apk"))
     into(layout.projectDirectory.dir("src/main/assets"))

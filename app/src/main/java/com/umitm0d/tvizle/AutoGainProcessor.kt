@@ -9,23 +9,23 @@ import kotlin.math.abs
 import kotlin.math.exp
 import kotlin.math.tanh
 
-/**
- * 30.2: Sessiz yayınları yükselten, çızırtısız "otomatik kazanç" işlemcisi.
- *
- * - Kazanç, anlık tepe seviyesine göre ayarlanır: sessiz yayın [maxGain]'e kadar yükselir,
- *   zaten yüksek yayın neredeyse hiç yükselmez (sert kırpılma/çızırtı oluşmaz).
- * - Kazanç değişimi yumuşaktır (hızlı düşüş, yavaş yükseliş) → "pompalama" ve tık sesi yok.
- * - Son aşamada yumuşak (tanh) sınırlayıcı: ani tepeler sert kesilmez.
- * - İşlem PCM'de ve oynatıcı sesinden ÖNCE yapılır; ExoPlayer.volume / kumanda ses +/- bu yüzden
- *   yükseltilmiş sesi de eskisi gibi kısıp açar.
- */
+   
+                                                                            
+  
+                                                                                           
+                                                                                
+                                                                                            
+                                                                       
+                                                                                                 
+                                                 
+   
 @UnstableApi
 internal class AutoGainProcessor(
     private val maxGain: Float = 4f,
-    /** 30.9.1: 0 = eski tepe tabanlı mod (TV/araç). >0 = ses yüksekliği (RMS) tabanlı mod: tablet/telefon hoparlörü için. */
+                                                                                                                             
     private val targetRms: Float = 0f,
-    /** 33.5: RMS modunda kazancın tepeyi tavandan ne kadar aşabileceği (1.0 = aşmaz). >1: yumuşak sınırlayıcı kalan tepeleri
-     *  yuvarlar; yüksek tepeli (konuşması kısık) yayınlar tablet hoparlöründe de yeterince yükselir. */
+                                                                                                                             
+                                                                                                        
     private val peakOvershoot: Float = 1.0f
 ) : BaseAudioProcessor() {
     private var envelope = 0f
@@ -38,10 +38,10 @@ internal class AutoGainProcessor(
     private var meanSq = 0f
     private val rmsMode = targetRms > 0f
 
-    private val target = 0.70f       // hedef tepe seviyesi (~ -3 dBFS)
-    private val knee = 0.80f         // bu seviyeden sonra yumuşak sınırlama başlar
-    private val ceiling = 0.98f      // mutlak tavan
-    private val floor = 0.004f       // bunun altı sessizlik sayılır: gürültü yükseltilmez
+    private val target = 0.70f                                         
+    private val knee = 0.80f                                                       
+    private val ceiling = 0.98f                     
+    private val floor = 0.004f                                                            
 
     private fun softLimit(v: Float): Float {
         val m = abs(v)
@@ -55,11 +55,11 @@ internal class AutoGainProcessor(
         if (inputAudioFormat.encoding != C.ENCODING_PCM_16BIT &&
             inputAudioFormat.encoding != C.ENCODING_PCM_FLOAT) return AudioProcessor.AudioFormat.NOT_SET
         val rate = inputAudioFormat.sampleRate.coerceAtLeast(8000).toFloat()
-        envAttack = exp(-1f / (rate * 0.002f))    // 2 ms
-        envRelease = exp(-1f / (rate * 0.600f))   // 600 ms
-        gainDown = exp(-1f / (rate * 0.003f))     // kazanç 3 ms'de aşağı
-        gainUp = exp(-1f / (rate * 0.800f))       // kazanç 800 ms'de yukarı
-        rmsCoef = exp(-1f / (rate * 0.250f))      // RMS ölçüm penceresi ~250 ms
+        envAttack = exp(-1f / (rate * 0.002f))           
+        envRelease = exp(-1f / (rate * 0.600f))            
+        gainDown = exp(-1f / (rate * 0.003f))                            
+        gainUp = exp(-1f / (rate * 0.800f))                                 
+        rmsCoef = exp(-1f / (rate * 0.250f))                                    
         return inputAudioFormat
     }
 
@@ -88,7 +88,7 @@ internal class AutoGainProcessor(
             val wanted = if (!rmsMode) {
                 if (envelope < floor) gain else (target / envelope).coerceIn(1f, maxGain)
             } else {
-                // Ortalama (RMS) seviyeye göre kazanç: tepesi yüksek ama konuşması kısık yayınlar da yükselir.
+                                                                                                               
                 var sq = 0f
                 for (c in 0 until channels) sq += frame[c] * frame[c]
                 sq /= channels

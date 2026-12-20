@@ -19,16 +19,16 @@ import android.widget.FrameLayout
 import android.widget.TextView
 import com.google.android.apps.auto.sdk.CarActivity
 
-/**
- * Android Auto (Projection) giriş ekranı.
- *
- * 27.5 — SİYAH EKRAN düzeltmesi:
- *  - Eskiden telefondaki CarMainActivity başlatılamazsa (arka plan engeli, R8 vb.) 20 sn sessizce beklenip araç
- *    ekranı SİYAH kalıyordu. Artık ekranda durum yazısı görünür; başlatma 6 sn'de bir yeniden denenir, 6 sn sonra
- *    telefona tam ekran niyetli bildirim gönderilir ve araç ekranına dokununca yeniden denenir. Bekleme sınırsızdır.
- *  - Etkinlik, uygulama bağlamıyla (applicationContext) başlatılır ve hatalar logcat "UmitCar" etiketine yazılır.
- *  - Arayüz (WebView/video kökü) hazır olunca CarMainActivity.attachToProjectionHost ile bu pencereye taşınır.
- */
+   
+                                          
+  
+                                 
+                                                                                                                
+                                                                                                                  
+                                                                                                                     
+                                                                                                                  
+                                                                                                               
+   
 class UmitProjectionActivity : CarActivity() {
     private lateinit var host: FrameLayout
     private lateinit var status: TextView
@@ -51,7 +51,7 @@ class UmitProjectionActivity : CarActivity() {
                     }
                     setStatus("ÜmitTV arayüzü hazırlanıyor…")
                 } else {
-                    if (ticks > 0 && ticks % 24 == 0) launchPhone()          // 6 sn'de bir yeniden dene
+                    if (ticks > 0 && ticks % 24 == 0) launchPhone()                                     
                     if (ticks == 24) {
                         showLaunchNotification()
                         setStatus("ÜmitTV telefonda açılamadı.\nTelefondaki ÜmitTV bildirimine dokunun\nya da telefonda ÜmitTV'yi bir kez açın.\n\n(Yeniden denemek için dokunun)")
@@ -88,7 +88,7 @@ class UmitProjectionActivity : CarActivity() {
             ViewGroup.LayoutParams.WRAP_CONTENT,
             Gravity.CENTER
         ))
-        // Araç ekranına dokununca yeniden dene (siyah/boş kalırsa elle tetiklemek için)
+                                                                                        
         host.setOnClickListener {
             if (!attached) {
                 ticks = 1
@@ -97,7 +97,7 @@ class UmitProjectionActivity : CarActivity() {
         }
         setContentView(host)
 
-        // Ana uygulama etkinliği WebView, JS köprüleri ve oynatıcı katmanlarını kurar.
+                                                                                       
         launchPhone()
         handler.postDelayed(attachRun, 250L)
     }
@@ -122,7 +122,7 @@ class UmitProjectionActivity : CarActivity() {
         }
     }
 
-    /** Arka plandan etkinlik başlatma engellenirse: telefonda dokununca CarMainActivity'yi açan tam ekran niyetli bildirim. */
+                                                                                                                               
     private fun showLaunchNotification() {
         runCatching {
             val app = applicationContext

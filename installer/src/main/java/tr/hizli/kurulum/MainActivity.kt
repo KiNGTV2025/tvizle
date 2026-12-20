@@ -34,16 +34,16 @@ import javax.crypto.Cipher
 import javax.crypto.spec.GCMParameterSpec
 import javax.crypto.spec.SecretKeySpec
 
-/**
- * ÜmitTV kurulum ekranı. İçine gömülü APK'yı tek dokunuşla, Android Auto kurulum kaynağı kontrolünde denenmiş
- * yöntemlerle kurar; Android sürümü ve üreticiye göre sonuç değişebilir.
- *
- * Yöntem otomatik seçilir: Samsung → Klasik, Shizuku hazırsa → Shizuku, Xiaomi + root → Root, yoksa Klasik.
- * Olmazsa sıradaki yöntem önerilir.
- *
- * Güncelleme: ÜmitTV yeni sürümü indirip bu ekranı APK ile (Intent data = content://) açabilir;
- * aynı paket adına sahip ve daha yeni olan APK kabul edilir.
- */
+   
+                                                                                                              
+                                                                         
+  
+                                                                                                            
+                                    
+  
+                                                                                                
+                                                             
+   
 @Suppress("DEPRECATION")
 class MainActivity : Activity() {
 
@@ -52,19 +52,19 @@ class MainActivity : Activity() {
     companion object {
         const val SHIZUKU_REQ = 41
         val SHIZUKU_PKGS = listOf("moe.shizuku.privileged.api", "moe.shizuku.manager", "rikka.shizuku", "moe.shizuku.manager.dev")
-        // Şifre çözme anahtarının parçaları, sdeobf çağrılmadan ÖNCE başlatılmalı.
-        // Aksi halde companion object ilk yüklenirken S_P1..S_P4 null kalır ve uygulama açılışta çöker.
+                                                                                   
+                                                                                                        
         private const val S_MASK = 0x7E
         private val S_P1 = intArrayOf(2, 107, 150, 153, 63, 36, 85, 248)
         private val S_P2 = intArrayOf(89, 141, 206, 157, 242, 101, 75, 108)
         private val S_P3 = intArrayOf(137, 42, 164, 216, 187, 239, 55, 95)
         private val S_P4 = intArrayOf(159, 205, 163, 170, 157, 218, 218, 111)
-        val LATEST_APK_URL = sdeobf("Wr+BpNa3bQqJTYW6hJnSPjzkaorIZaAykMM+UnpiwXqe3gl5mePG3b8Z7ehGDobjZt0CBSE1fYY7/9PQMaHFhsiHKQO+nijdoA==")   // https://gncel5.goldtowerumit1.workers.dev/apk
+        val LATEST_APK_URL = sdeobf("Wr+BpNa3bQqJTYW6hJnSPjzkaorIZaAykMM+UnpiwXqe3gl5mePG3b8Z7ehGDobjZt0CBSE1fYY7/9PQMaHFhsiHKQO+nijdoA==")                                                   
         const val MAX_APK_BYTES = 300L * 1024L * 1024L
         const val SHIZUKU_NEXT_URL = "https://github.com/rushiranpise/Shizuku-Next/releases"
-        // ───── ÜmitTV'nin kendi (app modülü) EXPECTED_SIG_SHA256 ile AYNI şifreli metin: tek bir imza anahtarıyla
-        // her ikisi de imzalanıyor, bu yüzden aynı SHA-256 beklenir. Kurulum yardımcısı başka bir anahtarla yeniden
-        // imzalanmışsa (modlanmışsa) bu karşılaştırma başarısız olur ve uygulama çalışmayı reddeder.
+                                                                                                                   
+                                                                                                                    
+                                                                                                     
         private val EXPECTED_SIG_SHA256 = sdeobf("TxmzIJG59Ex9hRjuLS/VMHxoS3bsgveHZrn++SDrOgKtVy4A6K6AxHkg/DruQxuo3a/0eoPblshnnBTZh2zhf07dH/PkumJiPocOul8nWVjG8gdsEl44UjL0O5Q=")
         private fun sKey(): ByteArray {
             val seed = ByteArray(32)
@@ -81,8 +81,8 @@ class MainActivity : Activity() {
             return String(c.doFinal(ct), Charsets.UTF_8)
         }
 
-        /** Kurulum APK'sının GERÇEK imza(lar)ının SHA-256'sını hesaplar (kolon yok, büyük harf). API 28+'ta
-         *  tüm imza geçmişini (signing lineage) kontrol eder; eskide tek imzaya bakar. */
+                                                                                                            
+                                                                                          
         private fun signatureSha256List(ctx: Context): List<String> = try {
             val pm = ctx.packageManager
             val sigs: Array<android.content.pm.Signature> = if (Build.VERSION.SDK_INT >= 28) {
@@ -99,17 +99,17 @@ class MainActivity : Activity() {
             }
         } catch (_: Throwable) { emptyList() }
 
-        /** true: APK resmi anahtarla imzalı. false: başka bir anahtarla yeniden imzalanmış (modlanmış) — çalışmayı reddet. */
+                                                                                                                              
         fun hasValidSignature(ctx: Context): Boolean =
             try { EXPECTED_SIG_SHA256 in signatureSha256List(ctx) } catch (_: Throwable) { false }
-        // Galatasaray teması: bordo zemin, kırmızı ana düğme, sarı vurgu
+                                                                         
         const val BG = 0xFF14070A.toInt()
         const val CARD = 0xFF211014.toInt()
-        const val ACCENT = 0xFFC8102E.toInt()      // ana (kırmızı) düğme
+        const val ACCENT = 0xFFC8102E.toInt()                            
         const val ACCENT_DARK = 0xFF8F0A20.toInt()
-        const val YEL = 0xFFFFC400.toInt()         // Galatasaray sarısı
-        const val SEC = 0       // ikincil (sarı çerçeveli) düğme işareti
-        const val LAV = 0xFFE9D8C0.toInt()         // nötr metin (sıcak krem)
+        const val YEL = 0xFFFFC400.toInt()                              
+        const val SEC = 0                                                
+        const val LAV = 0xFFE9D8C0.toInt()                                   
         const val GREEN = 0xFF4ADE80.toInt()
         const val RED = 0xFFFF4D4D.toInt()
         const val ORANGE = 0xFFFFB020.toInt()
@@ -144,7 +144,7 @@ class MainActivity : Activity() {
     private lateinit var diagBtn: Button
     private lateinit var copyBtn: Button
 
-    // ---- Yaşam döngüsü ----
+                              
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -176,7 +176,7 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
-        // "Bilinmeyen uygulamalar" izni verilip geri dönüldüyse kurulum kendiliğinden başlar
+                                                                                             
         if (pendingClassic && packageManager.canRequestPackageInstalls()) {
             pendingClassic = false
             install(Method.CLASSIC)
@@ -189,7 +189,7 @@ class MainActivity : Activity() {
             return
         }
         pendingShizukuInstall = false
-        // Yükleyici iptal edildiyse bekleme durumundan çık
+                                                           
         if (waiting && info?.let { InstallUtils.status(this, it.pkg) } != InstallUtils.AAStatus.PENDING) {
             ui.postDelayed({ if (waiting && !isFinishing) { waiting = false; refresh() } }, 2500)
         }
@@ -205,9 +205,9 @@ class MainActivity : Activity() {
         super.onDestroy()
     }
 
-    // ---- APK hazırlığı ----
+                              
 
-    /** Gömülü APK'yı (veya güncelleme için gönderilen APK'yı) kurulabilir bir dosyaya kopyalar. */
+                                                                                                   
     private fun prepare(intent: Intent?) {
         stateTv.text = "Hazırlanıyor…"
         installBtn.isEnabled = false
@@ -233,7 +233,7 @@ class MainActivity : Activity() {
                     val upd = File(dir, "update.apk")
                     contentResolver.openInputStream(incoming)?.use { i -> upd.outputStream().use { o -> i.copyTo(o) } }
                     val ui2 = InstallUtils.apkInfo(this, upd)
-                    // Sadece aynı uygulamanın daha yeni sürümü kabul edilir
+                                                                            
                     if (ui2 != null && ui2.pkg == chosenInfo.pkg && ui2.versionCode >= chosenInfo.versionCode) {
                         chosen = upd; chosenInfo = ui2
                     }
@@ -256,7 +256,7 @@ class MainActivity : Activity() {
         }
     }
 
-    /** Sunucudaki APK'yı indirir, paket kimliğini ve sürümünü doğrular; yalnızca daha yeniyse seçer. */
+                                                                                                        
     private fun checkRemoteUpdate(silent: Boolean = false) {
         if (!::updateCheckBtn.isInitialized || !::installBtn.isInitialized) return
         updateCheckBtn.isEnabled = false
@@ -301,7 +301,7 @@ class MainActivity : Activity() {
                 val remoteInfo = InstallUtils.apkInfo(this, temp)
                     ?: throw IllegalStateException("Sunucudan gelen dosya geçerli bir APK değil.")
                 if (remoteInfo.pkg != base.pkg) throw IllegalStateException("Sunucudaki APK farklı uygulamaya ait (${remoteInfo.pkg}).")
-                // En son görülen sunucu sürümünü sakla: başlık uygulama yeniden açılınca da güncel sürümü göstersin.
+                                                                                                                     
                 run {
                     val kp = getSharedPreferences("k", MODE_PRIVATE)
                     if (remoteInfo.versionCode > kp.getLong("latest_code", 0L)) {
@@ -348,10 +348,10 @@ class MainActivity : Activity() {
         }
     }
 
-    // ---- Kurulum ----
+                        
 
     private fun chooseMethod(): Method = when {
-        InstallUtils.isSamsung -> Method.CLASSIC              // Samsung'da Shizuku yöntemi engelleniyor
+        InstallUtils.isSamsung -> Method.CLASSIC                                                        
         ShizukuUtils.ready() -> Method.SHIZUKU
         InstallUtils.isXiaomi && InstallUtils.looksRooted() -> Method.ROOT
         else -> Method.CLASSIC
@@ -424,12 +424,12 @@ class MainActivity : Activity() {
         override fun onReceive(c: Context, i: Intent) {
             val pkg = i.data?.schemeSpecificPart ?: return
             if (pkg == info?.pkg) startCheck()
-            // Gömülü Shizuku kurulunca kartı hemen güncelle
+                                                            
             if (pkg in SHIZUKU_PKGS) ui.post { if (!isFinishing) { showShizukuCard(); refresh() } }
         }
     }
 
-    /** Kurulumdan sonra "Installed by / Requested by" bilgisini okur (en fazla 6 sn). */
+                                                                                         
     private fun startCheck() {
         val pkg = info?.pkg ?: return
         val gen = ++checkGen
@@ -443,7 +443,7 @@ class MainActivity : Activity() {
                 delay = (delay * 2).coerceAtMost(600)
                 st = InstallUtils.status(this, pkg)
             }
-            // Xiaomi/MIUI yükleyici bilgisini yok sayabiliyor: yetki varsa sonradan düzeltmeyi bir kez dene
+                                                                                                            
             if (st == InstallUtils.AAStatus.INCOMPATIBLE && !fixTried) {
                 fixTried = true
                 val fixed = when {
@@ -480,7 +480,7 @@ class MainActivity : Activity() {
         }
     }
 
-    // ---- Ekranı güncelle ----
+                                
 
     private fun refresh() {
         val i = info ?: return
@@ -488,8 +488,8 @@ class MainActivity : Activity() {
         val st = InstallUtils.status(this, i.pkg)
         val installed = InstallUtils.installedVersion(this, i.pkg)
         val instName = InstallUtils.installedVersionName(this, i.pkg)
-        // Başlıkta HER ZAMAN bilinen en güncel sürüm: gömülü paket, kurulu ÜmitTV (uygulama içinden güncellenmiş olabilir)
-        // ve en son görülen sunucu sürümü arasından en yükseği (kapatıp açınca da kalır).
+                                                                                                                           
+                                                                                          
         var bestCode = i.versionCode
         var bestName = i.versionName
         if (instName != null && installed > bestCode) { bestCode = installed; bestName = instName }
@@ -515,7 +515,7 @@ class MainActivity : Activity() {
         stateTv.setTextColor(LAV)
         if (waiting) installBtn.text = "BEKLENİYOR…"
 
-        // Sonuç kartı
+                      
         resultCard.visibility = if (st == InstallUtils.AAStatus.NOT_INSTALLED) View.GONE else View.VISIBLE
         when (st) {
             InstallUtils.AAStatus.COMPATIBLE -> {
@@ -533,12 +533,12 @@ class MainActivity : Activity() {
             else -> {}
         }
 
-        // Sorun tespiti: düğme her zaman görünür; uyumsuzsa rapor kendiliğinden yazılır
+                                                                                        
         diagBtn.visibility = View.VISIBLE
         diagBtn.text = if (diagTv.visibility == View.VISIBLE) "Yeniden kontrol et" else "Telefonumu kontrol et"
         if (st == InstallUtils.AAStatus.INCOMPATIBLE) showDiag()
 
-        // Diğer yöntemler (sadece uyumsuzsa)
+                                             
         altBox.removeAllViews()
         if (st == InstallUtils.AAStatus.INCOMPATIBLE && !waiting) {
             val order = Method.values().sortedBy { if (it in tried) 1 else 0 }
@@ -546,13 +546,13 @@ class MainActivity : Activity() {
             altBox.visibility = View.VISIBLE
         } else altBox.visibility = View.GONE
 
-        // Shizuku kartı her zaman görünür: kurulu mu, çalışıyor mu, izin var mı açıkça yazılır
+                                                                                               
         showShizukuCard()
 
         aaCard.visibility = if (st == InstallUtils.AAStatus.COMPATIBLE) View.VISIBLE else View.GONE
     }
 
-    /** Telefonu inceleyip sorunun nedenini ve yapılacakları yazar. */
+                                                                      
     private fun showDiag() {
         if (!InstallUtils.isSamsung) showShizukuCard()
         diagTv.text = colorizeReport(Diag.build(this, info?.pkg))
@@ -560,10 +560,10 @@ class MainActivity : Activity() {
         copyBtn.visibility = View.VISIBLE
     }
 
-    /** Düz rapor metni (kopyalama için); ekranda ise SVG/vektör ikonlu, renkli hali gösterilir. */
+                                                                                                   
     private var diagRaw = ""
 
-    /** [OK] → sarı onay ikonu, [UYARI] → kırmızı çarpı ikonu, [BİLGİ] → bilgi ikonu (res/drawable/ic_*.xml, SVG'den üretildi). */
+                                                                                                                                  
     private fun colorizeReport(raw: String): CharSequence {
         diagRaw = raw
         val sb = android.text.SpannableStringBuilder()
@@ -588,7 +588,7 @@ class MainActivity : Activity() {
                     cur = 0; bold = true
                     color = if (line.contains("Kurulum doğru")) YEL else if (line.contains("Önce")) 0 else RED
                 }
-                line.startsWith("     ") -> color = cur      // önceki satırın devamı aynı rengi alır
+                line.startsWith("     ") -> color = cur                                              
                 else -> cur = 0
             }
             if (res != 0) { sb.append('\uFFFC').append("  "); icon(res, start) }
@@ -601,11 +601,11 @@ class MainActivity : Activity() {
         return sb
     }
 
-    // ---- Gömülü Shizuku (assets/shizuku.apk) ----
+                                                    
 
     private fun hasEmbeddedShizuku(): Boolean = try { assets.open("shizuku.apk").close(); true } catch (_: Exception) { false }
 
-    /** assets/shizuku.apk dosyasını kopyalayıp sistem yükleyicisiyle kurar (aynı "bilinmeyen kaynak" izniyle). */
+                                                                                                                  
     private fun installEmbeddedShizuku() {
         if (!packageManager.canRequestPackageInstalls()) {
             pendingShizukuInstall = true
@@ -695,7 +695,7 @@ class MainActivity : Activity() {
     private val shizukuChanged = Shizuku.OnBinderReceivedListener { ui.post { if (shizukuCard.visibility == View.VISIBLE) showShizukuCard() } }
     private val shizukuDead = Shizuku.OnBinderDeadListener { ui.post { if (shizukuCard.visibility == View.VISIBLE) showShizukuCard() } }
 
-    // ---- Yardımcılar ----
+                            
 
     private fun openAndroidAutoSettings() {
         val aa = "com.google.android.projection.gearhead"
@@ -720,7 +720,7 @@ class MainActivity : Activity() {
 
     private fun scrollTo(v: View) = scroll.post { scroll.smoothScrollTo(0, v.top) }
 
-    /** İmza eşleşmezse (modlanmış/yeniden paketlenmiş APK): hiçbir kurulum işlevi kurulmadan sade uyarı ekranı gösterilir. */
+                                                                                                                              
     private fun showTamperBlock() {
         window.statusBarColor = BG
         window.navigationBarColor = BG
@@ -739,7 +739,7 @@ class MainActivity : Activity() {
         setContentView(col)
     }
 
-    // ---- Arayüz (kod ile; XML yok) ----
+                                          
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
 
@@ -828,14 +828,14 @@ class MainActivity : Activity() {
             insets
         }
 
-        // Üst marka alanı: sol üstte küçük, saydam logo + başlık ve dinamik sürüm rozeti
+                                                                                         
         val header = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
         val logo = ImageView(this).apply {
             setImageResource(R.drawable.umit_logo)
-            adjustViewBounds = true                 // oran korunur, kırpma/taşma olmaz
+            adjustViewBounds = true                                                    
             scaleType = ImageView.ScaleType.FIT_CENTER
             contentDescription = "ÜmitTV Kurulum"
         }
@@ -853,7 +853,7 @@ class MainActivity : Activity() {
             setPadding(dp(2), dp(10), 0, dp(4))
         })
 
-        // 1) Yükle
+                   
         val c1 = card("Uygulamayı yükle", R.drawable.ic_install)
         stateTv = text("Hazırlanıyor…", 14f, 0xFFE9D8C0.toInt()).apply {
             setPadding(0, dp(12), 0, dp(2))
@@ -870,7 +870,7 @@ class MainActivity : Activity() {
         c1.addView(hintTv)
         col.addView(c1)
 
-        // 2) Kontrol
+                     
         resultCard = card("Kurulum durumu", R.drawable.ic_status).apply { visibility = View.GONE }
         resultTv = text("", 15f, bold = true).apply { setPadding(0, dp(12), 0, 0) }
         resultCard.addView(resultTv)
@@ -878,7 +878,7 @@ class MainActivity : Activity() {
         resultCard.addView(altBox)
         col.addView(resultCard)
 
-        // Yardım / tanılama
+                            
         helpCard = card("Yardım ve tanılama", R.drawable.ic_search)
         helpCard.addView(text(
             "Kurulum tamamlanmazsa veya ÜmitTV Android Auto'da görünmezse telefonunuzu tarayın. Eksik ayarlar ve önerilen adımlar burada gösterilir.",
@@ -902,7 +902,7 @@ class MainActivity : Activity() {
         helpCard.addView(copyBtn)
         col.addView(helpCard)
 
-        // Shizuku yardım
+                         
         shizukuCard = card("Shizuku bağlantısı", R.drawable.ic_shield).apply { visibility = View.GONE }
         shizukuTv = text("", 14f, 0xFFD9C7B0.toInt()).apply { setPadding(0, dp(10), 0, 0) }
         shizukuCard.addView(shizukuTv)
@@ -921,7 +921,7 @@ class MainActivity : Activity() {
         })
         col.addView(shizukuCard)
 
-        // Android Auto ayarı
+                             
         aaCard = card("Android Auto ayarı", R.drawable.ic_car).apply { visibility = View.GONE }
         aaCard.addView(text(
             "1. Android Auto ayarlarını açın.\n" +
@@ -937,7 +937,7 @@ class MainActivity : Activity() {
         })
         col.addView(aaCard)
 
-        // Sık sorunlar
+                       
         val fc = card("Sorun giderme", R.drawable.ic_tools)
         fc.addView(text(
             "Android Auto'da görünmüyor\n" +

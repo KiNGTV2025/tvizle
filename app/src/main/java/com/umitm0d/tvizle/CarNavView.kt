@@ -31,11 +31,11 @@ import android.webkit.WebViewClient
 import org.json.JSONObject
 import java.util.Locale
 
-/**
- * Android Auto bölünmüş ekranında ÜmitTV yayınının yanında görünen yerleşik navigasyon paneli.
- * Sayfa: assets/car_nav.html (MapLibre + OpenFreeMap harita, Valhalla rota, Photon arama).
- * Konum telefonun GPS'inden gelir; Türkçe sesli yönlendirme TextToSpeech ile verilir.
- */
+   
+                                                                                               
+                                                                                           
+                                                                                      
+   
 @SuppressLint("SetJavaScriptEnabled")
 class CarNavView(ctx: Context) : WebView(ctx) {
     companion object {
@@ -68,7 +68,7 @@ class CarNavView(ctx: Context) : WebView(ctx) {
         s.javaScriptEnabled = true
         s.domStorageEnabled = true
         s.allowFileAccess = true
-        // file:// sayfasından https harita/rota/arama isteklerine izin (CORS'a takılmasın)
+                                                                                           
         s.allowFileAccessFromFileURLs = true
         s.allowUniversalAccessFromFileURLs = true
         s.cacheMode = WebSettings.LOAD_DEFAULT
@@ -92,19 +92,19 @@ class CarNavView(ctx: Context) : WebView(ctx) {
         if (ready) evaluateJavascript(js, null) else queue.add(js)
     }
 
-    // ───── Dışarıdan çağrılar (CarMainActivity) ─────
+                                                       
 
     private var splitOn = false
     private var surfaceOn = true
     private var routeOn = false
 
-    /** Bölünmüş mod açık/kapalı (sağdaki panel görünür mü). */
+                                                               
     fun setSplit(on: Boolean) { splitOn = on; refresh() }
 
-    /** Araç yüzeyi (ÜmitTV) ön planda mı; başka uygulama öne geçince konum/ses durur (iki uygulama aynı anda konuşmasın). */
+                                                                                                                             
     fun setSurface(on: Boolean) { surfaceOn = on; refresh() }
 
-    /** Konum akışı: yüzey açıkken ve (panel görünür ya da aktif rota varken) çalışır; aksi halde durur (pil/GPS). */
+                                                                                                                     
     private fun refresh() {
         if (surfaceOn && (splitOn || routeOn)) startLoc() else stopLoc()
         runJs("window.umitNav&&umitNav.setActive(${if (splitOn && surfaceOn) "true" else "false"})")
@@ -133,7 +133,7 @@ class CarNavView(ctx: Context) : WebView(ctx) {
         if (ready) evaluateJavascript("window.umitNav&&umitNav.resize()", null)
     }
 
-    // ───── Konum ─────
+                        
 
     private val locListener = object : LocationListener {
         override fun onLocationChanged(l: Location) {
@@ -160,7 +160,7 @@ class CarNavView(ctx: Context) : WebView(ctx) {
             val m = app.getSystemService(Context.LOCATION_SERVICE) as LocationManager
             locMgr = m
             m.requestLocationUpdates(LocationManager.GPS_PROVIDER, 1000L, 0f, locListener, Looper.getMainLooper())
-            // GPS ilk kareyi verene kadar son bilinen konumla başla
+                                                                    
             val last = m.getLastKnownLocation(LocationManager.GPS_PROVIDER)
                 ?: m.getLastKnownLocation(LocationManager.NETWORK_PROVIDER)
             if (last != null) locListener.onLocationChanged(last)
@@ -176,7 +176,7 @@ class CarNavView(ctx: Context) : WebView(ctx) {
         runCatching { locMgr?.removeUpdates(locListener) }
     }
 
-    // ───── Sesli yönlendirme (Türkçe TTS, navigasyon ses akışı) ─────
+                                                                       
 
     private fun navAttrs(): AudioAttributes = AudioAttributes.Builder()
         .setUsage(AudioAttributes.USAGE_ASSISTANCE_NAVIGATION_GUIDANCE)
@@ -247,7 +247,7 @@ class CarNavView(ctx: Context) : WebView(ctx) {
         }
     }
 
-    // ───── Sesli komut (telefonun SpeechRecognizer'ı, Türkçe) ─────
+                                                                     
 
     private var rec: SpeechRecognizer? = null
 
@@ -259,7 +259,7 @@ class CarNavView(ctx: Context) : WebView(ctx) {
         }
         if (!SpeechRecognizer.isRecognitionAvailable(app)) { jsErr("na"); return }
         stopListen()
-        requestAudioDuck()   // TV sesi kısılsın ki komut daha iyi duyulsun
+        requestAudioDuck()                                                 
         try {
             val r = SpeechRecognizer.createSpeechRecognizer(app)
             rec = r
@@ -318,7 +318,7 @@ class CarNavView(ctx: Context) : WebView(ctx) {
         if (rec != null) cleanupRec()
     }
 
-    // ───── JS köprüsü ─────
+                             
 
     private inner class Bridge {
         @JavascriptInterface
@@ -327,7 +327,7 @@ class CarNavView(ctx: Context) : WebView(ctx) {
             if (t.isNotEmpty()) h.post { speakNow(t) }
         }
 
-        /** Aktif rota var/yok: rota varken panel gizli olsa da konum + sesli yönlendirme sürer. */
+                                                                                                   
         @JavascriptInterface
         fun route(on: Boolean) {
             h.post { routeOn = on; refresh() }

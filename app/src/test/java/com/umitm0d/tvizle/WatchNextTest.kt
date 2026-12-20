@@ -15,10 +15,10 @@ class WatchNextTest {
     }
 
     @Test fun showRules() {
-        assertFalse(WatchNext.shouldShow(2_000, 600_000))      // henüz başlamadı
-        assertTrue(WatchNext.shouldShow(120_000, 600_000))     // ortada
-        assertFalse(WatchNext.shouldShow(580_000, 600_000))    // bitmek üzere
-        assertTrue(WatchNext.shouldShow(60_000, 0))            // süre bilinmiyor
+        assertFalse(WatchNext.shouldShow(2_000, 600_000))                        
+        assertTrue(WatchNext.shouldShow(120_000, 600_000))              
+        assertFalse(WatchNext.shouldShow(580_000, 600_000))                   
+        assertTrue(WatchNext.shouldShow(60_000, 0))                              
     }
 
     @Test fun providerIdStable() {

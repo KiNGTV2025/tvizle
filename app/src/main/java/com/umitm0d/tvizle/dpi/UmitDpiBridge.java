@@ -3,10 +3,10 @@ package com.umitm0d.tvizle.dpi;
 import android.app.Activity;
 import android.webkit.JavascriptInterface;
 
-/**
- * Sayfadan (tv-izle HTML) ÜmitDpi'yi yönetmek için JS köprüsü: window.UmitDpi.*
- * Değiştiren çağrılar yalnızca güvenilir sayfadan (Trust) ve UI thread'inde çalışır.
- */
+   
+                                                                                
+                                                                                     
+   
 public final class UmitDpiBridge {
     public interface Trust { boolean ok(); }
 

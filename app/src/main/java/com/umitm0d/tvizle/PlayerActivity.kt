@@ -48,11 +48,11 @@ import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.extractor.DefaultExtractorsFactory
 import androidx.media3.extractor.ts.DefaultTsPayloadReaderFactory
 
-/**
- * ÜmitTV'nin kendi oynatıcısı (Media3 / ExoPlayer). Sayfadaki "harici oynatıcı" butonu bunu açar.
- * Dokunma / OK: kontrol panelini aç-kapa. Panelde: 10 sn geri, oynat/duraklat, 10 sn ileri, en-boy modu
- * (Sığdır / Doldur / Uzat / 16:9 / 4:3), ekranı döndür, ses dili seç, kapat. Geri = panel açıksa kapat, değilse çık.
- */
+   
+                                                                                                  
+                                                                                                        
+                                                                                                                     
+   
 class PlayerActivity : Activity() {
 
     companion object {
@@ -86,7 +86,7 @@ class PlayerActivity : Activity() {
         VideoFrameRateHint.clear(surface.holder.surface)
         videoFrameRateHint = 0f
     }
-    private var resolving = false          // Vavoo adresi çözülüyor mu
+    private var resolving = false                                      
     private var vavooRetried = false
     private var vavooRefreshes = 0
 
@@ -159,10 +159,10 @@ class PlayerActivity : Activity() {
         hideSystemUi()
     }
 
-    // ───────────── Kontrol paneli ─────────────
+                                                 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
 
-    /** Telefon / dikey / küçük ekran: düğmeleri küçült, çubuk yana kaydırılır. */
+                                                                                  
     private fun compactUi(): Boolean {
         val dm = resources.displayMetrics
         val shortDp = minOf(dm.widthPixels, dm.heightPixels) / dm.density
@@ -179,7 +179,7 @@ class PlayerActivity : Activity() {
             setStroke(dp(strokeDp), stroke)
         }
 
-    /** Cam görünümlü zemin: normal = yarı saydam, odak = turuncu degrade, basılı = koyu turuncu. */
+                                                                                                    
     private fun glass(oval: Boolean, radiusDp: Int = 22): StateListDrawable {
         val sl = StateListDrawable()
         sl.addState(intArrayOf(android.R.attr.state_pressed), mk(oval, radiusDp, 0, Color.parseColor("#66FFFFFF"), 1, intArrayOf(ORANGE_DEEP, Color.parseColor("#CC5500"))))
@@ -188,7 +188,7 @@ class PlayerActivity : Activity() {
         return sl
     }
 
-    /** Ana oynat/duraklat düğmesi: her zaman turuncu degrade, odakta beyaz halka. */
+                                                                                     
     private fun primaryBg(): StateListDrawable {
         val sl = StateListDrawable()
         val g = intArrayOf(ORANGE_LIGHT, ORANGE_DEEP)
@@ -210,7 +210,7 @@ class PlayerActivity : Activity() {
         scaleType = ImageView.ScaleType.FIT_CENTER
     }
 
-    /** İkon + yazı kapsülü (Mod / Döndür / Ses / Altyazı / Kalite / Hız). */
+                                                                             
     private fun pill(iconRes: Int, label: String, onClick: () -> Unit): LinearLayout {
         val compact = compactUi()
         val c = LinearLayout(this)
@@ -240,7 +240,7 @@ class PlayerActivity : Activity() {
 
     private fun pillLabel(c: LinearLayout): TextView = c.getChildAt(1) as TextView
 
-    /** Yuvarlak ikon düğmesi. */
+                                 
     private fun roundBtn(iconRes: Int, sizeDp: Int, iconDp: Int, primary: Boolean, onClick: () -> Unit): ImageView {
         val v = ImageView(this)
         v.setImageResource(iconRes)
@@ -255,7 +255,7 @@ class PlayerActivity : Activity() {
         return v
     }
 
-    /** 10 sn geri / ileri: dairesel ok + ortada "10". */
+                                                         
     private fun skipBtn(forward: Boolean, onClick: () -> Unit): FrameLayout {
         val compact = compactUi()
         val f = FrameLayout(this)
@@ -283,7 +283,7 @@ class PlayerActivity : Activity() {
         val MATCH = ViewGroup.LayoutParams.MATCH_PARENT
         val WRAP = ViewGroup.LayoutParams.WRAP_CONTENT
 
-        // Ekran ipucu balonu (Uzat, 1.5x, Altyazı yok ...)
+                                                           
         hint = TextView(this)
         hint.setTextColor(Color.WHITE)
         hint.textSize = 15f
@@ -297,7 +297,7 @@ class PlayerActivity : Activity() {
         chrome = FrameLayout(this)
         chrome.visibility = View.GONE
 
-        // Üst gölge + Kapat
+                            
         val topScrim = View(this)
         topScrim.background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
             intArrayOf(Color.parseColor("#B3000000"), Color.parseColor("#00000000")))
@@ -307,14 +307,14 @@ class PlayerActivity : Activity() {
         chrome.addView(closeBtn, FrameLayout.LayoutParams(dp(csz), dp(csz), Gravity.TOP or Gravity.END)
             .apply { setMargins(0, dp(12), dp(20), 0) })
 
-        // Alt panel
+                    
         val bottom = LinearLayout(this)
         bottom.orientation = LinearLayout.VERTICAL
         bottom.background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
             intArrayOf(Color.parseColor("#00000000"), Color.parseColor("#CC000000"), Color.parseColor("#F2000000")))
         bottom.setPadding(dp(20), dp(40), dp(20), dp(14))
 
-        // CANLI rozeti (canlı yayında) / ilerleme çubuğu (film-dizi)
+                                                                     
         liveChip = LinearLayout(this)
         liveChip.orientation = LinearLayout.HORIZONTAL
         liveChip.gravity = Gravity.CENTER_VERTICAL
@@ -366,7 +366,7 @@ class PlayerActivity : Activity() {
         })
         bottom.addView(seekRow)
 
-        // Orta satır: -10 | OYNAT | +10
+                                        
         val transport = LinearLayout(this)
         transport.orientation = LinearLayout.HORIZONTAL
         transport.gravity = Gravity.CENTER
@@ -381,7 +381,7 @@ class PlayerActivity : Activity() {
             LinearLayout.LayoutParams(sk, sk).apply { setMargins(gap, 0, gap, 0) })
         bottom.addView(transport, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(4) })
 
-        // Alt satır: kapsül düğmeler
+                                     
         val row = LinearLayout(this)
         row.orientation = LinearLayout.HORIZONTAL
         row.gravity = Gravity.CENTER
@@ -402,7 +402,7 @@ class PlayerActivity : Activity() {
         chrome.addView(bottom, FrameLayout.LayoutParams(MATCH, WRAP, Gravity.BOTTOM))
         root.addView(chrome, FrameLayout.LayoutParams(MATCH, MATCH))
 
-        // ÜmitTV rozeti: her zaman sol üstte
+                                             
         badge = LinearLayout(this)
         badge.orientation = LinearLayout.HORIZONTAL
         badge.gravity = Gravity.CENTER_VERTICAL
@@ -431,7 +431,7 @@ class PlayerActivity : Activity() {
         return p.isCurrentMediaItemSeekable && !p.isCurrentMediaItemLive && p.duration > 0
     }
 
-    /** Film/dizi → ilerleme çubuğu, canlı yayın → CANLI rozeti. */
+                                                                   
     private fun syncRows() {
         val vod = isVod()
         seekRow.visibility = if (vod) View.VISIBLE else View.GONE
@@ -534,7 +534,7 @@ class PlayerActivity : Activity() {
     private val hintHide = Runnable { hint.visibility = View.GONE }
 
     private fun rotate() {
-        landscape = resources.displayMetrics.widthPixels < resources.displayMetrics.heightPixels   // şu an dikeyse → yatay yap
+        landscape = resources.displayMetrics.widthPixels < resources.displayMetrics.heightPixels                               
         requestedOrientation = if (landscape) ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
         else ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
     }
@@ -648,7 +648,7 @@ class PlayerActivity : Activity() {
     private fun startPlayer() {
         if (player != null) return
         if (!VavooResolver.matches(url)) { beginPlayback(url, customUa, referer); return }
-        // Vavoo adresi: önce gerçek yayın adresine çevir
+                                                         
         VavooResolver.cached(url)?.let { beginPlayback(it, VavooResolver.UA_APP, VavooResolver.REFERER); return }
         if (resolving) return
         resolving = true
@@ -674,7 +674,7 @@ class PlayerActivity : Activity() {
         val renderers = DecoderTweaks.renderers(this)
             .setMediaCodecSelector(DecoderTweaks.selector { false })
             .setEnableDecoderFallback(true)
-            .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON) // v26.9: PREFER her sesi yazılımla (FFmpeg) çözüp TV box CPU'sunu yoruyor, ses kaymasına yol açıyordu; ON = önce donanım, FFmpeg yalnız desteklenmeyen biçimde (AC3/DTS vb.)
+            .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)                                                                                                                                                                              
         val extractors = ExoConfig.extractors()
         val loadControl = ExoConfig.loadControl(this)
         val p = ExoPlayer.Builder(this, renderers)
@@ -693,8 +693,8 @@ class PlayerActivity : Activity() {
                 DefaultMediaSourceFactory(DefaultDataSource.Factory(this, http), extractors)
                     .setLoadErrorHandlingPolicy(ExoConfig.loadErrorPolicy()))
             .build()
-        // Hızlı ileri/geri: en yakın senkron anahtar karesine atla. EXACT arama bazı IPTV
-        // kaynaklarında uzun GOP nedeniyle gereksiz bekleme ve ses/görüntü ayrışması yaratabiliyor.
+                                                                                          
+                                                                                                    
         p.setSeekParameters(SeekParameters.CLOSEST_SYNC)
         p.addListener(object : Player.Listener {
             override fun onAudioSessionIdChanged(audioSessionId: Int) {
@@ -746,7 +746,7 @@ class PlayerActivity : Activity() {
     }
 
     private fun attachAudioEnhancer(sessionId: Int) {
-        // Telefon ses seviyesi DecoderTweaks içindeki PCM işlemcisiyle yükseltilir.
+                                                                                    
         runCatching { audioEnhancer?.release() }
         audioEnhancer = null
     }
@@ -798,7 +798,7 @@ class PlayerActivity : Activity() {
         }
     }
 
-    /** Seçili moda göre videoyu yerleştirir: Sığdır / Doldur (kırp) / Uzat / 16:9 / 4:3. */
+                                                                                            
     private fun fitVideo() {
         val w = root.width
         val h = root.height

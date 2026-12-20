@@ -12,18 +12,18 @@ import androidx.media3.extractor.DefaultExtractorsFactory
 import androidx.media3.extractor.ts.DefaultTsPayloadReaderFactory
 import android.content.Context
 
-/**
- * Harici (PlayerActivity) ve ana (NativeVideo) oynatıcının ORTAK ExoPlayer ayarları.
- * Tek yerden yönetilir; iki oynatıcı da aynı bağlantı süresi, tampon ve TS çözme ayarını kullanır.
- */
+   
+                                                                                     
+                                                                                                   
+   
 object ExoConfig {
-    /** Ana ve harici oynatıcılar için ortak HTTP, tampon ve canlı yayın hata toleransı ayarları. */
+                                                                                                    
 
     const val DEFAULT_UA = "Mozilla/5.0 (Linux; Android 11) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36"
 
-    // Canlı IPTV için kararlılık öncelikli HTTP taşıması. Her cihazda aynı
-    // DefaultHttpDataSource kullanılır; Cronet sağlayıcısı/QUIC farklılıkları
-    // nedeniyle segment isteklerinin cihazdan cihaza değişmesi önlenir.
+                                                                           
+                                                                              
+                                                                        
     @OptIn(UnstableApi::class)
     fun http(
         context: Context,
@@ -36,8 +36,8 @@ object ExoConfig {
         if (referer.isNotBlank()) headers["Referer"] = referer
         headers["Accept"] = "*/*"
         headers["Connection"] = "keep-alive"
-        // CS3 bağlantılarında Cookie, Origin, Authorization vb. başlıklar manifest,
-        // anahtar ve segment isteklerinin tamamına uygulanmalıdır.
+                                                                                    
+                                                                   
         extraHeaders.forEach { (name, value) ->
             if (name.isNotBlank() && value.isNotBlank()) {
                 headers.keys.filter { it.equals(name, ignoreCase = true) }.toList().forEach(headers::remove)
@@ -53,19 +53,19 @@ object ExoConfig {
             .setDefaultRequestProperties(headers)
     }
 
-    /**
-     * Canlı yayında geçici parça/liste hatası (zaman aşımı, 404/410 gecikmesi, CDN dalgalanması) oynatıcıyı
-     * düşürmesin: varsayılan 3 deneme yerine 6 deneme, bekleme en fazla 2 sn.
-     * Ayrıştırma (ParserException) gibi kalıcı hatalar için taban sınıfın kararı korunur (sonsuz döngü yok).
-     */
+       
+                                                                                                            
+                                                                              
+                                                                                                             
+       
     fun loadErrorPolicy(): LoadErrorHandlingPolicy = object : DefaultLoadErrorHandlingPolicy(5) {
         override fun getRetryDelayMsFor(info: LoadErrorHandlingPolicy.LoadErrorInfo): Long {
             val ex = info.exception
             if (ex is HttpDataSource.InvalidResponseCodeException) {
                 when (ex.responseCode) {
-                    // CDN'e henüz düşmemiş HLS segmenti için kısa ve sınırlı tekrar.
+                                                                                     
                     404 -> return if (info.errorCount <= 3) 750L else C.TIME_UNSET
-                    // 410 genellikle eskimiş segment/adres; aynı URL'yi bekletme.
+                                                                                  
                     410 -> return C.TIME_UNSET
                     401, 403 -> return if (info.errorCount <= 2) 500L else C.TIME_UNSET
                     429 -> return if (info.errorCount <= 3) 2000L else C.TIME_UNSET
@@ -76,15 +76,15 @@ object ExoConfig {
         }
     }
 
-    /** IPTV için: bozuk/kesik TS akışlarını toleranslı çöz, hızlı kanal açılışı. */
+                                                                                    
     fun extractors(): DefaultExtractorsFactory = DefaultExtractorsFactory()
         .setConstantBitrateSeekingEnabled(true)
 
     fun loadControl(context: Context? = null): DefaultLoadControl {
         val low = context?.let { DevicePerformance.isLowEnd(it) } == true
         return DefaultLoadControl.Builder()
-            // Düşük RAM'li TV kutuları: VOD'da kısa ağ dalgalanmalarını karşılamak için 20-60 sn
-            // tampon; 48 MB hedefle sınırlı bellek kullanımı. Normal cihaz profili değişmez.
+                                                                                                 
+                                                                                             
             .setBufferDurationsMs(
                 if (low) 20000 else 25000,
                 if (low) 60000 else 90000,
@@ -92,18 +92,18 @@ object ExoConfig {
                 if (low) 7000 else 8000
             )
             .setTargetBufferBytes(if (low) 48 * 1024 * 1024 else 128 * 1024 * 1024)
-            // Düşük uçta süre yerine bellek sınırını önceliklendir; 20 sn'lik eski kareleri tutma.
+                                                                                                   
             .setPrioritizeTimeOverSizeThresholds(!low)
             .setBackBuffer(if (low) 5000 else 60000, true)
             .build()
     }
 
-    /**
-     * 30.2: Görüntü kalitesi. Varsayılan ExoPlayer ABR'si canlı yayında düşük kaliteyle başlayıp yüksek kaliteye geç
-     * ve temkinli çıkıyordu (bant genişliğinin %70'i, 10 sn tampon şartı, düşük başlangıç tahmini).
-     * Burada: yüksek başlangıç tahmini, bant genişliğinin %85'i, yüksek kaliteye 2 sn tamponla geçiş.
-     * Aşağı geçiş (ağ kötüleşince) korunur; düşük RAM profilinde ayrıca bellek hedefi önceliklendirilir.
-     */
+       
+                                                                                                                     
+                                                                                                    
+                                                                                                      
+                                                                                                         
+       
     @OptIn(UnstableApi::class)
     fun bandwidthMeter(context: Context): androidx.media3.exoplayer.upstream.DefaultBandwidthMeter {
         val low = DevicePerformance.isLowEnd(context)
@@ -117,10 +117,10 @@ object ExoConfig {
         androidx.media3.exoplayer.trackselection.DefaultTrackSelector(
             context,
             androidx.media3.exoplayer.trackselection.AdaptiveTrackSelection.Factory(
-                2_000,    // minDurationForQualityIncreaseMs: eskiden 10 000
-                25_000,   // maxDurationForQualityDecreaseMs
-                25_000,   // minDurationToRetainAfterDiscardMs
-                0.85f     // bandwidthFraction: eskiden 0.7
+                2_000,                                                      
+                25_000,                                     
+                25_000,                                       
+                0.85f                                      
             )
         )
 }

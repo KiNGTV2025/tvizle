@@ -69,36 +69,36 @@ import javax.crypto.Cipher
 import javax.crypto.spec.GCMParameterSpec
 import javax.crypto.spec.SecretKeySpec
 
-/** ÜmitTV – REMOTE_URL'deki sayfayı tam ekran WebView'de açar (sayfa APK'nın içinde gömülü değil).
- *  v1.1: mikrofon (sesli komut), dosya ekleme, direksiyon tuşlarıyla kanal değiştirme. */
+                                                                                                   
+                                                                                          
 open class MainActivity : com.lagradost.cloudstream3.MainActivity() {
     private lateinit var companionBridge: NativeCompanionBridge
 
-    // PiP: sayfa düğmesi ve Android ana ekrana geçişi aynı yerel oynatıcıyı kullanır.
+                                                                                      
     @Volatile private var autoPipEnabled = true
-    /** YouTube ekranı / güncelleme kurulumu açılırken otomatik PiP'e geçilmesin. */
+                                                                                    
     @Volatile private var noPipUntil = 0L
     @Volatile private var ytOpened = false
-    /** Yerleşik film/dizi oynatıcısı açılırken ana WebView/video katmanını kapatma. */
+                                                                                       
     @Volatile private var playerLaunchPending = false
     private fun suppressPip(ms: Long = 20000L) { noPipUntil = System.currentTimeMillis() + ms }
     private var pipLayoutActive = false
     @Volatile private var lastPipFailure: String = ""
-    /** Televizyon / TV kutusu: PiP bu cihazlarda hiçbir yoldan açılmaz (düğme, otomatik, ana ekrana basış). */
+                                                                                                               
     private val onTvDevice: Boolean by lazy { runCatching { DecoderTweaks.isTv(this) }.getOrDefault(false) }
 
 
-    /** Android Auto: arayüz telefonda oluşturulup araç ekranındaki Presentation'a taşınır (bkz. CarMainActivity).
-     *  true iken etkinlik telefonda durup/duraklasa da yayın ve WebView durdurulmaz. */
+                                                                                                                  
+                                                                                        
     protected open val carHosted: Boolean get() = false
 
-    /** Sayfanın <head> başına eklenecek ek betik (yalnızca araçta CarMainActivity doldurur). */
+                                                                                                
     protected open fun extraHeadScript(): String = ""
 
-    /** 29.2: Telefon ikonuyla açılan ÜmitTV (bu sınıf) ile araç ekranındaki CarMainActivity, ayrı WebView/ExoPlayer
-     *  örnekleridir — telefonda kanal değiştirmek araçtaki yayını kendiliğinden değiştirmiyordu. Telefonda kanal
-     *  seçilince (VideoBridge.load) aynı kanal, araç örneği açıksa ona da gönderilir. Yalnızca telefon → araç
-     *  yönünde: araçtaki örnek kendi load()'unda bunu tekrar çağırmaz (CarMainActivity burada erken çıkar). */
+                                                                                                                    
+                                                                                                                 
+                                                                                                              
+                                                                                                               
     fun mirrorLoadToCar(
         url: String, ua: String, referer: String, startMs: Long, autoplay: Boolean, kind: String,
         csMeta: com.umitm0d.tvizle.cs.CsEngine.LinkMeta? = null,
@@ -107,10 +107,10 @@ open class MainActivity : com.lagradost.cloudstream3.MainActivity() {
         val car = CarMainActivity.current ?: return
         if (car.isFinishing || car.isDestroyed) return
         car.runOnUiThread {
-            // 29.4: aynı kanal zaten araçta yükleniyorsa yeniden yükleme (çift yükleme = donma/kasılma)
+                                                                                                        
             if (car.nv.isSameRequest(url)) return@runOnUiThread
-            // 29.9: önce araç SAYFASINA kanalı seçtir (sayfa durumu ve yayın tutarlı kalır; yalnızca yerel yükleme sayfayı eski kanala döndürüyordu).
-            // Sayfada bu adresli kanal yoksa yerel yedek: oynatıcı sıfırdan kurulup yüklenir.
+                                                                                                                                                      
+                                                                                              
             val js = "(function(u){try{if(typeof channels==='undefined'||typeof playIdx!=='function')return 0;" +
                 "var i=channels.findIndex(function(c){return c&&c.url===u});if(i<0)return 0;playIdx(i);return 1;}catch(e){return 0;}})(" +
                 org.json.JSONObject.quote(url) + ")"
@@ -121,36 +121,36 @@ open class MainActivity : com.lagradost.cloudstream3.MainActivity() {
         }
     }
 
-    /** 29.9: sayfada betik çalıştırır (ana iş parçacığında çağrılır). */
+                                                                         
     fun runWebJs(js: String, cb: (String?) -> Unit) { web.evaluateJavascript(js) { cb(it) } }
 
-    /** Arayüz kökü (WebView + video katmanları); henüz kurulmadıysa (ör. mod engeli ekranı) null. */
+                                                                                                     
     fun carRoot(): FrameLayout? = if (this::root.isInitialized) root else null
 
-    /** TV kutusunda arayüzü küçült (bkz. UiScale): yoğunluk, sayfa en az ~1600 CSS px genişlikte olacak şekilde ayarlanır. */
+                                                                                                                              
     override fun attachBaseContext(base: android.content.Context) {
         super.attachBaseContext(UiScale.wrap(base, this is CarMainActivity))
     }
 
     companion object {
-        /** v14.6: MicAccessibility servisi için ön plandaki aktivite ve servisin açık olup olmadığı. */
+                                                                                                        
         @Volatile var current: java.lang.ref.WeakReference<MainActivity>? = null
         @Volatile var micServiceOn = false
-        /** v17.8: ön plan bayrağını (mic_fg) sırayla ve ana iş parçacığını bekletmeden yazar. */
+                                                                                                 
         private const val REQ_FILE = 4101
         private const val REQ_AUDIO = 4102
         private const val REQ_SPEECH_INTENT = 4105
         private const val REQ_STORAGE = 4103
         private const val REQ_WEB_MEDIA = 4104
-        /** true yapılırsa basılan her tuşun kodu ekranda gösterilir (direksiyon tuşu teşhisi için). */
+                                                                                                       
         private const val SHOW_KEYCODES = false
-        /** APP_SEC'in XOR anahtarı — açılış artık NativeGuard.unlockSecret() (native/.so) içinde,
-         *  yalnızca imza doğrulandıktan sonra yapılıyor; bkz. NativeGuard.kt ve native-lib.cpp. */
+                                                                                                  
+                                                                                                   
         private const val OBF_KEY = 0x5A
 
-        // ───── AES-256-GCM ile gizlenmiş sabitler: anahtar TEK PARÇA halinde hiçbir yerde yazılı değil.
-        // 4 ayrı (anlamsız isimli) dizi + maskeleme + SHA-256 geçişinden sonra oluşuyor; statik string
-        // taramasıyla ya da gözle okunarak elde edilemez, yalnızca bu kodu ÇALIŞTIRARAK üretilebilir.
+                                                                                                         
+                                                                                                       
+                                                                                                      
         private const val S_MASK = 0x7E
         private val S_P1 = intArrayOf(2, 107, 150, 153, 63, 36, 85, 248)
         private val S_P2 = intArrayOf(89, 141, 206, 157, 242, 101, 75, 108)
@@ -162,7 +162,7 @@ open class MainActivity : com.lagradost.cloudstream3.MainActivity() {
             for (p in arrayOf(S_P1, S_P2, S_P3, S_P4)) for (v in p) { seed[i] = (v xor S_MASK).toByte(); i++ }
             return MessageDigest.getInstance("SHA-256").digest(seed)
         }
-        /** b64 = iv(12) + AES-256-GCM şifreli metin + tag. Statik taramada ne URL ne anahtar görünür. */
+                                                                                                         
         private fun sdeobf(b64: String): String {
             val data = android.util.Base64.decode(b64, android.util.Base64.NO_WRAP)
             val iv = data.copyOfRange(0, 12)
@@ -171,75 +171,75 @@ open class MainActivity : com.lagradost.cloudstream3.MainActivity() {
             c.init(Cipher.DECRYPT_MODE, SecretKeySpec(sKey(), "AES"), GCMParameterSpec(128, iv))
             return String(c.doFinal(ct), Charsets.UTF_8)
         }
-        /** SpeechRecognizer yok edildikten sonra yenisini açmadan önce beklenecek süre (ms). */
-        private const val REC_COOLDOWN_MS = 250L    // 38.2.1: kısa servis aralığı; destroy gecikmesi ayrıca korunur
-        /** v14.6: false = çalışan v22 APK gibi her komutta yeni tanıyıcı; true = v14.5'in park/yeniden kullanma denemesi. */
+                                                                                                
+        private const val REC_COOLDOWN_MS = 250L                                                                    
+                                                                                                                             
         private const val REC_REUSE = false
-        /** destroy() öncesi cancel()'ın Google ses servisine ulaşması için beklenen süre (ms). */
+                                                                                                  
         private const val REC_DESTROY_DELAY_MS = 300L
-        /** onReadyForSpeech bu sürede gelmezse servis bağlantısı takılmış sayılır (ms). */
+                                                                                           
         private const val REC_READY_TIMEOUT_MS = 6000L
-        /** stopListening() sonrası sonuç/hata gelmezse oturum zorla kapatılır (ms). */
+                                                                                       
         private const val REC_STOP_GRACE_MS = 4000L
-        /** Sayfanın çekileceği uzak adres. GitHub Pages bunu text/html olarak sunmalı (uzantısız dosyalarda
-         *  bazı sunucular "application/octet-stream" döner; o durumda WebView sayfayı HTML olarak yorumlayamaz —
-         *  gerekiyorsa dosyayı index.html adıyla barındırın ya da klasörün sonuna "/" ekleyin). */
+                                                                                                            
+                                                                                                                 
+                                                                                                   
         private val REMOTE_URL = sdeobf("KFbhd3CFmVZZ25071PS+RQS7dYsbYE84+CwLl4qap7u1pI3hPs7rxmcy+DNtxlBTgj8/3hwe/x1Fknx6wJNFEntwd+iUDy493BpP")
 
-        /** Güncelleme bilgisini buradan okur: {"versionCode":3,"versionName":"1.2","url":"https://.../UmitTV.apk","notes":"..."} */
+                                                                                                                                    
         private val UPDATE_MANIFEST_URL = sdeobf("1Slcw75nbapZQYImNhOmyCwGqcKE7+HqNq578Kx4Eyg7la/u45CpTkwj29iqokvtsVeCKHEdZQ44sDdvUqZM9QeiHZDBZHoaOVnShFFYUPg=")
         private val TRUSTED_PREFIX = sdeobf("okekkDQySlNzMYzkDDpnseCTpOSwO91caKGc4hJTCKrCztm+1CRiM3SwQO/MhrnZQ2L4hHOU")
-        private const val UPDATE_CHECK_MIN_GAP_MS = 30L * 1000   // en az 30 sn arayla kontrol (Worker istek kotasını korumak için)
-        /** Uygulama açıkken kaç sn'de bir yeni sürüme bakılır. */
+        private const val UPDATE_CHECK_MIN_GAP_MS = 30L * 1000                                                                     
+                                                                  
         private const val UPDATE_POLL_MS = 60L * 1000
-        /** Cloudflare Worker adresi (worker.js). Örn: "https://umittv-update.KULLANICI.workers.dev". Boşsa doğrudan GitHub'a bakılır. */
+                                                                                                                                         
         private val UPDATE_WORKER_URL = sdeobf("fdsmMrt5wooAjrK/yu4vbhpAHl05P3U8NHEsLr9KJ9DNo9qRgjV9JNaObXWKYt6VKxAst0cHJPqtoiuGxQ==")
-        /** Worker'da APP_KEY secret'ı tanımlıysa buraya aynısını yaz; yoksa boş bırak. */
+                                                                                          
         private val UPDATE_WORKER_KEY = sdeobf("DoGl3C15eN6/yeaxYS1KwLhqi2RZgiCxBqe36H3NrJIuP829TrLIF3kG1bo3iaPV9XCKvtcj5Q6l5z80QE4FVAYJrK07atKG5DI7iA==")
-        /** onCreate() içinde sigSha256() ile hesaplanıp buraya yazılır (bkz. aşağısı); APP_SEC
-         *  bunu native'e göndererek açılır. Dex'teki mod-kontrolü smali'den silinse bile burası
-         *  GERÇEK hesaplanan imzayı tutar, native tarafı yine de kendi karşılaştırmasını yapar. */
+                                                                                               
+                                                                                                
+                                                                                                   
         private var localSigCache: String = ""
         private val GITHUB_LATEST_API = sdeobf("PM0+LaTe5yHrgOGbOlAZz+W4fueh3GKJSerrpJG5WCFhLMQOivLC6pXekDuXsJR2iOicxgmTFZH8nY8CCU+yuzYIuxIWD/OPF4uhZNo2yudhMS3is+g8aDgRf/XZZyjun2XU")
 
-        // ───────── Modlamaya karşı koruma ─────────
-        // 1) Yerel imza kontrolü: APK başka bir anahtarla yeniden imzalanmışsa (modlanmışsa) SHA-256 değişir.
-        // 2) Uzak kapatma anahtarı: GitHub Pages'teki küçük JSON dosyası "enabled":false derse,
-        //    APK güncellemesi yapmadan, mevcut kurulumları uzaktan kapatabilirsiniz (ör. sızan bir sürümü iptal etmek için).
-        /** Resmi imzanızın SHA-256'sı (keytool/apk imza bilgisinden alındı). Kolon yok, büyük harf. */
+                                                     
+                                                                                                              
+                                                                                                
+                                                                                                                             
+                                                                                                       
         private val EXPECTED_SIG_SHA256 = sdeobf("TxmzIJG59Ex9hRjuLS/VMHxoS3bsgveHZrn++SDrOgKtVy4A6K6AxHkg/DruQxuo3a/0eoPblshnnBTZh2zhf07dH/PkumJiPocOul8nWVjG8gdsEl44UjL0O5Q=")
-        /** GitHub Pages'teki kapatma anahtarı dosyası: {"enabled":true} ya da ayrıca {"sig":["<SHA256>",...]} ile
-         *  ek/alternatif imzalara da izin verebilirsiniz. Dosya yoksa/ağ hatasında uygulama normal açılır (kilitlenmez). */
+                                                                                                                  
+                                                                                                                            
         private val INTEGRITY_URL = sdeobf("zE7oMOCAZWNukbeDTn80qebhywPewUFGlvaaJaL3UhtQFAzXLXRBjt7kumetfafExx6CCuyjleCrf+GeOp9WEw4UjsDiRTo3M3szuRFTFLKFIqw=")
-        /** Şifreli sayfa blob'u (Pages'te düz HTML yok) ve anahtar adresi (Worker /pk). */
+                                                                                           
         private val BLOB_URL = REMOTE_URL + ".dat"
-        /** Ek Worker adresleri (başka Cloudflare hesaplarındaki AYNI kod). Her biri sdeobf("...") ile eklenir;
-         *  şifreli metni tools/obf_url.py üretir. Boşsa yalnızca ana Worker kullanılır. */
+                                                                                                               
+                                                                                           
         private val EXTRA_WORKER_URLS: List<String> = listOf(
-            sdeobf("4EAGXdEB2EUAgIlaSICYEpOyPlQSq6XNouBQPG1djCNQiFxLaGZVb/scRm5GdmW9MxbrFoS+P4C1hhr7dg=="),   // https://gncel2.umittv.workers.dev
-            sdeobf("Dx9/Jt3QkexVczl321v7M7ubYgGcpGqjo5PN8OOl30lsi5uIpkdtduoecmF+orx/mot6eCbZ5HBvFUs8Jkw7VsioxklNQDg="),   // https://gncel3.umitmodpremiumtr.workers.dev
-            sdeobf("zl+ejeiOJ9gGZBfPkKF51mb7DpLPqYzHhofWe7r/pENVGZmtlqfLd4LSV0U015pc/eJAWLJZTU+YTB6te4c1nSg="),   // https://gncel4.sadecenjoy.workers.dev
-            sdeobf("wjIVtxrwDAYdE/UXF14Rd7l1KFuCbOFkCuid09bgAMVvZyy3DWdqn3cElrzX3LLH0Souhv05NzdKOVb7nQpBxMsfEFDZ"),   // https://gncel5.goldtowerumit1.workers.dev
+            sdeobf("4EAGXdEB2EUAgIlaSICYEpOyPlQSq6XNouBQPG1djCNQiFxLaGZVb/scRm5GdmW9MxbrFoS+P4C1hhr7dg=="),                                       
+            sdeobf("Dx9/Jt3QkexVczl321v7M7ubYgGcpGqjo5PN8OOl30lsi5uIpkdtduoecmF+orx/mot6eCbZ5HBvFUs8Jkw7VsioxklNQDg="),                                                 
+            sdeobf("zl+ejeiOJ9gGZBfPkKF51mb7DpLPqYzHhofWe7r/pENVGZmtlqfLd4LSV0U015pc/eJAWLJZTU+YTB6te4c1nSg="),                                           
+            sdeobf("wjIVtxrwDAYdE/UXF14Rd7l1KFuCbOFkCuid09bgAMVvZyy3DWdqn3cElrzX3LLH0Souhv05NzdKOVb7nQpBxMsfEFDZ"),                                               
         )
-        /** Tüm Worker adresleri; her süreçte rastgele sıralanır (yük dağılır), hata olursa sıradakine geçilir. */
+                                                                                                                  
         private val WORKER_URLS: List<String> by lazy {
             (listOf(UPDATE_WORKER_URL) + EXTRA_WORKER_URLS).map { it.trim().trimEnd('/') }.filter { it.isNotEmpty() }.distinct().shuffled()
         }
         private val KEY_URLS: List<String> by lazy { WORKER_URLS.map { "$it/pk" } }
-        /** İstek imzası için gizli (CI secret'ı APP_HMAC_SECRET; kaynak kodda yok, APK'da XOR'lu). */
+                                                                                                      
         private val APP_SEC: String by lazy {
             if (BuildConfig.APP_SEC.isBlank()) "" else NativeGuard.unlockSecret(localSigCache, EXPECTED_SIG_SHA256, BuildConfig.APP_SEC, OBF_KEY)
         }
-        /** true: açılışta şifreli sayfa önce yerel önbellekten verilir, güncelleme arka planda indirilir (yeni sürüm bir sonraki açılışta gelir). */
+                                                                                                                                                     
         private const val PAGE_CACHE_FIRST = true
         private const val REQ_INSTALL_SRC = 4104
-        /** true: sayfadaki "harici oynatıcı" butonu uygulamanın kendi ExoPlayer oynatıcısını açar. false: eski gibi sistem seçicisi. */
+                                                                                                                                        
         private const val USE_BUILTIN_PLAYER = true
-        /** ESKİ yöntem: yayını ayrı bir ExoPlayer EKRANINDA açan kanca. Artık kapalı; ana motor sayfanın kendi video
-         *  alanındaki ExoPlayer'dır (NativeVideo + sayfadaki umit_native_video.js köprüsü, bkz. VideoBridge). */
+                                                                                                                     
+                                                                                                                 
         private const val NATIVE_MAIN_PLAYER = false
-        /** Sayfa hangi sürüm olursa olsun (eski/önbellekteki dahil) WebView'in video.requestPictureInPicture()
-         *  çağrısı yerel Android PiP'ye yönlendirilir. Video ExoPlayer'da çizildiği için WebView PiP'si zaten çalışamaz. */
+                                                                                                               
+                                                                                                                            
         private val PIP_SHIM_JS = """(function(){
 var U=window.UmitVideo;if(!U||typeof U.enterPip!=='function')return;
 function go(){try{return !!U.enterPip();}catch(e){return false;}}
@@ -303,26 +303,26 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
     @Volatile private var pageTask: FutureTask<ByteArray?>? = null
     @Volatile private var pageLoading = false
     private lateinit var root: FrameLayout
-    /** Açılış anında (WebView ilk kareyi çizene kadar) gösterilen logo; siyah ekran beklemesini kısaltır. */
+                                                                                                             
     private var launchSplash: View? = null
     private fun hideLaunchSplash(force: Boolean = false) {
-        // WebView'in ilk commit/finish olayı DOM'un ve ana arayüzün hazır olduğu anlamına gelmez.
-        // Normal açılışta splash yalnızca JavaScript pageReady() sinyali geldikten sonra kalkar.
-        // Erken TV yayınında ise ilk video karesi için mevcut force=true yolu korunur.
+                                                                                                  
+                                                                                                 
+                                                                                       
         if (!force && (!pageIsReady || (earlyActive && !earlyRevealed))) return
         val v = launchSplash ?: return
         launchSplash = null
         runCatching { v.animate().alpha(0f).setDuration(120).withEndAction { runCatching { root.removeView(v) } }.start() }
             .onFailure { runCatching { root.removeView(v) } }
     }
-    // ───────── v19.0 tanı ekranı ─────────
+                                            
     private val jsErrors = ArrayList<String>()
     @Volatile private var pageIsReady = false
     private var diagSeqIdx = 0
     private var diagSeqAt = 0L
     private val diagSeq = intArrayOf(KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_UP)
     private var diagShown = false
-    /** Arayüz açılmıyor/yavaşsa ekran görüntüsü alınabilsin: sürüm, WebView, RAM, son JS hataları. */
+                                                                                                      
     private fun showDiag() {
         if (isFinishing || isDestroyed) return
         val wv = runCatching {
@@ -341,7 +341,7 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
             "JS hataları:\n$err"
         runCatching { AlertDialog.Builder(this).setTitle("Tanı bilgisi (ekran görüntüsü al)").setMessage(msg).setPositiveButton("Kapat", null).show() }
     }
-    /** Gizli kumanda dizisi: SOL, SOL, SAĞ, SAĞ, YUKARI, YUKARI (6 sn içinde) → tanı ekranı. (MENU tuşu Mi Box'ta sistemi açtığı için kullanılmaz.) */
+                                                                                                                                                       
     private fun diagKey(e: KeyEvent) {
         if (e.action != KeyEvent.ACTION_DOWN || e.repeatCount != 0) return
         val now = SystemClock.uptimeMillis()
@@ -353,20 +353,20 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
         } else diagSeqIdx = if (e.keyCode == diagSeq[0]) { diagSeqAt = now; 1 } else 0
     }
 
-    // ───────── Erken başlatma ─────────
+                                         
     private var earlyActive = false
     private var earlyAdopted = false
-    private var earlyAdoptAt = 0L          // sayfa erken yayını devraldığı an
-    private var earlyUserKey = false       // erken modda kullanıcı kumandaya bastı mı
-    private val launchAt = android.os.SystemClock.elapsedRealtime()   // v19.12: açılış anı
-    @Volatile private var userKeyAt = 0L                             // v19.12: kullanıcının ilk gerçek tuş basışı
+    private var earlyAdoptAt = 0L                                             
+    private var earlyUserKey = false                                                  
+    private val launchAt = android.os.SystemClock.elapsedRealtime()                        
+    @Volatile private var userKeyAt = 0L                                                                          
     private var earlyRevealed = false
-    private var earlyFirstFrame = false   // 26.8: native video ilk karesini çizdi (sayfayı AÇMADAN yalnızca açılış logosu kalkar)
+    private var earlyFirstFrame = false                                                                                           
     private var earlySafetyPosted = false
     private var earlyUrl = ""
     private fun earlyStart() {
-        // Uydu alıcısı davranışı: son canlı kanal native oynatıcıda hemen başlatılır.
-        // WebView aynı anda yüklenir; kanal açılmazsa arayüz en geç 8 sn içinde görünür.
+                                                                                      
+                                                                                         
         try {
             if (this::class != MainActivity::class || !onTvDevice) return
             if (extractExternalQuery(intent) != null) return
@@ -380,7 +380,7 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
                 return
             }
             earlyUrl = url
-            // Hızlı kanal listesi yalnızca canlı yayında gerekli; VOD açılışında gereksiz dosya okuması yapma.
+                                                                                                               
             val earlyVod = sp.getBoolean("el_vod", false)
             if (!earlyVod) qLoadAsync(url)
             earlyActive = true
@@ -389,27 +389,27 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
             earlySafetyPosted = true
             earlyFirstFrame = false
             earlyCssOn = false
-            // WebView'i gizlemek yerine native yayın arkada hazırlanır; ilk kare gelince
-            // splash kalkar. Sayfa aynı URL'yi isterse VideoBridge mevcut player'ı devralır.
-            // 26.8: İlk video karesinde sayfayı (WebView) AÇMA. Eskiden burada earlyReveal() çağrılıyordu:
-            // sayfa henüz yarım yüklenmişken (tema renkli eski banner, normal kanal listesi düzeni, siyah ekran)
-            // görünür oluyordu. Artık yalnızca açılış logosu kalkar; video tam ekranda oynar ve sayfa,
-            // tam ekran düzeni + tam genişlik kanal bandı hazır olunca pageReady() ile açılır.
+                                                                                         
+                                                                                             
+                                                                                                           
+                                                                                                                 
+                                                                                                       
+                                                                                               
             nv.onFirstFrameCb = {
                 uiHandler.post {
                     earlyFirstFrame = true
                     hideLaunchSplash(true)
                 }
             }
-            // Film/dizi ise kaydedilen konumdan başlar (uydu alıcısı gibi: kaldığın yerden anında).
+                                                                                                    
             val earlyPos = if (earlyVod) sp.getLong("el_pos", 0L).coerceAtLeast(0L) else 0L
             nv.load(url, sp.getString("el_ua", "") ?: "", sp.getString("el_ref", "") ?: "", earlyPos, true, sp.getString("el_kind", "") ?: "")
             nv.earlyShow()
             runCatching { web.requestFocus() }
-            // Yayın/çözüm sunucusu yanıt vermiyorsa uygulamayı karartma: 8 sn sonra
-            // arayüzü göster, native yükleme arkada devam etsin.
-            // Video 8 sn içinde ilk kareyi çizmezse arayüzü göster (karartma yok). İlk kare geldiyse sayfa
-            // pageReady() deyince açılır; sayfa hiç hazır demezse 25 sn'lik uzun güvenlik ağı devreye girer.
+                                                                                    
+                                                                 
+                                                                                                           
+                                                                                                             
             uiHandler.postDelayed({
                 if (earlyActive && !earlyRevealed && !earlyFirstFrame && !isFinishing && !isDestroyed) earlyReveal()
             }, 8_000L)
@@ -430,9 +430,9 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
     private fun injectEarlyCss() {
         if (earlyActive && !earlyRevealed) { earlyCssOn = true; web.evaluateJavascript(EARLY_CSS_JS, null) }
     }
-    // ───────── Yerel hızlı kanal çubuğu: sayfa hazır olana kadar (TV, erken başlatma) ─────────
-    // Sayfa 3-10 sn'de hazır olabilir; bu sürede kumanda artık boş WebView'i açmak yerine yerel zapping/liste çalıştırır.
-    // Kanal listesi sayfadan bir kez (umitNativeChPush) alınıp filesDir/ch.json'a yazılır.
+                                                                                                 
+                                                                                                                          
+                                                                                           
     private class QCh(val n: String, val o: String, val u: String, val a: String, val r: String)
     private var qList: List<QCh> = emptyList()
     private var qIdx = -1
@@ -495,7 +495,7 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
             .remove("el_vod").remove("el_pos").apply()
         nv.load(c.u, c.a, c.r, 0L, true, "")
         qShowLabel("${i + 1}  ${c.n}")
-        // Sayfa seçimi alamazsa (30 sn) yerel yönlendirme kilidi kalkar.
+                                                                         
         uiHandler.postDelayed({ qZapRaw = null }, 45_000L)
     }
 
@@ -547,7 +547,7 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
         if (qSel < lv.firstVisiblePosition + 1 || qSel > lv.lastVisiblePosition - 1) lv.setSelection(maxOf(0, qSel - 4))
     }
 
-    /** Erken evrede kumanda: yukarı/aşağı = kanal, OK = liste. true = tuş yerel olarak işlendi. */
+                                                                                                   
     private fun qHandleKey(e: KeyEvent): Boolean {
         if (qList.isEmpty()) return false
         val down = e.action == KeyEvent.ACTION_DOWN
@@ -590,18 +590,18 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
         hideLaunchSplash(true)
         web.evaluateJavascript("(function(){try{var e=document.getElementById('umit-early');if(e)e.remove();}catch(x){}})()", null)
         web.alpha = 1f
-        web.requestFocus()   // kumanda tuşları kesin sayfaya gitsin
+        web.requestFocus()                                          
         qCloseList()
         qZapRaw?.let { raw ->
-            // Yerelde kanal değiştirildi: sayfa kendi son kanalını değil, şu an izlenen kanalı seçsin.
+                                                                                                       
             web.evaluateJavascript("(function(){try{window.umitPlayByUrl&&umitPlayByUrl(" + JSONObject.quote(raw) + ");}catch(e){}})()", null)
         }
-        // Sayfa hazır olsa bile kanal listesi / üyelik denetimi arka planda yükleniyor olabilir.
-        // Erken başlatılan son yayını yalnızca "henüz devralınmadı" diye durdurma:
-        // bu, açılıştan birkaç saniye sonra siyah ekran ve yayın kesilmesine yol açıyordu.
-        // Sayfa farklı bir kanal seçtiğinde VideoBridge.load() zaten yeni yayını yükleyerek
-        // mevcut yayını değiştirecektir. Aynı kanal istendiğinde ise earlyHealthy() ile
-        // mevcut ExoPlayer örneği korunur.
+                                                                                                 
+                                                                                   
+                                                                                           
+                                                                                            
+                                                                                        
+                                           
     }
 
     protected lateinit var nv: NativeVideo
@@ -609,18 +609,18 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
     private var customView: View? = null
     private var customCb: WebChromeClient.CustomViewCallback? = null
 
-    // dosya seçici
+                   
     private var fileCb: ValueCallback<Array<Uri>>? = null
 
-    // mikrofon
+               
     private var pendingPermReq: PermissionRequest? = null
     private var pendingSpeech: (() -> Unit)? = null
     private var recognizer: SpeechRecognizer? = null
     private var recGen = 0
-    private var startToken = 0            // gecikmeli başlatmaları iptal etmek için
-    private var lastRecDestroyAt = 0L     // son recognizer.destroy() zamanı (SystemClock.uptimeMillis)
-    // v14.5: tek tanıyıcıyı canlı tut. Her komuttan sonra destroy()+yeniden create() döngüsü bu kutuda 3. oturumda
-    // ses servisini kilitliyordu. Biten oturumun tanıyıcısı yok edilmeden "park edilir", sonraki komutta yeniden kullanılır.
+    private var startToken = 0                                                      
+    private var lastRecDestroyAt = 0L                                                                  
+                                                                                                                   
+                                                                                                                             
     private var keepRec: SpeechRecognizer? = null
     private val keepIdleRunnable = Runnable { destroyParked("boşta 60 sn") }
     private fun destroyParked(why: String) {
@@ -634,7 +634,7 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
     }
     private fun parkRecognizer(r: SpeechRecognizer, gen: Int) {
         if (gen != recGen || recognizer !== r) return
-        if (silentFails >= 2) { destroyRecognizer(sessionEnded = true); return }   // ses gelmiyorsa tam sıfırlama
+        if (silentFails >= 2) { destroyRecognizer(sessionEnded = true); return }                                  
         recGen++; startToken++; sessLive = false; recognizer = null
         runCatching { r.setRecognitionListener(noopRecListener) }
         destroyParked("yenisi park edildi")
@@ -642,19 +642,19 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
         uiHandler.postDelayed(keepIdleRunnable, 60_000L)
         slog("tanıyıcı park edildi (yok edilmedi)")
     }
-    @Volatile private var sessLive = false  // v13.8: sonuç/hata gelmiş (bitmiş) oturuma stopListening() gönderilmesin
+    @Volatile private var sessLive = false                                                                            
 
-    /** v13.8: cihazdaki ses tanıma servisleri (Google önce). Varsayılan servis üst üste sessiz kalırsa sırayla diğerleri denenir. */
+                                                                                                                                     
     private fun recServices(): List<android.content.ComponentName> = runCatching {
         packageManager.queryIntentServices(Intent(android.speech.RecognitionService.SERVICE_INTERFACE), 0)
             .mapNotNull { ri -> ri.serviceInfo?.let { android.content.ComponentName(it.packageName, it.name) } }
-            // v14.4: Katniss (Google TV arama/Asistan) kumanda mikrofonunun sahibi; üçüncü taraf olarak ona bağlanmak
-            // kutuda mikrofon yolunu kilitleyip Asistan/YouTube'u da susturuyordu (yeniden başlatana kadar). Rotasyondan çıkarıldı.
+                                                                                                                      
+                                                                                                                                    
             .filter { !it.packageName.contains("katniss") && !it.className.contains("tvsearch", ignoreCase = true) }
             .sortedByDescending { it.packageName.startsWith("com.google.") }
     }.getOrDefault(emptyList())
 
-    // direksiyon tuşları
+                         
     private var mediaSession: MediaSession? = null
     private var lastZap = 0L
     private var btnReceiverOn = false
@@ -663,7 +663,7 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
         ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
     )
 
-    /** Uygulamayı imzalayan sertifikanın SHA-256'sı (kolonsuz, büyük harf). API 28+ ve eski cihazlar için ayrı yol. */
+                                                                                                                       
     @Suppress("DEPRECATION")
     private fun sigSha256(): String = try {
         val sig = if (Build.VERSION.SDK_INT >= 28) {
@@ -679,7 +679,7 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
         digest.joinToString("") { "%02X".format(it) }
     } catch (e: Exception) { "" }
 
-    /** Modlanmış/sahte kopya tespit edilince: hiçbir sayfa/köprü yüklenmeden boş ekranda uyarı gösterilir. */
+                                                                                                              
     private fun showModBlockedScreen(msg: String = "Bu uygulama modlanmış olduğu için çalışmamaktadır.") {
         val tv = android.widget.TextView(this).apply {
             text = msg
@@ -695,9 +695,9 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
         setContentView(layout)
     }
 
-    /** GitHub Pages'teki kapatma anahtarını kontrol eder. Uygulama zaten normal açılmışken arka planda çalışır;
-     *  "enabled":false ya da imza izin verilenler listesinde değilse ekranı boşaltıp uyarı gösterir.
-     *  Ağ hatası/dosya yoksa SESSİZCE geçilir (kullanıcı ağ sorununda kilitlenmesin). */
+                                                                                                                
+                                                                                                     
+                                                                                         
     private fun checkRemoteKillSwitch(localSig: String) {
         Thread {
             try {
@@ -720,7 +720,7 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
                 if (!enabled) runOnUiThread { showModBlockedScreen("Bu sürüm geçici olarak devre dışı bırakıldı. Lütfen uygulamayı güncelleyin veya daha sonra tekrar deneyin.") }
                 else if (!sigOk) runOnUiThread { showModBlockedScreen() }
             } catch (e: Exception) {
-                // ağ yok / JSON bozuk / dosya yok: sessizce geç, uygulamayı kilitleme
+                                                                                      
             }
         }.start()
     }
@@ -729,40 +729,40 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
     @Suppress("DEPRECATION")
     override fun onCreate(b: Bundle?) {
         super.onCreate(b)
-        // Kumandanın fiziksel ses +/- tuşlarını uygulama içi slider'dan bağımsız olarak
-        // Android cihazın medya sesine bağla. ExoPlayer ve WebView sesi STREAM_MUSIC üzerinden ölçeklenir.
+                                                                                        
+                                                                                                           
         setVolumeControlStream(android.media.AudioManager.STREAM_MUSIC)
-        // 20.2: açılışta sistem sesini yükseltme kaldırıldı; ses, kullanıcının TV/alıcıda ayarladığı seviyede kalır.
-        // Modlamaya karşı 1. kat: yerel imza kontrolü (anında, ağ gerekmez). Uyuşmazsa hiçbir şey yüklenmeden çıkılır.
-        // Karşılaştırmanın kendisi artık native'de (NativeGuard.sigOk) — dex'teki bu "if" satırı
-        // silinse/atlatılsa bile localSigCache GERÇEK değeri taşır, REL_TOKEN/APP_SEC native'den
-        // yine de boş döner (bkz. NativeGuard.unlockSecret), yani uygulama işlevsiz kalır.
+                                                                                                                     
+                                                                                                                       
+                                                                                                 
+                                                                                                 
+                                                                                           
         val localSig = sigSha256()
         localSigCache = localSig
         if (localSig.isEmpty() || !NativeGuard.sigOk(localSig, EXPECTED_SIG_SHA256)) { showModBlockedScreen(); return }
-        // Modlamaya karşı 2. kat: uzak kapatma anahtarı (arka planda; sonuç gelene kadar uygulama normal açılmaya devam eder).
+                                                                                                                               
         checkRemoteKillSwitch(localSig)
-        // Şifreli sayfayı (önbellekten) HEMEN çözmeye başla: WebView/ExoPlayer katmanları kurulurken paralel çalışır.
+                                                                                                                      
         pageTask = newPageTask()
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         root = FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
-        web = SlopWebView(this).apply { setBackgroundColor(Color.TRANSPARENT); isFocusable = true }   // şeffaf: video arkadaki SurfaceView'den görünür
-        // v24 akıcılık: kumanda ile liste gezinirken gereksiz kaydırma çubuğu/overscroll çizimi ve renderer önceliği
+        web = SlopWebView(this).apply { setBackgroundColor(Color.TRANSPARENT); isFocusable = true }                                                    
+                                                                                                                     
         runCatching {
             web.overScrollMode = View.OVER_SCROLL_NEVER
             web.isVerticalScrollBarEnabled = false
             web.isHorizontalScrollBarEnabled = false
             if (Build.VERSION.SDK_INT >= 26) {
-                // Ön plandayken renderer'ı waived düşük önceliğine düşürme.
-                // Arka plana geçişte onStop() önceliği düşürür.
+                                                                            
+                                                                
                 web.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, false)
             }
         }
         root.addView(web, match)
-        nv = NativeVideo(this, root, web) { js -> web.evaluateJavascript(js, null) }   // WebView'in ALTINA video katmanı
-        gv = GridVideo(this, root, web) { js -> web.evaluateJavascript(js, null) }   // çoklu ekran kutuları (her biri ayrı ExoPlayer)
+        nv = NativeVideo(this, root, web) { js -> web.evaluateJavascript(js, null) }                                     
+        gv = GridVideo(this, root, web) { js -> web.evaluateJavascript(js, null) }                                                    
         setContentView(root)
-        // Anında logo: siyah ekran yerine, sayfa ilk kareyi çizene kadar görünür.
+                                                                                  
         launchSplash = FrameLayout(this).apply {
             setBackgroundColor(Color.BLACK)
             isClickable = false; isFocusable = false
@@ -772,10 +772,10 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
                 scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
             }, FrameLayout.LayoutParams(sz, sz, Gravity.CENTER))
         }.also { root.addView(it, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)) }
-        // Ana sayfa ilk görünür içeriği çizene kadar açılış ekranını koru.
-        // 6 saniyede splash'i kaldırmak, WebView hâlâ boşken siyah ekran bırakıyordu.
-        // 20 saniyede hâlâ içerik yoksa WebView'i çevrimdışı/yeniden dene ekranına al.
-        // Şifreli sayfa hâlâ indiriliyor/çözülüyorsa (yavaş ağ) çevrimdışı ekranına düşme; en çok 3 kez 15 sn daha bekle.
+                                                                           
+                                                                                      
+                                                                                       
+                                                                                                                          
         var bootWaits = 0
         lateinit var bootWatch: Runnable
         bootWatch = Runnable {
@@ -785,26 +785,26 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
             }
         }
         uiHandler.postDelayed(bootWatch, 20_000L)
-        // Arayüzü gizleyen erken kanal oynatımı devre dışı; ana sayfa önce açılır.
+                                                                                   
         uiHandler.post { earlyStart() }
 
         with(web.settings) {
-            // WebView önbelleğini açık tut; düşük cihazlarda gereksiz ön çizim/bellek yükü ekleme.
-            // JavaScript ve DOM depolama uygulamanın temel işlevleri için gereklidir.
+                                                                                                   
+                                                                                      
             javaScriptEnabled = true
             domStorageEnabled = true
             databaseEnabled = true
             mediaPlaybackRequiresUserGesture = false
             mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
-            allowFileAccess = true                    // yedek dosya gezgini akışı için bırakıldı (file: navigasyonu ayrıca engelli)
-            // Sayfa https'ten (bellekten) geliyor, file:// kökenli değil → CORS bu ayarlara bağlı değil. Kapalı tutulur.
+            allowFileAccess = true                                                                                                  
+                                                                                                                         
             allowFileAccessFromFileURLs = false
             allowUniversalAccessFromFileURLs = false
             javaScriptCanOpenWindowsAutomatically = true
             useWideViewPort = true
             loadWithOverviewMode = true
             cacheMode = WebSettings.LOAD_DEFAULT
-            // 24.7: Onvo gibi düşük RAM'li TV'lerde ekran dışı ön çizim ek bellek tutuyor (düşük bellekle öldürülme logları).
+                                                                                                                              
             if (Build.VERSION.SDK_INT >= 23) runCatching { @Suppress("DEPRECATION") setOffscreenPreRaster(false) }
         }
         CookieManager.getInstance().apply {
@@ -812,12 +812,12 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
             setAcceptThirdPartyCookies(web, true)
         }
 
-        // sayfadaki webkitSpeechRecognition → yerel SpeechRecognizer köprüsü (umit_native.js kullanır)
+                                                                                                       
         web.addJavascriptInterface(SpeechBridge(), "UmitNative")
-        // Mert Stream benzeri modüller için yerel güvenli depolama, indirme ve TV cihaz bilgisi.
+                                                                                                 
         companionBridge = NativeCompanionBridge(this, { trustedForBridge() }, { onTvDevice })
         web.addJavascriptInterface(companionBridge, "UmitCompanion")
-        // Üyelik sayfasından yalnızca kimlik/üyelik etiketi alınır; parola ve Firebase token'ı köprüye hiç verilmez.
+                                                                                                                     
         web.addJavascriptInterface(object {
             @JavascriptInterface
             fun setMemberIdentity(uid: String, username: String, memberPackage: String, status: String) {
@@ -835,10 +835,10 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
                 runCatching { CrashReporter.setMembershipVerification(this@MainActivity, state, detail, uid) }
             }
         }, "UmitCrash")
-        // Otomatik çökme raporu: önceki oturum beklenmedik bittiyse raporu kuyruğa alıp arka planda gönder.
+                                                                                                            
         CrashReporter.begin(this)
         CrashReporter.event(this, "activity_on_create", "MainActivity oluşturuldu")
-        // Uygulama süreci beklenmedik biçimde çökerse ayrıntılı raporu uygulama özel alanına senkron kaydet.
+                                                                                                             
         runCatching {
             val previous = Thread.getDefaultUncaughtExceptionHandler()
             Thread.setDefaultUncaughtExceptionHandler { thread, error ->
@@ -847,8 +847,8 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
                 previous?.uncaughtException(thread, error)
             }
         }
-        // 24.7: Süreç sistem tarafından öldürüldüyse (düşük bellek, yerel çökme, ANR) uygulama istisna yakalayamaz;
-        // bir sonraki açılışta Android'in kaydettiği önceki çıkış nedenini onvolog.txt'ye yaz.
+                                                                                                                    
+                                                                                               
         runCatching {
             if (Build.VERSION.SDK_INT >= 30) {
                 val am = getSystemService(android.app.ActivityManager::class.java)
@@ -864,21 +864,21 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
                 prefs.edit().putLong("exit_ts", maxTs).apply()
             }
         }
-        // sayfadaki <video>/hls.js/mpegts.js çağrılarını ExoPlayer'a çeviren köprü (umit_native_video.js kullanır)
+                                                                                                                   
         web.addJavascriptInterface(VideoBridge(), "UmitVideo")
-        // Cloudstream (.cs3) eklenti motoru köprüsü (cs/CsEngine + cs/CsBridge)
+                                                                                
         runCatching { com.umitm0d.tvizle.cs.CsEngine.init(this) }
         web.addJavascriptInterface(
             com.umitm0d.tvizle.cs.CsBridge({ trustedForBridge() }, { js -> runOnUiThread { runCatching { web.evaluateJavascript(js, null) } } }),
             "UmitCS")
         web.webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(v: WebView, req: WebResourceRequest): Boolean {
-                // (Not: bu istemci onCreate sonunda remoteClient() ile değiştirilir; aynı kurallar orada da uygulanır.)
+                                                                                                                        
                 val u = req.url.toString()
                 val launchOk = launchAllowed(req)
                 return when {
-                    u.startsWith("http://action_exit") -> { if (pageTrusted()) exitCompletely(); true }       // sayfanın çıkış sinyali
-                    u.startsWith("intent:") -> { if (launchOk && !tryBuiltinPlayer(u)) openIntent(u); true }             // harici oynatıcı (VLC/MX/Just Player)
+                    u.startsWith("http://action_exit") -> { if (pageTrusted()) exitCompletely(); true }                                
+                    u.startsWith("intent:") -> { if (launchOk && !tryBuiltinPlayer(u)) openIntent(u); true }                                                    
                     u.startsWith("file:") -> true
                     u.startsWith("http:") || u.startsWith("https:") ||
                         u.startsWith("blob:") || u.startsWith("data:") || u.startsWith("about:") -> false
@@ -888,10 +888,10 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
         }
         web.webChromeClient = object : WebChromeClient() {
             override fun onConsoleMessage(m: android.webkit.ConsoleMessage): Boolean {
-                // v19.0: sayfadaki JS hatalarını tanı ekranı için sakla (yalnızca ERROR, son 8)
+                                                                                                
                 val cm = m.message() ?: ""
                 val corsNoise = cm.startsWith("Access to fetch at") && cm.contains("blocked by CORS policy") &&
-                    Regex("\\.(jpe?g|png|webp|gif)(\\?|')", RegexOption.IGNORE_CASE).containsMatchIn(cm)   // 39.9: görsel CORS gürültüsü (sayfa proxy'ye düşüyor)
+                    Regex("\\.(jpe?g|png|webp|gif)(\\?|')", RegexOption.IGNORE_CASE).containsMatchIn(cm)                                                          
                 if (!corsNoise && m.messageLevel() == android.webkit.ConsoleMessage.MessageLevel.ERROR) {
                     val jsLine = (m.message() ?: "").take(500) + " @" + (m.sourceId() ?: "").takeLast(120) + ":" + m.lineNumber()
                     synchronized(jsErrors) {
@@ -916,16 +916,16 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
                 web.requestFocus()
             }
 
-            /** getUserMedia: mikrofon (sesli arama) ve kamera (kumanda QR tarama) istekleri */
+                                                                                               
             override fun onPermissionRequest(request: PermissionRequest) {
                 slog("web izin isteği: origin=${request.origin} kaynak=${request.resources.joinToString()} kamera=${hasCameraPerm()} mik=${hasAudioPerm()}")
-                // Kamera/mikrofon yalnızca kendi sayfamıza (https + umitm0d.github.io); başka site/iframe reddedilir.
+                                                                                                                      
                 if (!permOriginOk(request)) { slog("web izin reddedildi: origin uyuşmadı"); request.deny(); return }
                 val wantsAudio = request.resources.contains(PermissionRequest.RESOURCE_AUDIO_CAPTURE)
                 val wantsVideo = request.resources.contains(PermissionRequest.RESOURCE_VIDEO_CAPTURE)
                 if (!wantsAudio && !wantsVideo) { request.deny(); return }
                 if (!wantsVideo) {
-                    // yalnızca mikrofon: eski akış
+                                                   
                     if (hasAudioPerm()) {
                         request.grant(arrayOf(PermissionRequest.RESOURCE_AUDIO_CAPTURE))
                     } else {
@@ -948,7 +948,7 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
                 }
             }
 
-            /** <input type="file"> – yerel M3U/M3U8/TXT, altyazı, yedek dosyası vb. */
+                                                                                       
             override fun onShowFileChooser(
                 w: WebView, cb: ValueCallback<Array<Uri>>, params: FileChooserParams
             ): Boolean {
@@ -963,7 +963,7 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
                 try {
                     startActivityForResult(i, REQ_FILE)
                 } catch (e: Exception) {
-                    // Araç head unit'lerinde çoğu zaman sistem dosya seçici yok → yerleşik gezgin
+                                                                                                  
                     pickFileFallback()
                 }
                 return true
@@ -975,7 +975,7 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
         askOverlayOnce()
 
         WebView.setWebContentsDebuggingEnabled(false)
-        // pageTask onCreate başında başlatıldı (şifreli sayfa arka planda çözülür; WebView isteği bellekten karşılanır)
+                                                                                                                        
         web.webViewClient = remoteClient()
         web.loadUrl(REMOTE_URL)
         web.requestFocus()
@@ -983,8 +983,8 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
         onAssistIntent(intent)
     }
 
-    // ───────── Dış sesli komut (Gemini / Google Asistan / araç) ─────────
-    /** Asistan intent'inden kanal/komut metnini çıkarır: MEDIA_PLAY_FROM_SEARCH, SEARCH, umittv://play?q=... */
+                                                                           
+                                                                                                                
     protected fun extractExternalQuery(i: Intent?): String? {
         if (i == null) return null
         val q: String? = when (i.action) {
@@ -998,7 +998,7 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
         return q?.trim()?.takeIf { it.isNotEmpty() }
     }
 
-    /** Metni TV İzle sayfasındaki window.umitExternalVoice(...) fonksiyonuna verir; sayfa henüz hazır değilse (soğuk açılış) ~30 sn boyunca yeniden dener. */
+                                                                                                                                                              
     fun deliverExternalVoice(q: String) {
         if (!::web.isInitialized) return
         val quoted = org.json.JSONObject.quote(q)
@@ -1021,14 +1021,14 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
         onAssistIntent(i)
     }
 
-    // ───────── Güven sınırı yardımcıları ─────────
-    /** İzin (kamera/mikrofon) verilebilecek tek host: TRUSTED_PREFIX'in host'u (umitm0d.github.io). */
+                                                    
+                                                                                                       
     private val trustedHost: String by lazy { Uri.parse(TRUSTED_PREFIX).host ?: "" }
 
-    /** Şu an ekranda duran ana sayfa bize mi ait? (web.url üst çerçevenin adresidir.) */
+                                                                                         
     private fun pageTrusted(): Boolean = isTrustedUrl(web.url)
 
-    /** Uygulama içi YouTube ekranını açar; canlı yayını durdurur, PiP'i kapatır. UmitVideo ve UmitNative köprülerinden çağrılır. */
+                                                                                                                                    
     private fun openYoutubeScreen(): Boolean {
         suppressPip(3600000L)
         runOnUiThread {
@@ -1041,7 +1041,7 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
         return true
     }
 
-    /** JavaScript bridge çağrıları arka plan thread'inde gelir; WebView URL'sini UI thread'inde doğrula. */
+                                                                                                            
     private fun trustedForBridge(): Boolean {
         if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) return pageTrusted()
         val result = java.util.concurrent.atomic.AtomicBoolean(false)
@@ -1050,10 +1050,10 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
         return try { latch.await(1500, java.util.concurrent.TimeUnit.MILLISECONDS) && result.get() } catch (_: Exception) { false }
     }
 
-    /** PiP ve izinler için adresi yol önekiyle değil, HTTPS + tam host eşleşmesiyle doğrula.
-     * WebView yönlendirme, son slash veya sorgu parametresi nedeniyle URL yolu değişebilir;
-     * startsWith(REMOTE_URL) bu geçerli sayfaları yanlışlıkla reddediyordu. Host birebir
-     * karşılaştırıldığı için benzer/aldatıcı alan adları yine kabul edilmez. */
+                                                                                             
+                                                                                            
+                                                                                         
+                                                                                
     private fun isTrustedUrl(u: String?): Boolean {
         if (u.isNullOrBlank()) return false
         val uri = runCatching { Uri.parse(u) }.getOrNull() ?: return false
@@ -1066,19 +1066,19 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
         return host in allowedHosts
     }
 
-    /** Sayfadan gelen intent: yalnızca bilinen harici oynatıcı paketlerine (ya da paketsiz video açma) izin verilir. */
+                                                                                                                        
     private val EXTERNAL_PLAYER_PKGS = setOf(
         "org.videolan.vlc", "com.mxtech.videoplayer.ad", "com.mxtech.videoplayer.pro",
         "com.brouken.player", "is.xyz.mpv", "com.google.android.exoplayer2.demo"
     )
 
-    /** İzni isteyen çerçevenin origin'i güvenilir host mu? (iframe'in origin'i de buraya yansır.) */
+                                                                                                     
     private fun permOriginOk(r: PermissionRequest): Boolean {
         val o = r.origin ?: return false
         return o.scheme == "https" && o.host == trustedHost && trustedHost.isNotEmpty()
     }
 
-    /** intent:/özel şema başlatma: güvenilir sayfa serbest; üçüncü taraf sayfa ancak kullanıcı dokunuşuyla (tarayıcılardaki gibi). */
+                                                                                                                                      
     private fun launchAllowed(req: WebResourceRequest): Boolean =
         pageTrusted() || (Build.VERSION.SDK_INT >= 24 && req.hasGesture())
 
@@ -1088,21 +1088,21 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
         return FutureTask<ByteArray?> { SecurePage.load(app, BLOB_URL, KEY_URLS, APP_SEC, sig, cacheFirst, onUpdated = { onNewPageDownloaded() }) }.also { Thread(it, "UmitPageLoad").start() }
     }
 
-    /** Arka planda YENİ sürüm indirildi: açılıştan sonraki ilk dakikalarda sayfayı hemen yeni sürümle yeniden aç
-     *  (eskiden yeni sürüm ancak bir sonraki açılışta görünüyordu). Uzun süredir kullanımdaysa kullanıcıyı bölmez. */
+                                                                                                                 
+                                                                                                                      
     private fun onNewPageDownloaded() {
         uiHandler.post {
             if (isFinishing || isDestroyed) return@post
             val sinceLaunch = SystemClock.elapsedRealtime() - launchAt
             if (sinceLaunch > 120_000L) return@post
             runCatching {
-                pageTask = newPageTask(cacheFirst = true)   // önbellek artık taze blob'u tutuyor
+                pageTask = newPageTask(cacheFirst = true)                                        
                 web.loadUrl(REMOTE_URL)
             }
         }
     }
 
-    /** İlk açılışta hızlı yerel önbellek; kullanıcı sayfayı yenilediğinde önce sunucudaki yeni sürüm. */
+                                                                                                         
     private fun showOfflinePage(reason: String) {
         if (isFinishing || isDestroyed) return
         pageIsReady = true
@@ -1114,18 +1114,18 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
         }.onFailure {
             hideLaunchSplash(true)
         }
-        // Bazı eski WebView sürümleri data: belge için commit callback'i vermeyebiliyor.
+                                                                                         
         uiHandler.postDelayed({ if (launchSplash != null) hideLaunchSplash(true) }, 500L)
     }
 
-    /** Soğuk açılışın yerel zaman çizelgesi; kayıt onvolog.txt'ye gider. */
+                                                                            
     private fun bootPerf(stage: String, detail: String = "") {
         val elapsed = SystemClock.elapsedRealtime() - launchAt
         runCatching { companionBridge.appendVodLogRaw("BOOT_PERF stage=$stage elapsedMs=$elapsed $detail") }
         runCatching { CrashReporter.event(this, stage, "elapsedMs=$elapsed $detail") }
     }
 
-    /** HTML içindeki font URL'leri aynı origin altında kalır; istekler APK asset'lerinden karşılanır. */
+                                                                                                         
     private fun serveBundledFont(req: WebResourceRequest): WebResourceResponse? {
         val uri = req.url
         if (uri.host != Uri.parse(REMOTE_URL).host) return null
@@ -1141,10 +1141,10 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
         }.getOrNull()
     }
 
-    /** REMOTE_URL (ana sayfa) isteğini ağa göndermeden, çözülmüş HTML ile bellekten yanıtlar. */
+                                                                                                 
     private fun servePage(): WebResourceResponse {
-        // pageTask yalnızca ilk açılışta önbellekten çalışır. Sonraki ana sayfa isteği
-        // (yenileme/tekrar dene) güncel blob'u ağdan ister; ağ yoksa SecurePage eski cache'e döner.
+                                                                                       
+                                                                                                    
         val t = pageTask ?: newPageTask(cacheFirst = false)
         pageTask = null
         val waitStarted = SystemClock.elapsedRealtime()
@@ -1158,16 +1158,16 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
             WebResourceResponse("text/html", "UTF-8", 200, "OK", hdr, ByteArrayInputStream(OFFLINE_HTML.toByteArray(Charsets.UTF_8)))
     }
 
-    /** assets/umit_native.js: window.SpeechRecognition / webkitSpeechRecognition → yerel SpeechRecognizer köprüsü. */
+                                                                                                                      
     private val speechShim: String by lazy {
         runCatching { assets.open("umit_native.js").bufferedReader(Charsets.UTF_8).use { it.readText() } }.getOrDefault("")
     }
 
-    /** Sayfa `const VoiceSR = window.SpeechRecognition || window.webkitSpeechRecognition` ile köprüyü açılışta yakalar;
-     *  WebView'de ikisi de tanımsız olduğundan bu betik <head>'in başına, sayfa betiklerinden ÖNCE eklenir
-     *  (sayfa zaten kendi kopyasını taşıyorsa __umitSRShim bekçisi çift kurulumu engeller). */
-    /** 1 GB RAM'li Allwinner/TV Box cihazlarda Lite sınıflarını sayfanın ilk betiğinden ÖNCE uygula.
-     *  onPageFinished aşamasını beklemek, ağır arayüz betiklerinin optimizasyonsuz başlamasına neden oluyordu. */
+                                                                                                                        
+                                                                                                           
+                                                                                               
+                                                                                                     
+                                                                                                                  
     private fun lowEndTvBootstrap(): String {
         val lowEnd = runCatching { DevicePerformance.isLowEnd(this) }.getOrDefault(false)
         if (!lowEnd) return ""
@@ -1179,10 +1179,10 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
     }
 
     private fun withSpeechShim(src: ByteArray): ByteArray {
-        // Bu kod <head>'in ilk bölümüne yerleştirilir; sayfanın kendi ağır JS betiklerinden önce çalışır.
+                                                                                                          
         val shim = speechShim + lowEndTvBootstrap() + extraHeadScript()
         if (shim.isEmpty()) return src
-        val head = String(src, 0, minOf(src.size, 8192), Charsets.ISO_8859_1)   // 1 bayt = 1 karakter: indeksler birebir
+        val head = String(src, 0, minOf(src.size, 8192), Charsets.ISO_8859_1)                                            
         val m = Regex("<head[^>]*>", RegexOption.IGNORE_CASE).find(head) ?: return src
         val at = m.range.last + 1
         val ins = ("<script>" + shim.replace("</script", "<\\/script") + "</script>").toByteArray(Charsets.UTF_8)
@@ -1193,9 +1193,9 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
         return out
     }
 
-    /** Sayfa yüklenemezse önce WebView önbelleğini, o da yoksa 'çevrimdışı' sayfasını gösteren istemci. */
+                                                                                                           
     private fun remoteClient(): WebViewClient = object : WebViewClient() {
-        private var phase = 0 // 0: normal, 1: önbellekten deniyor, 2: çevrimdışı sayfası açık
+        private var phase = 0                                                                 
         private var mainDocGeneration = 0
         private var finishedGeneration = -1
         private fun isMainDocument(v: WebView, url: String?): Boolean =
@@ -1211,7 +1211,7 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
             return when {
                 u.startsWith("http://action_exit") -> { if (pageTrusted()) exitCompletely(); true }
                 u.startsWith("intent:") -> { if (launchOk && !tryBuiltinPlayer(u)) openIntent(u); true }
-                // Sayfa file:// açamaz (kayıtlar köprüden ExoPlayer'a gider); açılırsa dosya sistemi sızıntısı olur.
+                                                                                                                     
                 u.startsWith("file:") -> true
                 u.startsWith("http:") || u.startsWith("https:") ||
                     u.startsWith("blob:") || u.startsWith("data:") || u.startsWith("about:") -> false
@@ -1220,14 +1220,14 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
         }
         @Suppress("OVERRIDE_DEPRECATION")
         override fun onRenderProcessGone(v: WebView, detail: android.webkit.RenderProcessGoneDetail): Boolean {
-            // Düşük bellekli TV kutularında WebView renderer'ı sonlanırsa varsayılan davranış
-            // uygulama sürecini de düşürebilir. Kaybı tüket ve Activity'yi kontrollü yeniden kur.
+                                                                                              
+                                                                                                  
             slog("WebView renderer sonlandı: crashed=${detail.didCrash()}, priority=${detail.rendererPriorityAtExit()}")
             runCatching { companionBridge.appendVodLogRaw("NATIVE_RENDERER_GONE crashed=${detail.didCrash()} priority=${detail.rendererPriorityAtExit()} url=${v.url ?: ""}") }
             runCatching { CrashReporter.rendererGone(this@MainActivity, detail.didCrash(), detail.rendererPriorityAtExit(), v.url) }
             if (v === web && !isFinishing && !isDestroyed && !rendererRecoveryInProgress) {
-                // Renderer kaybı callback'i birden fazla kez gelebilir. Tek bir kurtarma akışı çalıştır.
-                // Eski Activity kapanmadan yeni WebView açılması düşük RAM'li TV Box'larda bellek çakışması yaratabilir.
+                                                                                                         
+                                                                                                                         
                 rendererRecoveryInProgress = true
                 val relaunch = Intent(applicationContext, this@MainActivity::class.java).apply {
                     action = intent.action
@@ -1267,7 +1267,7 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
         }
         override fun onPageFinished(v: WebView, url: String?) {
             super.onPageFinished(v, url)
-            // Alt çerçevelerin ve aynı navigasyonun yinelenen callback'lerinin ağır işleri tetiklemesini önle.
+                                                                                                               
             if (!isMainDocument(v, url)) return
             if (url != null && url.startsWith(REMOTE_URL)) {
                 if (finishedGeneration == mainDocGeneration) return
@@ -1275,24 +1275,24 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
             }
             bootPerf("page_finished", "url=${url ?: ""}")
             injectEarlyCss()
-            // 35.1: "Yenile" sonrası sayfa yeniden yüklenirken yerel oynatıcı sürüyorsa ses var/görüntü yok kalmasın
+                                                                                                                     
             runCatching { if (::nv.isInitialized) nv.ensureVideoOutput(2500L) }
-            // Eskiden burada 2,5 sn sonra arayüz zorla açılıyordu: sayfa kanal listesini hâlâ hazırlarken
-            // "YÜKLENİYOR" ekranı yayının üstüne çıkıyor ve TV box kasıyordu. Artık yalnızca sayfa pageReady
-            // derse açılır; bu sadece sayfa hiç hazır demezse devreye giren uzun güvenlik ağı.
+                                                                                                          
+                                                                                                             
+                                                                                               
             if (earlyActive && !earlyRevealed && !earlySafetyPosted) {
                 earlySafetyPosted = true
                 uiHandler.postDelayed({ earlyReveal() }, 25000)
             }
             if (onTvDevice && !diagShown) { diagShown = true; uiHandler.postDelayed({ if (!pageIsReady) showDiag() }, 45000) }
             hideLaunchSplash()
-            if (!onTvDevice) v.evaluateJavascript(PIP_SHIM_JS, null)   // TV'de PiP yok; güven denetimi enterPip() içinde yapılır
+            if (!onTvDevice) v.evaluateJavascript(PIP_SHIM_JS, null)                                                             
             if (onTvDevice && DevicePerformance.isLowEnd(this@MainActivity)) {
                 v.evaluateJavascript("(function(){window.__umitLowEnd=true;document.documentElement.classList.add('umit-lowend-tv','perf-lite','umit-vidlean','umit-hd-lean');})();", null)
             }
             if (NATIVE_MAIN_PLAYER && url != null && url.startsWith(REMOTE_URL)) v.evaluateJavascript(HOOK_JS, null)
             if (url != null && url.startsWith(REMOTE_URL)) {
-                // Native upload may finish before OR after page load. Poll only while a report is queued.
+                                                                                                          
                 fun deliverNativeReport(attempt: Int) {
                     runCatching {
                         val sentAt = CrashReporter.consumeLastSentAt(this@MainActivity)
@@ -1312,9 +1312,9 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
             if (!isMainDocument(v, url)) return
             bootPerf("page_started", "url=${url ?: ""}")
             injectEarlyCss()
-            if (!onTvDevice) v.evaluateJavascript(PIP_SHIM_JS, null)   // TV'de PiP yok; güven denetimi enterPip() içinde yapılır
+            if (!onTvDevice) v.evaluateJavascript(PIP_SHIM_JS, null)                                                             
             if (NATIVE_MAIN_PLAYER && url != null && url.startsWith(REMOTE_URL)) v.evaluateJavascript(HOOK_JS, null)
-            // Çevrimdışı sayfasından "Tekrar dene"ye basıldı: normal moda dön
+                                                                              
             if (phase == 2 && url == REMOTE_URL) {
                 phase = 0
                 v.settings.cacheMode = WebSettings.LOAD_DEFAULT
@@ -1335,9 +1335,9 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
         }
     }
 
-    // ─────────────────────────────────────────────────────────────
-    //  İzinler
-    // ─────────────────────────────────────────────────────────────
+                                                                    
+               
+                                                                    
     private fun hasAudioPerm(): Boolean =
         Build.VERSION.SDK_INT < 23 ||
             checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
@@ -1346,7 +1346,7 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
         Build.VERSION.SDK_INT < 23 ||
             checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
 
-    /** İstenen kaynaklardan, Android izni verilmiş olanları döndürür. */
+                                                                         
     private fun grantable(r: PermissionRequest): Array<String> = r.resources.filter {
         (it == PermissionRequest.RESOURCE_VIDEO_CAPTURE && hasCameraPerm()) ||
             (it == PermissionRequest.RESOURCE_AUDIO_CAPTURE && hasAudioPerm())
@@ -1357,14 +1357,14 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
             requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), REQ_AUDIO)
     }
 
-    /** 28.2: Araç girişi telefondaki arayüzü arka plandan başlatır; Android bunu yalnızca "diğer uygulamaların üzerinde göster"
-     *  izni olan uygulamalara bırakır. Telefonda (araç dışında) bir kez ayar sayfasını açar. */
+                                                                                                                                
+                                                                                                
     private fun askOverlayOnce() {
         if (carHosted || onTvDevice) return
         runCatching {
             if (android.provider.Settings.canDrawOverlays(this)) return
             val sp = getSharedPreferences("umittv", MODE_PRIVATE)
-            // 28.8: izin verilmeden araç tam ekran girişi siyah kalıyordu; tek seferlik değil, en çok 4 açılışta sor.
+                                                                                                                      
             val asked = sp.getInt("overlay_asked_n", 0)
             if (asked >= 4) return
             sp.edit().putInt("overlay_asked_n", asked + 1).apply()
@@ -1373,7 +1373,7 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
         }
     }
 
-    /** Mikrofon iznini ilk açılışta bir kez sor, sonra her açılışta rahatsız etme. */
+                                                                                      
     private fun askAudioOnce() {
         val sp = getSharedPreferences("umittv", MODE_PRIVATE)
         if (!hasAudioPerm() && !sp.getBoolean("audio_asked", false)) {
@@ -1410,18 +1410,18 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
         }
     }
 
-    // ─────────────────────────────────────────────────────────────
-    //  Ana oynatıcı: sayfadaki <video> ⇄ ExoPlayer köprüsü
-    // ─────────────────────────────────────────────────────────────
-    /** Sayfadaki umit_native_video.js bunu window.UmitVideo olarak görür. Tüm çağrılar ana iş parçacığına alınır
-     *  ve yalnızca REMOTE_URL sayfasından kabul edilir. */
+                                                                    
+                                                           
+                                                                    
+                                                                                                                 
+                                                           
     inner class VideoBridge {
         private fun trusted(): Boolean = isTrustedUrl(web.url)
         private fun ui(f: () -> Unit) = runOnUiThread { if (trusted()) f() }
 
         @JavascriptInterface
         fun load(url0: String, ua0: String, referer0: String, startMs: Double, autoplay: Boolean, kind: String) = ui {
-            // Cloudstream bağlantısıysa eklentinin istediği Referer / User-Agent'ı kullan
+                                                                                          
             val csMeta = com.umitm0d.tvizle.cs.CsEngine.metaFor(url0)
             val url = url0
             val referer = csMeta?.referer?.takeIf { it.isNotBlank() } ?: referer0
@@ -1432,19 +1432,19 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
                 else -> kind
             }
             if (url.startsWith("http://") || url.startsWith("https://") || (url.startsWith("file:///") && isRecFile(url))) {
-                // Kullanıcı yerelde kanal değiştirdiyse sayfanın eski "son kanal" yüklemesi bunu geri almasın (umitPlayByUrl eşitleyene kadar).
+                                                                                                                                                
                 if (qZapRaw != null && url != earlyUrl) return@ui
                 if (earlyActive && !earlyAdopted) {
                     earlyAdopted = true
                     earlyAdoptAt = android.os.SystemClock.elapsedRealtime()
-                    // sayfa, erken başlatılan kanalın aynısını istiyor: yeniden yükleme, yayını devral
+                                                                                                       
                     if (url == earlyUrl && nv.earlyHealthy()) { nv.resendInfo(); mirrorLoadToCar(url, ua, referer, startMs.toLong(), autoplay, sourceKind, csMeta); return@ui }
                 }
                 nv.load(url, ua, referer, startMs.toLong(), autoplay, sourceKind, csMeta)
             }
         }
 
-        /** Sayfa, her canlı kanal açılışında son kanalı bildirir (canlı değilse kayıt silinir). Bir sonraki açılışta erken başlatılır. */
+                                                                                                                                          
         @JavascriptInterface
         fun lastLive(url: String, ua: String, referer: String, kind: String, live: Boolean) = ui {
             if (qZapRaw != null && url != earlyUrl) return@ui
@@ -1456,7 +1456,7 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
             e.apply()
         }
 
-        /** Sayfa canlı kanal listesini (ad, ham url, çözülmüş url, ua, referer) yerel hızlı zapping için verir. */
+                                                                                                                   
         @JavascriptInterface
         fun chList(json: String) = ui {
             Thread {
@@ -1468,11 +1468,11 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
             }.start()
         }
 
-        /** Sayfa yerel olarak seçilen kanalı kendi durumuna aldı; sayfa yüklemelerini engelleyen kilit kalkar. */
+                                                                                                                  
         @JavascriptInterface
         fun qSynced() = ui { qZapRaw = null }
 
-        /** Sayfa, film/dizi bölümü açtığında bildirir (lastLive'dan SONRA çağrılır). Konum onPause'da yerelden kaydedilir. */
+                                                                                                                              
         @JavascriptInterface
         fun lastVod(url: String, ua: String, referer: String, kind: String, contentId: String) = ui {
             if (qZapRaw != null && url != earlyUrl) return@ui
@@ -1481,15 +1481,15 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
             val e = sp.edit()
             val oldId = sp.getString("el_vod_id", "") ?: ""
             val sameContent = contentId.isNotBlank() && oldId.isNotBlank() && contentId == oldId
-            // Çözücü her açılışta imzalı/farklı URL üretebilir. URL değişimi içerik değişimi değildir.
-            // Sabit içerik kimliği varsa yalnızca gerçekten başka film/bölümde konumu sıfırla.
+                                                                                                       
+                                                                                               
             val sameLegacyUrl = contentId.isBlank() && sp.getString("el_url", "") == url
             if (!sp.getBoolean("el_vod", false) || (!sameContent && !sameLegacyUrl)) e.putLong("el_pos", 0L)
             e.putString("el_url", url).putString("el_ua", ua).putString("el_ref", referer).putString("el_kind", kind)
                 .putString("el_vod_id", contentId).putBoolean("el_vod", true).apply()
         }
 
-        /** Android TV ana ekranı "Devam et" satırı (Watch Next). kind: "vod" | "live". Ağır iş arka planda; hata uygulamayı etkilemez. */
+                                                                                                                                          
         @JavascriptInterface
         fun watchNext(kind: String, title: String, subtitle: String, posterUrl: String, posMs: Double, durMs: Double) = ui {
             val ctx = applicationContext
@@ -1498,15 +1498,15 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
             }.start()
         }
 
-        /** Uygulama sürümü (ör. "13.6"); sayfa küçük bir sürüm etiketi göstermek için sorar. */
+                                                                                                
         @JavascriptInterface
         fun appVersion(): String = currentVersionName()
 
-        /** Yayının gerçek indirme hızı (Mbps; Wi-Fi/mobil/kablolu). Ölçüm yoksa -1. */
+                                                                                       
         @JavascriptInterface
         fun streamMbps(): Double = try { nv.measuredMbps() } catch (e: Throwable) { -1.0 }
 
-        /** Gerçek Wi-Fi bağlantı hızı (Mbps, Android WifiManager link hızı). Wi-Fi'ye bağlı değilse / okunamazsa -1. */
+                                                                                                                        
         @JavascriptInterface
         @Suppress("DEPRECATION")
         fun wifiMbps(): Int = try {
@@ -1520,11 +1520,11 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
             }
         } catch (e: Throwable) { -1 }
 
-        /** Sayfa <head> içinde sorar: erken başlatma sürüyorsa kendini yayının üstünde şeffaf/görünmez tutar (yükleme ekranı görünmez). */
+                                                                                                                                           
         @JavascriptInterface
         fun isEarly(): Boolean = earlyActive && !earlyRevealed
 
-        /** Sayfa ekrana hazır (yükleme ekranı kalktı, uygulama kabuğu çizildi): erken video üzerine sayfayı aç. */
+                                                                                                                   
         @JavascriptInterface
         fun pageReady() = ui {
             runCatching { getSharedPreferences("umittv", MODE_PRIVATE).edit().putBoolean("boot_ok", true).apply() }
@@ -1534,17 +1534,17 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
             if (earlyActive) earlyReveal() else hideLaunchSplash(true)
         }
 
-        /** file:/// yalnızca kayıt klasöründeki dosyalar için; köprüden rastgele yerel dosya açılamasın. */
+                                                                                                            
         private fun isRecFile(u: String): Boolean = try {
             val p = Uri.parse(u).path ?: return false
             java.io.File(p).canonicalPath.startsWith(recDir.canonicalPath + java.io.File.separator)
         } catch (e: Exception) { false }
 
-        // ── Canlı yayın kaydı (yerel): ExoPlayer'ın oynattığı adresi dosyaya indirir ──
+                                                                                         
         private val recDir by lazy { (getExternalFilesDir("kayitlar") ?: java.io.File(filesDir, "kayitlar")).also { it.mkdirs() } }
         private val rec by lazy { Recorder(recDir) { nv.recSource() } }
-        /** WebView.getUrl() yalnızca UI thread'inde güvenli; JS köprüsü ayrı thread'de çalıştığından
-         *  güven denetimi UI thread'inde yapılır (aksi halde kayıt başlatılamıyordu). */
+                                                                                                     
+                                                                                         
         private fun recOk(): Boolean {
             if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) return pageTrusted()
             val res = java.util.concurrent.atomic.AtomicBoolean(false)
@@ -1552,9 +1552,9 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
             runOnUiThread { try { res.set(pageTrusted()) } catch (_: Exception) {} finally { latch.countDown() } }
             return try { latch.await(1500, java.util.concurrent.TimeUnit.MILLISECONDS) && res.get() } catch (_: Exception) { false }
         }
-        // ── Yerel HTTP köprüsü: liste (M3U/EPG) adreslerini CORS/proxy olmadan doğrudan cihazdan çeker ──
-        // Sayfa httpFetch(id, url, ua, referer, timeoutMs) çağırır; sonuç hazır olunca window.__umitNF(id, status, len, err) tetiklenir,
-        // ardından gövde httpFetchChunk ile parça parça okunur ve httpFetchFree ile bellekten silinir.
+                                                                                                           
+                                                                                                                                         
+                                                                                                       
         private val nfStore = java.util.concurrent.ConcurrentHashMap<String, String>()
         private val NF_MAX_CHARS = 48 * 1024 * 1024
 
@@ -1595,7 +1595,7 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
                     }
                     var raw: ByteArray = bos.rawBuf()
                     var rawLen = bos.size()
-                    // .xml.gz / .m3u.gz gibi sıkıştırılmış dosyalar (Content-Encoding olmadan) burada açılır
+                                                                                                             
                     if (rawLen > 2 && raw[0] == 0x1f.toByte() && raw[1] == 0x8b.toByte()) {
                         val out = NfBuf()
                         java.util.zip.GZIPInputStream(java.io.ByteArrayInputStream(raw, 0, rawLen)).use { gz ->
@@ -1638,7 +1638,7 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
                     err = ((e.javaClass.simpleName) + ": " + (e.message ?: "")).take(200)
                 }
                 if (err == null) {
-                    while (nfStore.size >= 2) { val k = nfStore.keys.firstOrNull() ?: break; nfStore.remove(k) }   // 39.9: 6 büyük liste ~500 MB Java yığını tutabiliyordu (128 MB sınırı)
+                    while (nfStore.size >= 2) { val k = nfStore.keys.firstOrNull() ?: break; nfStore.remove(k) }                                                                           
                     nfStore[id] = text
                 }
                 val len = text.length
@@ -1664,7 +1664,7 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
         fun httpFetchFree(id: String) { nfStore.remove(id) }
 
         @JavascriptInterface fun recSupported(): Boolean = true
-        /** Başladıysa dosya adı, değilse boş metin döner. */
+                                                             
         @JavascriptInterface
         fun recStart(): String {
             if (!recOk()) return ""
@@ -1674,12 +1674,12 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
         }
         @JavascriptInterface fun recStop(): String = if (recOk()) rec.stop() else "{}"
         @JavascriptInterface fun recStat(): String = if (recOk()) rec.stat() else "{}"
-        /** Kayıt dosyasının file:/// adresi (yoksa boş). */
+                                                            
         @JavascriptInterface
         fun recUrl(name: String): String = if (!recOk()) "" else (rec.fileOf(name)?.let { Uri.fromFile(it).toString() } ?: "")
         @JavascriptInterface
         fun recDelete(name: String): Boolean = if (!recOk()) false else (rec.fileOf(name)?.delete() ?: true)
-        /** Kaydı İndirilenler klasörüne kopyalar. */
+                                                     
         @JavascriptInterface
         fun recExport(name: String): Boolean {
             if (!recOk()) return false
@@ -1700,14 +1700,14 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
                 true
             } catch (e: Exception) { false }
         }
-        // PiP doğrudan Android Activity üzerinden başlatılır. WebView JS köprüsü
-        // ayrı bir thread kullandığından UI thread sonucunu bekler ve hatayı saklar.
+                                                                                 
+                                                                                     
         @Volatile private var pipLastError: String = ""
 
         @JavascriptInterface
         fun pipSupported(): Boolean = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !onTvDevice
 
-        /** Sayfa, TV'de PiP düğmelerini/ayarlarını gizlemek ve PiP API'lerini kapatmak için kullanır. */
+                                                                                                         
         @JavascriptInterface
         fun isTvDevice(): Boolean = onTvDevice
 
@@ -1722,10 +1722,10 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
                 pipLastError = "Android 8.0 veya üzeri gerekli"
                 return false
             }
-            // Yalnızca uygulamanın ana sayfasına izin ver. URL sonundaki slash/query
-            // farklılıkları isTrustedUrl içinde host + HTTPS ile doğrulanır.
-            // DİKKAT: WebView.getUrl() yalnızca UI thread'inde güvenli. JS köprüsü ayrı thread'de çalıştığından
-            // güven denetimi de PiP çağrısı da UI thread'inde yapılır (otomatik PiP yolu zaten orada çalışıyor).
+                                                                                     
+                                                                             
+                                                                                                                
+                                                                                                                 
             val job = {
                 if (!pageTrusted()) {
                     pipLastError = "Güvenilir ÜmitTV sayfası algılanamadı: ${web.url ?: "URL yok"}"
@@ -1744,7 +1744,7 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
                 pipLastError = "PiP isteği çalıştırılamadı: ${e.javaClass.simpleName} ${e.message ?: ""}".take(180)
                 false
             }
-            // Sonucu her durumda yerel Toast ile göster (tek Toast; sayfa toast'ından bağımsız).
+                                                                                                 
             val msg = if (res) "PiP açıldı" else "PiP başarısız: " + pipLastError()
             runOnUiThread { android.widget.Toast.makeText(this@MainActivity, msg, android.widget.Toast.LENGTH_LONG).show() }
             return res
@@ -1752,16 +1752,16 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
 
         @JavascriptInterface
         fun setAutoPip(enabled: Boolean) {
-            autoPipEnabled = enabled   // web.url UI thread dışında okunamaz; yalnızca bool bayrağı
+            autoPipEnabled = enabled                                                               
         }
 
         @JavascriptInterface fun openYoutube(): Boolean = openYoutubeScreen()
-        /** HTML player shim: gerçek ExoPlayer durumunu döndürür. */
+                                                                    
         @JavascriptInterface fun isPlaying(): Boolean = nv.isPlayingForPip
-        /** 29.5: ses/görüntü senkron ayarı (ms, -1500..1500; pozitif = ses geride). Araç ve telefon ayrı saklanır. */
+                                                                                                                      
         @JavascriptInterface fun setAvDelay(ms: Int) { AvSync.set(this@MainActivity, ms) }
         @JavascriptInterface fun getAvDelay(): Int = AvSync.get(this@MainActivity)
-        /** 31.1: Ses ayarları ExoPlayer PCM hattında (UmitAudioFx): ekolayzer, kanal seviyesi, gece/normalize, seviye ölçümü. */
+                                                                                                                                 
         @JavascriptInterface fun fxSupported(): Boolean = true
         @JavascriptInterface fun fxSetEq(band: Int, db: Double) { UmitAudioFx.setEq(band, db.toFloat()) }
         @JavascriptInterface fun fxSetTrim(g: Double) { UmitAudioFx.setTrim(g.toFloat()) }
@@ -1770,7 +1770,7 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
         }
         @JavascriptInterface fun fxLevelDb(): Double = UmitAudioFx.levelNow().toDouble()
         @JavascriptInterface fun play() = ui { nv.play() }
-        /** Kullanıcı arayüzünden gelen pause komutu; açılış korumasına takılmaz. */
+                                                                                    
         @JavascriptInterface fun pauseUser() = ui { nv.pause() }
         @JavascriptInterface fun pause() = ui { nv.pause() }
         @JavascriptInterface fun seek(ms: Double) = ui { nv.seek(ms.toLong()) }
@@ -1788,10 +1788,10 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
         }
         @JavascriptInterface fun rate(r: Double) = ui { nv.rate(r) }
         @JavascriptInterface fun stop() = ui { nv.stop() }
-        // Donarak kanal geçişi ve ambient ışık (sayfa tarafı: umit-native-video betiği)
+                                                                                        
         @JavascriptInterface fun freezeBegin(): Boolean {
-            // JS, eski kare yakalama işleminin gerçekten başlatıldığını bilsin; başarısızsa
-            // HTML video/canvas yedeğine geçebilsin. SurfaceView işlemi UI thread'de yapılır.
+                                                                                            
+                                                                                              
             return try {
                 val task = FutureTask<Boolean> { if (trusted()) nv.freezeBegin() else false }
                 if (Looper.myLooper() == Looper.getMainLooper()) task.run() else runOnUiThread(task)
@@ -1801,7 +1801,7 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
         @JavascriptInterface fun freezeEnd(force: Boolean) = ui { nv.freezeEnd(force) }
         @JavascriptInterface fun sample(w: Int, h: Int) = ui { nv.sample(w, h) }
         @JavascriptInterface fun retry() = ui { nv.retry() }
-        /** Ekran yönü: "landscape" | "portrait" | "auto" (sayfadaki Döndür düğmesi). */
+                                                                                        
         @JavascriptInterface
         fun orient(mode: String) = ui {
             requestedOrientation = when (mode) {
@@ -1810,14 +1810,14 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
                 else -> android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
             }
         }
-        // ── Çoklu ekran (kutu başına ExoPlayer) ──
+                                                    
         @JavascriptInterface
         fun gLoad(i: Int, url: String, ua: String, referer: String, kind: String) = ui {
             if (url.startsWith("http://") || url.startsWith("https://")) { nv.gridBegin(); gv.load(i, url, ua, referer, kind) } else gv.reject(i, url)
         }
         @JavascriptInterface fun gStop(i: Int) = ui { gv.stop(i) }
         @JavascriptInterface fun gStopAll() = ui { gv.stopAll(); nv.gridEnd() }
-        /** Çoklu ekrandan çıkışta ana video yüzeyini tazele (sayfa __umitNvKick ile çağırır). */
+                                                                                                 
         @JavascriptInterface fun mainRecover() = ui { nv.recoverAfterGrid(true) }
         @JavascriptInterface fun gMute(i: Int, muted: Boolean) = ui { gv.mute(i, muted) }
         @JavascriptInterface
@@ -1832,29 +1832,29 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
             ui { nv.rect(x, y, w, h, iw, ih, show, fit) }
         @JavascriptInterface
         fun fx(c: Float, s: Float) = ui { nv.fx(c, s) }
-        /** Sayfa arka plan rengi ("rgb(r, g, b)"): video saydam deliğinin dışında kalan alan bu renkte görünsün. */
+                                                                                                                    
         @JavascriptInterface
         fun bg(css: String) = ui {
             val m = Regex("""rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)""").find(css)
             if (m != null) {
                 val r = m.groupValues[1].toInt(); val g = m.groupValues[2].toInt(); val b = m.groupValues[3].toInt()
                 val mx = maxOf(r, g, b); val mn = minOf(r, g, b)
-                // Parlak/canlı tema rengi (ör. Pembe) video katmanı gizliyken (kanal bağlanırken) tüm ekranı boyuyordu → siyah kal.
+                                                                                                                                    
                 nv.background(if (mx > 90 && mx - mn > 60) Color.BLACK else Color.rgb(r, g, b))
             }
         }
     }
 
-    // ─────────────────────────────────────────────────────────────
-    //  Sesli komut: JS ⇄ SpeechRecognizer köprüsü
-    // ─────────────────────────────────────────────────────────────
+                                                                    
+                                                  
+                                                                    
     inner class SpeechBridge {
         @JavascriptInterface
         fun startListening(lang: String, interim: Boolean, maxAlt: Int) {
             runOnUiThread {
                 val u = web.url
-                // Eskiden yalnızca startsWith(REMOTE_URL) bakılıyordu; yönlendirme/sorgu/son slash yüzünden
-                // sayfa reddedilince mikrofon HİÇBİR HATA vermeden sessizce açılmıyordu.
+                                                                                                            
+                                                                                         
                 val ok = u != null && (u.startsWith(REMOTE_URL) || isTrustedUrl(u))
                 if (!ok) {
                     slog("startListening reddedildi, url=$u")
@@ -1862,8 +1862,8 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
                     return@runOnUiThread
                 }
                 slog("WebView sesli komut isteği: lang=$lang tv=$onTvDevice izin=${hasAudioPerm()}")
-                // TV Box dosya yöneticilerinde Android/data görünmeyebildiği için her
-                // WebView mikrofon oturumunu otomatik olarak İndirilenler'e dışa aktar.
+                                                                                      
+                                                                                        
                 scheduleSpeechLogExport(18_000L)
                 try {
                     startSpeech(lang.ifBlank { "tr-TR" }, interim, maxAlt.coerceIn(1, 5))
@@ -1874,7 +1874,7 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
                 }
             }
         }
-        /** Kumanda panelindeki "QR Tara": WebView kamerası yerine Google'ın hazır kod tarayıcısı (kamera izni gerekmez). */
+                                                                                                                            
         @JavascriptInterface
         fun scanQr() {
             runOnUiThread {
@@ -1882,8 +1882,8 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
                 startQrScan()
             }
         }
-        /** "Desteklenmeyen Format > Cihazda Aç": Android'in kurulu harici oynatıcılarını seçtirir.
-         *  Uyumlu uygulama bulunamazsa ÜmitTV'nin Media3 oynatıcısına geri döner. */
+                                                                                                   
+                                                                                     
         @JavascriptInterface
         fun playNative(url: String, ua: String, referer: String) {
             runOnUiThread {
@@ -1959,13 +1959,13 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
                 }
             }
         }
-        /** Uygulama içi YouTube ekranını açar (UmitNative.openYoutube). */
+                                                                           
         @JavascriptInterface
         fun openYoutube(): Boolean = openYoutubeScreen()
-        /** APK güncelleme kartı açık/indiriliyor mu? Sayfa bu sırada kendi "yeni sürüm" bildirimini göstermez. */
+                                                                                                                  
         @JavascriptInterface
         fun apkUpdatePending(): Boolean = updArgs != null
-        /** APK güncelleme modu: "auto" (yeni sürümde modal + otomatik indirme) veya "manual" (modal yok, sürüm bilgisi 5 sn). */
+                                                                                                                                 
         @JavascriptInterface
         fun getUpdateMode(): String = this@MainActivity.updateMode()
         @JavascriptInterface
@@ -1991,10 +1991,10 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
                 val r = recognizer ?: return@runOnUiThread
                 if (!sessLive) { slog("stopListening yoksayıldı: oturum zaten bitti"); return@runOnUiThread }
                 val g = recGen
-                // Stop isteğini 800 ms ertelemek, bazı Android 10 TV kutularında
-                // AudioRecord oturumunu gereksiz yere açık tutuyor. Hemen gönder.
+                                                                                 
+                                                                                  
                 runCatching { r.stopListening() }.onFailure { slog("stopListening hata: ${it.javaClass.simpleName}") }
-                // Servis cevap vermezse oturumu kesin kapat ve JS tarafını da sonlandır.
+                                                                                         
                 uiHandler.postDelayed({
                     if (g == recGen && recognizer === r) {
                         slog("stopListening watchdog: zorla kapatıldı " + micDiag())
@@ -2012,7 +2012,7 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
         fun isAvailable(): Boolean = SpeechRecognizer.isRecognitionAvailable(this@MainActivity)
     }
 
-    /** Google Code Scanner (Play Hizmetleri): kendi kamera ekranını açar, WebView kamerasına/iznine bağlı değildir. */
+                                                                                                                       
     private fun startQrScan() {
         try {
             val opts = com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions.Builder()
@@ -2049,35 +2049,35 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
         override fun onEvent(t: Int, b: Bundle?) {}
     }
 
-    /** Tanıyıcıyı güvenli kapatır. Eski kod cancel()+destroy()'u aynı anda (hatta bazen geri çağrının içinden) çağırıyordu;
-     *  bu, Google ses servisinde "hayalet oturum" bırakıp mikrofonu kilitliyor, Asistan/YouTube da duymaz oluyordu
-     *  (TV box yeniden başlayana kadar). Artık: dinleyici sökülür → (oturum bitmediyse) cancel → destroy GECİKMELİ ve
-     *  geri çağrının dışında yapılır. */
+                                                                                                                            
+                                                                                                                   
+                                                                                                                      
+                                         
     private fun destroyRecognizer(sessionEnded: Boolean = false, immediate: Boolean = false) {
         recGen++
-        startToken++   // bekleyen (gecikmeli) bir başlatma varsa iptal et
+        startToken++                                                      
         sessLive = false
         val r = recognizer
         recognizer = null
         if (r == null) return
-        runCatching { r.setRecognitionListener(noopRecListener) }      // ölü oturumdan geri çağrı gelmesin
+        runCatching { r.setRecognitionListener(noopRecListener) }                                          
         if (!sessionEnded) runCatching { r.cancel() }
-        // cancel()'ın Google ses servisine ulaşması için destroy() HER ZAMAN geciktirilir. Eskiden immediate=true (başlangıçta, iptalde,
-        // arka plana geçişte) cancel()+destroy() art arda çağrılıyordu: servis oturumu kapatamayıp mikrofonu tutuyor, sonraki dinleme
-        // sessiz kalıyor, Asistan/YouTube da duymuyordu (TV box yeniden başlayana kadar). `immediate` parametresi artık yalnızca uyumluluk için duruyor.
-        val delay = if (sessionEnded) 450L else REC_DESTROY_DELAY_MS   // v19.7: 120→450, servis sesi bırakmadan destroy edilmesin
-        lastRecDestroyAt = SystemClock.uptimeMillis() + delay   // soğuma süresi gerçek destroy anından başlasın
+                                                                                                                                         
+                                                                                                                                      
+                                                                                                                                                         
+        val delay = if (sessionEnded) 450L else REC_DESTROY_DELAY_MS                                                              
+        lastRecDestroyAt = SystemClock.uptimeMillis() + delay                                                   
         uiHandler.postDelayed({
             runCatching { r.destroy() }
             slog("tanıyıcı yok edildi " + micDiag())
         }, delay)
     }
 
-    // ───────── v20.5: takılan ses servisini (Katniss) kurtarma ─────────
-    // Günlükte görülen tablo: Katniss birkaç komut çalışır, sonra bir oturum sonuçsuz biter ve ondan sonraki TÜM oturumlarda
-    // onRmsChanged hep -2.0 kalır (mikrofon yolu ölü), kendiliğinden düzelene / TV kutusu yeniden başlayana kadar.
-    // Tek ses tanıma servisi Katniss olduğundan alternatif servis yok; bu yüzden servisin süreci arka planda sonlandırılıp
-    // Android'in temiz bir süreçle yeniden başlatması sağlanır.
+                                                                          
+                                                                                                                             
+                                                                                                                   
+                                                                                                                           
+                                                                
     private var lastSvcKillAt = 0L
     private fun killVoiceServices(why: String) {
         lastSvcKillAt = SystemClock.uptimeMillis()
@@ -2091,12 +2091,12 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
     }
     private fun canKillVoiceServices() = lastSvcKillAt == 0L || SystemClock.uptimeMillis() - lastSvcKillAt > 15_000L
 
-    // ───────── Tanı / kurtarma yardımcıları ─────────
-    private var keyAt = 0L               // son asistan/ses tuşu basış zamanı (tuştan→mikrofon hazır gecikmesini ölçmek için)
-    private var silentFails = 0          // üst üste "hiç ses gelmeyen" oturum sayısı
+                                                       
+    private var keyAt = 0L                                                                                                   
+    private var silentFails = 0                                                      
     private var sessStartAt = 0L
 
-    /** Olay günlüğü: Android/data/com.umitm0d.tvizle/files/speech_log.txt (+ logcat etiketi UmitSpeech). */
+                                                                                                            
     private val speechLogExportTask = Runnable {
         if (!isDestroyed) exportSpeechLog(force = true, notify = false)
     }
@@ -2109,13 +2109,13 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
             if (f.length() > 100_000L) f.writeText("")
             f.appendText(java.text.SimpleDateFormat("MM-dd HH:mm:ss.SSS", java.util.Locale.US).format(java.util.Date()) + " " + msg + "\n")
         }.onFailure { android.util.Log.w("UmitSpeech", "özel günlük yazılamadı", it) }
-        // Her ses olayı sonrasında kısa debounce ile dışa aktar; sadece oturum bitişine güvenme.
+                                                                                                 
         scheduleSpeechLogExport(1_200L)
     }
 
     private var lastLogExport = 0L
 
-    /** Günlüğü ortak Downloads alanına yazar; MediaStore başarısızsa uygulama Downloads klasörüne düşer. */
+                                                                                                            
     private fun exportSpeechLog(force: Boolean = false, notify: Boolean = force) {
         val now = SystemClock.uptimeMillis()
         if (!force && lastLogExport != 0L && now - lastLogExport < 5_000L) return
@@ -2164,13 +2164,13 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
         }
     }
 
-    /** Olay günlüğü yazımı durulduktan sonra otomatik dışa aktarım. */
+                                                                       
     private fun scheduleSpeechLogExport(delayMs: Long = 700L) {
         uiHandler.removeCallbacks(speechLogExportTask)
         uiHandler.postDelayed(speechLogExportTask, delayMs.coerceAtLeast(0L))
     }
 
-    /** Mikrofon durumu özeti: giriş cihazları, aktif kayıt sayısı, sessize alınan kayıt, ses modu, mikrofon mute. */
+                                                                                                                     
     private fun micDiag(): String = try {
         val am = getSystemService(AUDIO_SERVICE) as android.media.AudioManager
         val ins = if (Build.VERSION.SDK_INT >= 23)
@@ -2184,7 +2184,7 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
         "giris=[$ins] aktifKayit=$act sessiz=$sil mod=${am.mode} micMute=${am.isMicrophoneMute}"
     } catch (e: Throwable) { "diag-hata" }
 
-    /** Başlamadan önce kendini onarım: sistem mikrofonu sessize alınmışsa aç, ses modu iletişimde takılı kaldıysa normale döndür. */
+                                                                                                                                     
     private fun prepareAudioForMic() {
         try {
             val am = getSystemService(AUDIO_SERVICE) as android.media.AudioManager
@@ -2192,7 +2192,7 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
             if (am.mode == android.media.AudioManager.MODE_IN_COMMUNICATION) { am.mode = android.media.AudioManager.MODE_NORMAL; slog("ses modu NORMAL'e döndürüldü") }
         } catch (e: Throwable) { }
         slog("hazırlık: tv=$onTvDevice izin=${hasAudioPerm()} tanıma=${SpeechRecognizer.isRecognitionAvailable(this)} servisler=${recServices().joinToString { it.flattenToShortString() }} " + micDiag())
-        try {   // v19.4 teşhis: varsayılan ses tanıma servisi + giriş cihazı adları (YouTube ile fark neden?)
+        try {                                                                                                 
             val svc = android.provider.Settings.Secure.getString(contentResolver, "voice_recognition_service")
             val am2 = getSystemService(AUDIO_SERVICE) as android.media.AudioManager
             val names = if (Build.VERSION.SDK_INT >= 23) am2.getDevices(android.media.AudioManager.GET_DEVICES_INPUTS).joinToString(";") { "${it.type}:${it.productName}" } else "?"
@@ -2200,11 +2200,11 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
         } catch (_: Throwable) {}
     }
 
-    /** Eski recognizer'ın servis bağlantısı kapanmadan yenisini açmak TV kutularında ERROR_CLIENT/BUSY veriyor
-     *  (2. / 3. denemede "dinlemiyor" gibi). Bu yüzden eskisini yok edip kısa bir bekleme süresiyle yenisini başlatırız. */
-    /** TV Box yedeği: APK 1.9.0.5 ile aynı Android sistem ses tanıma akışı.
-     * SpeechRecognizer servisi yoksa veya TV servisi boş/hatalı sonuç verirse
-     * Android/Leanback uyumlu tanıma arayüzü açılır; ses hiçbir Worker'a gönderilmez. */
+                                                                                                               
+                                                                                                                            
+                                                                            
+                                                                              
+                                                                                         
     private var speechIntentPending = false
     private fun launchSystemSpeechIntent(lang: String, maxAlt: Int, reason: String) {
         if (speechIntentPending || isFinishing || isDestroyed) return
@@ -2240,8 +2240,8 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
     }
 
     private fun startSpeech(lang: String, interim: Boolean, maxAlt: Int, attempt: Int = 0) {
-        // İzin kontrolü servis kontrolünden önce: bazı TV Box'larda SpeechRecognizer servisi yoktur,
-        // ama sistem RecognizerIntent yedeği kullanılabilir. İzin yoksa önce kullanıcıdan iste.
+                                                                                                     
+                                                                                                
         if (!hasAudioPerm()) {
             pendingSpeech = { startSpeech(lang, interim, maxAlt) }
             requestAudioPerm()
@@ -2258,8 +2258,8 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
         if (silentFails >= 2) slog("üst üste $silentFails sessiz oturum → tam sıfırlama")
         if (silentFails >= 2) destroyParked("tam sıfırlama")
         if (silentFails >= 2 && canKillVoiceServices()) killVoiceServices("üst üste $silentFails sessiz oturum")
-        // Boş recognizer için destroyRecognizer bekleme üretmez. Son gerçek destroy
-        // işleminden sonra yalnızca kısa servis-soğuma süresi korunur.
+                                                                                    
+                                                                       
         val hasParkedRecognizer = keepRec != null
         destroyRecognizer(immediate = true)
         val token = startToken
@@ -2273,24 +2273,24 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
         }
     }
 
-    /** 39.1: TV (Katniss) "konuşma algılandı ama sonuç boş (kod 7)" verirse sıradaki denemede istek varyantı değişir
-     *  (0 = sade istek, 1 = ara sonuçsuz + tek sonuç + bip yok, 2 = web arama modeli). Başarılı sonuçta sıfırlanır. */
+                                                                                                                     
+                                                                                                                       
     private var noMatchStreak = 0
     private var lastNoMatchAt = 0L
 
-    // TV Box ses tanıma yedeği artık Android'in sistem/Leanback arayüzüdür.
-    // Uygulama içi AudioRecord + Worker /stt yolu bilerek kaldırıldı.
+                                                                            
+                                                                      
 
     private fun beginSpeech(lang: String, interim: Boolean, maxAlt: Int, attempt: Int) {
         val gen = recGen
         if (noMatchStreak > 0 && SystemClock.uptimeMillis() - lastNoMatchAt > 90_000L) noMatchStreak = 0
         val variant = if (onTvDevice) noMatchStreak % 3 else 0
-        // TV Box'ta ilk denemeden itibaren varsayılan dışındaki kurulu tanıma servislerini de keşfet.
-        // Telefonda eski davranış korunur: iki sessiz oturumdan sonra alternatif servis rotasyonu.
-        // 39.3: TV'de de ilk oturum sistemin VARSAYILAN servisiyle başlar (36.x'te çalışan davranış). Açık bileşen seçimi kutularda boş/hatalı dönüyordu.
+                                                                                                      
+                                                                                                   
+                                                                                                                                                          
         val svcs = if (silentFails >= 2) recServices() else emptyList()
-        // Kotlin % negatif kalabilir: TV'de ilk oturum silentFails=0 iken (0-2)%n negatifti
-        // ve bazı kutularda tanıyıcı başlamadan IndexOutOfBoundsException oluşuyordu.
+                                                                                            
+                                                                                      
         val serviceIndex = if (silentFails >= 2) Math.floorMod(silentFails - 2, svcs.size.coerceAtLeast(1))
             else Math.floorMod(attempt, svcs.size.coerceAtLeast(1))
         val comp = svcs.getOrNull(serviceIndex)
@@ -2307,7 +2307,7 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
         var lastPartial: JSONArray? = null
         var ready = false
         var heard = false
-        var rmsMax = -100f            // oturum boyunca görülen en yüksek mikrofon seviyesi (dB); hiç değişmiyorsa mikrofondan ses gelmiyor demektir
+        var rmsMax = -100f                                                                                                                          
         sessStartAt = SystemClock.uptimeMillis()
         val tag = if (lang.length == 2) lang.lowercase() + "-" + lang.uppercase() else lang
         slog("oturum başladı attempt=$attempt lang=$lang locale=$tag maxAlt=${maxAlt.coerceIn(3, 5)} tv=$onTvDevice varyant=$variant")
@@ -2337,13 +2337,13 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
                 scheduleSpeechLogExport(500L)
                 if (a.length() > 0) { silentFails = 0; noMatchStreak = 0; jsSR("result", JSONObject().put("alts", a).put("final", true)) }
                 jsSR("end")
-                releaseRecognizer(r, gen)   // işi biten dinleyiciyi hemen kapat: arkada ikinci bir dinleyici kalmasın
+                releaseRecognizer(r, gen)                                                                             
             }
             override fun onError(e: Int) {
                 if (!live()) return
                 sessLive = false
                 slog("hata kodu=$e heard=$heard ready=$ready gotAny=$gotAny rmsMax=$rmsMax " + micDiag())
-                // 39.2: ara sonuç geldi ama son sonuç boş (kod 7): ara sonucu kesin sonuç say.
+                                                                                               
                 val p = lastPartial
                 if (p != null && e == SpeechRecognizer.ERROR_NO_MATCH) {
                     silentFails = 0; noMatchStreak = 0
@@ -2355,8 +2355,8 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
                     noMatchStreak++; lastNoMatchAt = SystemClock.uptimeMillis()
                     slog("boş sonuç (kod 7) → sonraki deneme varyantı=${noMatchStreak % 3}")
                 }
-                // TV Box'ta yerel servis boş/hatalı dönerse Worker yerine Android'in
-                // kendi tanıma arayüzüne geç. Bu, APK 1.9.0.5'teki sistem/Leanback yoludur.
+                                                                                     
+                                                                                            
                 if (onTvDevice && !gotAny && !speechIntentPending &&
                     (e == SpeechRecognizer.ERROR_NO_MATCH || e == SpeechRecognizer.ERROR_SPEECH_TIMEOUT ||
                         e == SpeechRecognizer.ERROR_AUDIO || e == SpeechRecognizer.ERROR_CLIENT ||
@@ -2368,7 +2368,7 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
                     return
                 }
                 scheduleSpeechLogExport(500L)
-                // v20.5: hiç ses gelmedi (rms hep -2) → Katniss mikrofon yolu takılmış. Süreci sıfırla, kullanıcıya hata göstermeden bir kez daha dene.
+                                                                                                                                                        
                 if (!heard && !gotAny && rmsMax <= -1.5f && attempt == 0 && canKillVoiceServices() &&
                     (e == SpeechRecognizer.ERROR_NO_MATCH || e == SpeechRecognizer.ERROR_SPEECH_TIMEOUT)) {
                     silentFails++
@@ -2378,9 +2378,9 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
                     uiHandler.postDelayed({ if (t == startToken) beginSpeech(lang, interim, maxAlt, attempt + 1) }, 800L + REC_COOLDOWN_MS + 700L)
                     return
                 }
-                // Servis meşgul / istemci hatası: JS'e hata göstermeden yerel olarak yeniden dene
+                                                                                                  
                 if (!gotAny && attempt < 2 && (e == SpeechRecognizer.ERROR_RECOGNIZER_BUSY ||
-                            e == SpeechRecognizer.ERROR_CLIENT || e == 10 /* ERROR_TOO_MANY_REQUESTS */)) {
+                            e == SpeechRecognizer.ERROR_CLIENT || e == 10                              )) {
                     destroyRecognizer(sessionEnded = true)
                     val t = startToken
                     uiHandler.postDelayed({
@@ -2388,7 +2388,7 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
                     }, REC_COOLDOWN_MS + 250L)
                     return
                 }
-                // Hata aynı WebView modalına iletilir; Android'in ayrı tanıma penceresi kesinlikle açılmaz.
+                                                                                                            
                 if (!heard && !gotAny && (e == SpeechRecognizer.ERROR_NO_MATCH || e == SpeechRecognizer.ERROR_SPEECH_TIMEOUT ||
                             e == SpeechRecognizer.ERROR_AUDIO || e == SpeechRecognizer.ERROR_RECOGNIZER_BUSY)) {
                     silentFails++
@@ -2418,19 +2418,19 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
             putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL,
                 if (variant == 2) RecognizerIntent.LANGUAGE_MODEL_WEB_SEARCH else RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
             putExtra(RecognizerIntent.EXTRA_LANGUAGE, tag)
-            // 39.1: TV'de (Katniss) yalnızca temel ekstralar gönderilir. Ek ipuçları (sessizlik süreleri, tercih/çevrimdışı bayrakları,
-            // önyargı sözlüğü) Mi Box'ta "duydu ama sonuç boş (kod 7)" hatasıyla aynı sürümlerde görüldü; telefonda eski davranış korunur.
+                                                                                                                                        
+                                                                                                                                           
             if (!onTvDevice) putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, tag)
             putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, variant != 1)
             putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, if (variant == 1) 1 else maxAlt.coerceIn(3, 5))
             if (!onTvDevice) {
-                // Telefonda Google servisi için ağ tabanlı Türkçe modeli tercih et.
+                                                                                    
                 putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, false)
                 putExtra("android.speech.extra.SPEECH_INPUT_MINIMUM_LENGTH_MILLIS", 700)
                 putExtra("android.speech.extra.SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS", 1100)
                 putExtra("android.speech.extra.SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS", 1650)
             }
-            // Android 13+ destekliyorsa Türkçe kanal/komut sözlüğüyle tanımayı yönlendir (yalnız telefon/tablet).
+                                                                                                                  
             if (!onTvDevice && Build.VERSION.SDK_INT >= 33) {
                 putStringArrayListExtra("android.speech.extra.BIASING_STRINGS", arrayListOf(
                     "kanal aç", "sonraki kanal", "önceki kanal", "geri dön", "duraklat", "oynat", "devam et",
@@ -2441,8 +2441,8 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
             }
             if (!onTvDevice) putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, packageName)
         }
-        // Kısa sistem bip'i mikrofon açılmadan ÖNCE çalınır. Böylece bip mikrofona
-        // geri beslenmez ve kullanıcı bip biter bitmez konuşabilir.
+                                                                                   
+                                                                    
         val startListeningNow = {
             if (gen == recGen && recognizer === r) {
                 try {
@@ -2455,7 +2455,7 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
             }
         }
         try {
-            if (onTvDevice || variant == 1) throw IllegalStateException("bip atlandı (TV: 36.x'te bip yoktu, mikrofon yolunu etkiliyor)")   // bip mikrofon yolunu etkiliyorsa elemek için
+            if (onTvDevice || variant == 1) throw IllegalStateException("bip atlandı (TV: 36.x'te bip yoktu, mikrofon yolunu etkiliyor)")                                                 
             val tone = android.media.ToneGenerator(android.media.AudioManager.STREAM_MUSIC, 45)
             tone.startTone(android.media.ToneGenerator.TONE_PROP_BEEP, 85)
             uiHandler.postDelayed({ runCatching { tone.release() } }, 180L)
@@ -2463,11 +2463,11 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
         } catch (_: Throwable) {
             startListeningNow()
         }
-        // Bekçi: servis bağlantısı takılırsa (onReadyForSpeech hiç gelmezse) oturumu temiz kapatıp bir kez daha dene
+                                                                                                                     
         uiHandler.postDelayed({
             if (gen == recGen && recognizer === r && !ready) {
                 slog("bekçi: 6 sn'de hazır olmadı")
-                silentFails++   // v13.8: servis hiç hazır olmuyorsa sayaç artsın → alternatif servis rotasyonu devreye girsin
+                silentFails++                                                                                                 
                 destroyRecognizer()
                 val t = startToken
                 if (attempt < 2) {
@@ -2479,7 +2479,7 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
         }, REC_READY_TIMEOUT_MS)
     }
 
-    /** Oturum bittiğinde (sonuç/hata) recognizer'ı ana iş parçacığında bırak; aynı oturum hâlâ güncelse yok et. */
+                                                                                                                   
     private fun releaseRecognizer(r: SpeechRecognizer, gen: Int) {
         uiHandler.post { if (gen == recGen && recognizer === r) { if (REC_REUSE) parkRecognizer(r, gen) else destroyRecognizer(sessionEnded = true) } }
     }
@@ -2495,9 +2495,9 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
         return arr
     }
 
-    // ─────────────────────────────────────────────────────────────
-    //  Dosya ekleme
-    // ─────────────────────────────────────────────────────────────
+                                                                    
+                    
+                                                                    
     private fun finishFile(uris: Array<Uri>?) {
         fileCb?.onReceiveValue(uris)
         fileCb = null
@@ -2541,7 +2541,7 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
         super.onActivityResult(req, res, data)
     }
 
-    /** Sistem dosya seçicisi olmayan cihazlar için basit yerleşik dosya gezgini (USB dahil). */
+                                                                                                
     private fun pickFileFallback() {
         if (Build.VERSION.SDK_INT >= 23 &&
             checkSelfPermission(Manifest.permission.READ_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED
@@ -2572,20 +2572,20 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
             .show()
     }
 
-    // ─────────────────────────────────────────────────────────────
-    //  Direksiyon tuşları → kanal değiştir
-    // ─────────────────────────────────────────────────────────────
-    /** +1: sonraki kanal, -1: önceki kanal, 0: ilgisiz tuş */
+                                                                    
+                                           
+                                                                    
+                                                              
     private fun zapDirection(code: Int): Int = when (code) {
-        KeyEvent.KEYCODE_CHANNEL_UP, KeyEvent.KEYCODE_MEDIA_NEXT, 272 /* MEDIA_SKIP_FORWARD */ -> 1
-        KeyEvent.KEYCODE_CHANNEL_DOWN, KeyEvent.KEYCODE_MEDIA_PREVIOUS, 273 /* MEDIA_SKIP_BACKWARD */ -> -1
+        KeyEvent.KEYCODE_CHANNEL_UP, KeyEvent.KEYCODE_MEDIA_NEXT, 272                          -> 1
+        KeyEvent.KEYCODE_CHANNEL_DOWN, KeyEvent.KEYCODE_MEDIA_PREVIOUS, 273                           -> -1
         else -> 0
     }
 
-    /** Canlı yayında ChannelUp/Down, VOD'da MediaTrackNext/Previous (ileri/geri sar) olarak sayfaya iletir. */
+                                                                                                               
     private fun zap(next: Boolean) {
         val now = SystemClock.uptimeMillis()
-        if (now - lastZap < 120) return        // aynı basışın birden fazla yoldan gelmesini engelle
+        if (now - lastZap < 120) return                                                             
         lastZap = now
         val js = "(function(n){try{" +
             "var live=(typeof mediaMode!=='undefined'&&mediaMode==='live');" +
@@ -2607,7 +2607,7 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
         )
     }
 
-    /** PiP penceresinden tam ekrana dön (kumanda / PiP menüsündeki "Tam ekran" eylemi). */
+                                                                                           
     private fun expandFromPip() {
         runCatching {
             startActivity(Intent(this, MainActivity::class.java)
@@ -2617,9 +2617,9 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
 
     private fun inPip(): Boolean = Build.VERSION.SDK_INT >= Build.VERSION_CODES.N && isInPictureInPictureMode
 
-    /** v13.8: kumandadaki Google Asistan / arama tuşu → Asistan yerine uygulamanın kendi sesli komutunu aç. */
+                                                                                                               
     private var micHintShown = false
-    /** v17.8: servis ayrı süreçte; "ÜmitTV ön planda ve mikrofon tuşunu biz alıyoruz" bilgisini bayrak dosyasıyla veririz. */
+                                                                                                                              
     private val micFgHeartbeat = object : Runnable {
         override fun run() {
             if (!onTvDevice || inPip() || isFinishing || isDestroyed) return
@@ -2629,14 +2629,14 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
     }
     private fun publishMicFg(forceOff: Boolean = false) {
         val on = !forceOff && onTvDevice && !inPip()
-        // Servis ayrı süreçte; taze zaman damgası 4 sn'de bir yenilenir. Ana süreç çökerse
-        // 12 sn içinde filtre kendiliğinden kapanır, uygulama açıkken ilk tuşu da kaçırmaz.
+                                                                                           
+                                                                                            
         uiHandler.removeCallbacks(micFgHeartbeat)
         MicAccessibility.writeForegroundFlag(applicationContext, on)
         if (on) uiHandler.postDelayed(micFgHeartbeat, 4_000L)
     }
     private var micRecvOn = false
-    /** Servis sürecinden gelen mikrofon tuşu olayı (DOWN). */
+                                                              
     private val micUpReceiver = object : BroadcastReceiver() {
         override fun onReceive(c: Context?, i: Intent?) {
             if (i?.action != MicAccessibility.ACTION_MIC_UP) return
@@ -2657,7 +2657,7 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
         if (!micRecvOn) return
         runCatching { unregisterReceiver(micUpReceiver) }; micRecvOn = false
     }
-    /** Erişilebilirlik servisi Ayarlar'da açık mı? (servis ayrı süreçte olduğu için statik bayrak yerine sistem ayarına bakılır) */
+                                                                                                                                    
     private fun micServiceEnabled(): Boolean = runCatching {
         val v = android.provider.Settings.Secure.getString(contentResolver, android.provider.Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES) ?: ""
         v.contains("$packageName/") && v.contains("MicAccessibility")
@@ -2667,7 +2667,7 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
         Intent.ACTION_ASSIST, Intent.ACTION_VOICE_COMMAND, Intent.ACTION_SEARCH_LONG_PRESS, "android.intent.action.VOICE_ASSIST" -> true
         else -> false
     }
-    /** v17.8 yedek yol: sistem Asistan tuşunu bize niyet (ASSIST/VOICE_ASSIST…) olarak yönlendirirse uygulamanın sesli komutunu aç. */
+                                                                                                                                       
     private fun onAssistIntent(i: Intent?) {
         if (!isAssistIntent(i) || !onTvDevice) return
         keyAt = SystemClock.uptimeMillis(); silentFails = 0; slog("asistan niyeti yakalandı: ${i?.action}")
@@ -2682,9 +2682,9 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
         attempt()
     }
 
-    // Aynı fiziksel tuş bazı Mi Box yazılımlarında hem Activity dispatchKeyEvent
-    // hem de MicAccessibility üzerinden gelir. İki ayrı toggle çağrısı sesli paneli
-    // anında açıp kapatabiliyordu. Her iki giriş tek bir kısa zaman penceresinde birleştirilir.
+                                                                                 
+                                                                                    
+                                                                                                
     private var lastMicKeyTriggerAt = 0L
     private var lastMicSource = ""
     private var lastMicSourceAt = 0L
@@ -2697,15 +2697,15 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
         }
         lastMicKeyTriggerAt = now
         keyAt = now
-        silentFails = 0   // yeni kullanıcı isteği: eski "sessiz oturum" sayacı tam sıfırlama/gecikme yaratmasın
+        silentFails = 0                                                                                         
         slog("sesli komut tuşu: $source")
         triggerInAppVoice()
-        // Günlük dışa aktarma (dosya okuma + İndirilenler'e yazma + 60 KB JS) ana iş parçacığını bloke ediyordu;
-        // kumanda mikrofonu tuştan sonra kısa süre ses gönderdiği için tanıma başlamadan ÖNCE çalıştırılmamalı.
+                                                                                                                 
+                                                                                                                
         uiHandler.postDelayed({ exportSpeechLog() }, 20_000L)
     }
 
-    /** MicAccessibility servisi mikrofon tuşunu yakaladığında çağırır. */
+                                                                          
     fun onMicKeyFromService() {
         if (!onTvDevice || inPip()) return
         triggerInAppVoiceFromKey("erişilebilirlik servisi")
@@ -2718,9 +2718,9 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
         }
         keyAt = 0L
     }
-    /** Servis kapalıysa tuş sisteme de gidiyor ve Asistan mikrofonu kapabiliyor: bir kez hatırlat. */
+                                                                                                      
     private fun hintMicService() {
-        // v18.8: erişilebilirlik servisi kaldırıldı; hatırlatma gerekmiyor.
+                                                                            
         micHintShown = true
     }
 
@@ -2759,27 +2759,27 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
         return super.onSearchRequested()
     }
 
-    // v20.4: Bazı TV kutusu kumandaları (HAKO Pro ATV / Amlogic vb.) yön tuşlarını standart DPAD_* yerine
-    // SYSTEM_NAVIGATION_*, DPAD_* köşe kodları, KEYCODE_UNKNOWN+scanCode (Linux KEY_UP/DOWN/LEFT/RIGHT/OK)
-    // ya da oyun kolu HAT ekseni olarak gönderir. Kanal/ses tuşları çalışırken yön tuşlarının sessizce
-    // yutulmasının nedeni budur. Hepsi standart DPAD tuşuna çevrilir.
+                                                                                                          
+                                                                                                           
+                                                                                                       
+                                                                      
     private fun navKeyCodeFor(e: KeyEvent): Int {
         when (e.keyCode) {
             KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_LEFT,
-            KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_DPAD_CENTER -> return 0   // zaten standart
-            280 /* SYSTEM_NAVIGATION_UP */ -> return KeyEvent.KEYCODE_DPAD_UP
-            281 /* SYSTEM_NAVIGATION_DOWN */ -> return KeyEvent.KEYCODE_DPAD_DOWN
-            282 /* SYSTEM_NAVIGATION_LEFT */ -> return KeyEvent.KEYCODE_DPAD_LEFT
-            283 /* SYSTEM_NAVIGATION_RIGHT */ -> return KeyEvent.KEYCODE_DPAD_RIGHT
+            KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_DPAD_CENTER -> return 0                    
+            280                            -> return KeyEvent.KEYCODE_DPAD_UP
+            281                              -> return KeyEvent.KEYCODE_DPAD_DOWN
+            282                              -> return KeyEvent.KEYCODE_DPAD_LEFT
+            283                               -> return KeyEvent.KEYCODE_DPAD_RIGHT
         }
-        // Eşleşmemiş tuş: Linux scanCode'dan yön çıkar
+                                                       
         if (e.keyCode == KeyEvent.KEYCODE_UNKNOWN || e.keyCode == 0) {
             return when (e.scanCode) {
-                103 -> KeyEvent.KEYCODE_DPAD_UP        // KEY_UP
-                108 -> KeyEvent.KEYCODE_DPAD_DOWN            // KEY_DOWN
-                105 -> KeyEvent.KEYCODE_DPAD_LEFT            // KEY_LEFT
-                106 -> KeyEvent.KEYCODE_DPAD_RIGHT           // KEY_RIGHT
-                352, 28 -> KeyEvent.KEYCODE_DPAD_CENTER      // KEY_OK / KEY_ENTER
+                103 -> KeyEvent.KEYCODE_DPAD_UP                 
+                108 -> KeyEvent.KEYCODE_DPAD_DOWN                       
+                105 -> KeyEvent.KEYCODE_DPAD_LEFT                       
+                106 -> KeyEvent.KEYCODE_DPAD_RIGHT                       
+                352, 28 -> KeyEvent.KEYCODE_DPAD_CENTER                           
                 else -> 0
             }
         }
@@ -2818,10 +2818,10 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
         return super.dispatchGenericMotionEvent(ev)
     }
 
-    // ── Zap-odak: kumanda tuş tekrarını WebView'in işleyebileceği hıza indir ────────────────────────────────────────
-    // Basılı tutulan yön tuşu 30-60 Hz tekrar üretir. Sayfa her tekrarı 100+ dinleyiciden geçirip yerleşim/odak işi yaptığında
-    // kuyruk birikir; WebView ana iş parçacığı + raster iş parçacıkları tüm çekirdekleri doldurup ExoPlayer'ın yükleme/çıkarma
-    // iş parçacıklarının CPU'sunu çalar → yayın kasar, bırakınca liste "kayarak" yetişir. Burada tekrarlar sabit hızda süzülür.
+                                                                                                                       
+                                                                                                                               
+                                                                                                                               
+                                                                                                                                
     private var lastNavPassAt = 0L
     private val navRepeatGapMs: Long by lazy { if (DevicePerformance.isLowEnd(this)) 90L else 55L }
 
@@ -2831,7 +2831,7 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
         else -> false
     }
 
-    /** true → bu tekrar tuşu çok sık geldi, sayfaya iletme. İlk basış (repeatCount==0) zaten hiç süzülmez. */
+                                                                                                              
     private fun tooFastNavRepeat(): Boolean {
         val now = SystemClock.uptimeMillis()
         if (now - lastNavPassAt < navRepeatGapMs) return true
@@ -2841,25 +2841,25 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
 
     private val backTimes = LongArray(3)
     override fun dispatchKeyEvent(e: KeyEvent): Boolean {
-        // v20.4: alışılmadık yön tuşu kodlarını standart DPAD_* tuşuna çevir (HAKO Pro / Amlogic kumandaları)
+                                                                                                              
         val navFix = navKeyCodeFor(e)
         if (navFix != 0) {
             return dispatchKeyEvent(KeyEvent(e.downTime, e.eventTime, e.action, navFix, e.repeatCount, e.metaState))
         }
         diagKey(e)
-        // Zap-odak: yön/kanal tuşu → oynatıcıya "kullanıcı meşgul" bildir (periyodik JS itmeleri ertelenir) ve tekrar yağmurunu süz.
+                                                                                                                                     
         if (e.action == KeyEvent.ACTION_DOWN && isZapNavKey(e.keyCode)) {
             runCatching { nv.noteUserActivity() }
             if (e.repeatCount > 0) { if (tooFastNavRepeat()) return true } else lastNavPassAt = SystemClock.uptimeMillis()
         }
-        // TV kumandasında hızlı Geri/menü geçişleri uygulamayı kapatmamalı.
-        // Uygulamadan çıkış yalnızca sayfanın açık Çıkış komutuyla yapılır.
+                                                                            
+                                                                            
         if (e.action == KeyEvent.ACTION_DOWN && e.keyCode != KeyEvent.KEYCODE_UNKNOWN && userKeyAt == 0L) userKeyAt = SystemClock.uptimeMillis()
-        // v19.12: Kumanda ses +/-/sessiz tuşları uygulama içi ses seviyesini yönetir (TV kutularında HDMI'da sistem sesi çalışmaz).
+                                                                                                                                    
         if (!inPip() && (e.keyCode == KeyEvent.KEYCODE_VOLUME_UP || e.keyCode == KeyEvent.KEYCODE_VOLUME_DOWN ||
-                e.keyCode == KeyEvent.KEYCODE_VOLUME_MUTE || e.keyCode == 164 /*MUTE*/)) {
+                e.keyCode == KeyEvent.KEYCODE_VOLUME_MUTE || e.keyCode == 164         )) {
             val isMuteKey = e.keyCode != KeyEvent.KEYCODE_VOLUME_UP && e.keyCode != KeyEvent.KEYCODE_VOLUME_DOWN
-            if (e.action == KeyEvent.ACTION_DOWN && (e.repeatCount == 0 || !isMuteKey)) {   // 24.7: +/- basılı tutulunca ses kademeli değişir
+            if (e.action == KeyEvent.ACTION_DOWN && (e.repeatCount == 0 || !isMuteKey)) {                                                     
                 val action = when (e.keyCode) {
                     KeyEvent.KEYCODE_VOLUME_UP -> "up"
                     KeyEvent.KEYCODE_VOLUME_DOWN -> "down"
@@ -2872,8 +2872,8 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
             }
             return true
         }
-        // Kullanıcının kumandada uygulama sesli komutuna atadığı medya tuşu (MediaPlayPause / 179).
-        // Sistem/Google Asistan'a veya sayfanın oynat/duraklat kısayoluna ulaşmadan uygulama içinde yakala.
+                                                                                                    
+                                                                                                            
         if (onTvDevice && !inPip() && e.keyCode == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE && !MicAccessibility.isTypingKey(e)) {
             if (e.action == KeyEvent.ACTION_DOWN && e.repeatCount == 0) {
                 triggerInAppVoiceFromKey("MediaPlayPause/179")
@@ -2886,14 +2886,14 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
         }
         if (onTvDevice && !inPip() && MicAccessibility.isMic(e)) {
             if (e.action == KeyEvent.ACTION_DOWN && e.repeatCount == 0) { hintMicService(); triggerInAppVoiceFromKey("keyCode=${e.keyCode}, scanCode=${e.scanCode}") }
-            // v14.4: basılı tut-konuş: tuş 600 ms'den uzun basılıp bırakıldıysa konuşma bitti say, tanıyıcıyı durdur (sonuç hemen gelsin)
+                                                                                                                                          
             if (e.action == KeyEvent.ACTION_UP && keyAt > 0L && SystemClock.uptimeMillis() - keyAt > 600L) {
                 val r = recognizer
                 if (r != null && sessLive) { slog("tuş bırakıldı → stopListening"); runCatching { r.stopListening() } }
             }
             return true
         }
-        // PiP'teyken kumandanın OK/yön/menü/oynat tuşları tam ekrana döndürür (Android TV'de PiP'e odaklanılamıyor).
+                                                                                                                     
         if (inPip()) {
             when (e.keyCode) {
                 KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER,
@@ -2907,21 +2907,21 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
         }
         if (SHOW_KEYCODES && e.action == KeyEvent.ACTION_DOWN && e.repeatCount == 0)
             toast("Tuş kodu: ${e.keyCode} (${KeyEvent.keyCodeToString(e.keyCode)})")
-        // Güncelleme modalı açıkken kumanda onu yönetir (sol/sağ: düğmeler, geri: sonra / indirmeyi arkaya al)
+                                                                                                               
         val ub = updBanner
         if (ub != null && e.keyCode == KeyEvent.KEYCODE_BACK) {
             if (e.action == KeyEvent.ACTION_UP) onUpdBack()
             return true
         }
-        // Şerit açıkken odak web sayfasına kaçtıysa (sayfa kendi odağını alabiliyor) ilk yön/OK tuşu odağı şeride geri alır;
-        // aksi halde tuşlar arkadaki sayfaya gider ve şerit kumandayla kullanılamaz.
+                                                                                                                             
+                                                                                     
         if (ub != null && !ub.hasFocus()) {
             when (e.keyCode) {
                 KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT,
                 KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER -> {
                     if (e.action == KeyEvent.ACTION_DOWN) {
                         val t: View? = updBtn?.takeIf { it.visibility == View.VISIBLE } ?: updInfoBtn ?: updCard
-                        if (t?.requestFocus() == true) return true   // odak alındı; dokunmatik moddaysa tuşu sayfaya bırak
+                        if (t?.requestFocus() == true) return true                                                         
                     } else if (updBtn?.hasFocus() == true || updCard?.hasFocus() == true) return true
                 }
             }
@@ -2939,8 +2939,8 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
                 }
             }
         }
-        if (earlyAdoptAt != 0L && e.action == KeyEvent.ACTION_DOWN) earlyUserKey = true   // kullanıcı bastıysa pause artık yok sayılmaz
-        // Erken başlatma sürerken kumanda tuşuna basılırsa arayüzü hemen aç (sayfa hazır demesini bekleme).
+        if (earlyAdoptAt != 0L && e.action == KeyEvent.ACTION_DOWN) earlyUserKey = true                                                 
+                                                                                                            
         if (earlyActive && !earlyRevealed && qHandleKey(e)) return true
         if (earlyActive && !earlyRevealed && e.action == KeyEvent.ACTION_DOWN) {
             when (e.keyCode) {
@@ -2957,7 +2957,7 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
         return super.dispatchKeyEvent(e)
     }
 
-    // ── Araç medya kartı: araç yüzeyi kapalıyken (başka navigasyon uygulaması öndeyken) videodan küçük kareler ──
+                                                                                                                   
     private var carArtOn = false
     private val carArtRun = object : Runnable {
         override fun run() {
@@ -2980,7 +2980,7 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
         }
     }
 
-    /** Araç yüzeyi gizlendi/göründü: gizliyken medya kartının sanat resmine canlı kare basılır. */
+                                                                                                   
     fun setCarArt(on: Boolean) {
         if (on == carArtOn) return
         carArtOn = on
@@ -2996,7 +2996,7 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
         }
     }
 
-    /** Bazı head unit'ler direksiyon tuşlarını MediaSession üzerinden aktif medya uygulamasına gönderir. */
+                                                                                                            
     private fun setupMediaSession() {
         try {
             val s = MediaSession(this, "UmitTV")
@@ -3007,7 +3007,7 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
                 override fun onSkipToPrevious() { zap(false) }
                 override fun onPlay() { playPause() }
                 override fun onPause() { playPause() }
-                // Gemini / Asistan: "ÜmitTV'de Show TV oynat" → kanal adı TV İzle'ye iletilir
+                                                                                              
                 override fun onPlayFromSearch(query: String?, extras: Bundle?) {
                     val q = query?.trim().orEmpty()
                     if (q.isNotEmpty()) (CarMainActivity.current ?: this@MainActivity).deliverExternalVoice(q)
@@ -3033,7 +3033,7 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
         } catch (e: Exception) { mediaSession = null }
     }
 
-    /** MEDIA_BUTTON yayını gönderen firmware'ler için. */
+                                                          
     private val mediaBtnReceiver = object : BroadcastReceiver() {
         @Suppress("DEPRECATION")
         override fun onReceive(c: Context, i: Intent) {
@@ -3045,7 +3045,7 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
         }
     }
 
-    /** Sayfanın "harici oynatıcı" intent'i (video/ (herhangi bir alt tür) + http/https akış) ise uygulamanın kendi oynatıcısını açar. */
+                                                                                                                                         
     private fun tryBuiltinPlayer(intentUrl: String): Boolean {
         if (!USE_BUILTIN_PLAYER) return false
         return try {
@@ -3089,12 +3089,12 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
         }
     }
 
-    /** Geri tuşunu sayfaya Escape olarak ilet; çıkışı sayfa kendisi (çift geri) yönetir. */
+                                                                                            
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
         if (customView != null) { web.webChromeClient?.onHideCustomView(); return }
-        // Dizi/film ayrıntısı ve oynatıcı ekranları yalnızca Escape dinlemiyor;
-        // ortak geri işleyicisi bunları doğrudan kapatır. Eski sayfa sürümünde Escape yedeği korunur.
+                                                                                
+                                                                                                      
         val js = "(function(){try{if(typeof window.__umitHandleBack==='function'){window.__umitHandleBack();return 1;}" +
             "var o={key:'Escape',code:'Escape',keyCode:27,which:27,bubbles:true,cancelable:true};" +
             "var t=document.activeElement||document.body;" +
@@ -3110,7 +3110,7 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
             or View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY)
     }
 
-    /** Kullanıcının açıkça Çıkış seçmesi: PiP açmadan oynatıcıları ve görevi kapat. */
+                                                                                       
     private fun exitCompletely() {
         runCatching { nv.stop() }
         runCatching { gv.stopAll() }
@@ -3119,12 +3119,12 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
         runCatching {
             web.evaluateJavascript("(function(){try{document.querySelectorAll('video,audio').forEach(function(m){m.pause();m.muted=true;});}catch(e){}})()", null)
         }
-        // 30.2: Kullanıcı bilerek çıktı; süreç onDestroy'dan önce ölse bile "beklenmedik kapanma" raporu üretilmesin.
+                                                                                                                      
         runCatching { CrashReporter.markClean(this) }
         finishAndRemoveTask()
     }
 
-    /** Sayfa tarafı toast'u eski sayfada mesajı ezebildiği için hatayı yerel Toast ile de göster. */
+                                                                                                     
     private fun enterNativePip(): Boolean {
         if (onTvDevice) { lastPipFailure = "Televizyonda PiP kullanılamaz"; return false }
         if (System.currentTimeMillis() <= noPipUntil) { lastPipFailure = "PiP geçici olarak kapalı"; return false }
@@ -3143,12 +3143,12 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
         }
         if (isInPictureInPictureMode) { lastPipFailure = "Zaten PiP modunda"; return false }
         if (isFinishing || isDestroyed) { lastPipFailure = "Activity kapanıyor"; return false }
-        // Çoklu ekranın yüzeyleri ana video yüzeyinin önünde kalmasın.
+                                                                       
         if (gv.hasActiveCells) {
             runCatching { gv.stopAll() }
             runCatching { nv.gridEnd() }
         }
-        // Kaynak henüz ExoPlayer'a bağlanmadıysa PiP penceresi boş kalır.
+                                                                          
         if (!nv.hasMediaForPip) {
             lastPipFailure = "Ana oynatıcıda PiP'ye aktarılacak yayın bulunamadı"
             return false
@@ -3172,7 +3172,7 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
             }
             val accepted = enterPictureInPictureMode(builder.build())
             if (!accepted) {
-                // Cihaz/ROM isteği reddetti; JS tarafında açıklayıcı hata göster.
+                                                                                  
                 lastPipFailure = "Android PiP isteğini reddetti. Ayarlar > Uygulamalar > ÜmitTV > Resim içinde resim iznini kontrol et."
             }
             accepted
@@ -3185,15 +3185,15 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
     @Suppress("DEPRECATION")
     override fun onUserLeaveHint() {
         super.onUserLeaveHint()
-        // 29.3: araç ekranı — arayüz zaten araçtaki sanal ekrana taşınmış durumda; bu etkinlik telefonda saydam/arka
-        // planda kalır. Telefonda başka bir uygulamaya geçilince buraya düşüp PiP'ye girmeye çalışmak, araçtaki
-        // Presentation'ı (video/arayüz kökünü) bu etkinliğin kendi penceresine geri çekip araçla bağlantıyı
-        // kesiyordu. Araçta PiP anlamsız: telefonda ne olursa olsun yayın araç ekranında sürmeli.
+                                                                                                                     
+                                                                                                                
+                                                                                                            
+                                                                                                  
         if (carHosted) return
-        // Ana ekrandan/başka uygulamaya geçişte yayın küçük pencerede sürsün.
-        // Uygulama içi YouTube, dosya seçici ve kurulum akışlarını PiP'ye zorlamıyoruz.
+                                                                              
+                                                                                        
         if (inPip() || ytOpened || YouTubeActivity.alive || fileCb != null || awaitingInstallPermission) return
-        if (onTvDevice) return // TV cihazlarında telefon PiP davranışı uygulanmaz.
+        if (onTvDevice) return                                                     
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             runCatching { enterNativePip() }
         }
@@ -3207,9 +3207,9 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
         pipLayoutActive = isInPictureInPictureMode
         publishMicFg()
         if (isInPictureInPictureMode) {
-            // INVISIBLE WebView'in SurfaceControl katmanı bazı cihazlarda PiP'de
-            // native SurfaceView'in üstünde siyah kalabiliyor. GONE katmanı kaldırır.
-            nv.setPipMode(true)   // önce: sayfanın gizlenme bildirimi videoyu kapatmasın
+                                                                                 
+                                                                                      
+            nv.setPipMode(true)                                                          
             web.visibility = View.GONE
         } else {
             web.visibility = View.VISIBLE
@@ -3233,20 +3233,20 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
     override fun onStart() {
         super.onStart()
         setRendererForegroundPriority(true)
-        // Activity yeniden görünür olduğunda WebView zamanlayıcılarını tekrar aç.
-        // pauseTimers/resumeTimers WebView motorundaki JS zamanlayıcılarını da durdurur/başlatır.
+                                                                                  
+                                                                                                  
         runCatching { web.resumeTimers() }
         runCatching { CrashReporter.markRunning(this) }
     }
 
     override fun onStop() {
-        if (carHosted) { super.onStop(); return }   // araç: telefon ekranı kapansa da yayın sürsün
+        if (carHosted) { super.onStop(); return }                                                  
         setRendererForegroundPriority(false)
-        // 30.2: Arka plana geçildi. Bu andan sonra sistemin/kullanıcının süreci kapatması çökme sayılmaz (yanlış rapor önlenir);
-        // öne gelince onStart oturumu tekrar "running" yapar, ön planda ölürse rapor yine üretilir.
+                                                                                                                                 
+                                                                                                    
         runCatching { CrashReporter.markClean(this) }
-        // PiP penceresindeki sistem X düğmesi pencereyi kapattığında Activity durur.
-        // Bu durumda oynatıcıları da kesin olarak bırakıp görevi görev listesinden kaldır.
+                                                                                     
+                                                                                           
         if (inPip()) {
             runCatching { nv.onHostStop() }
             runCatching { gv.onHostStop() }
@@ -3259,31 +3259,31 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
             runCatching { CrashReporter.markClean(this) }
             finishAndRemoveTask()
         }
-        // Uygulama gerçekten görünür değilken (Home/başka uygulama) WebView'in
-        // setInterval/setTimeout döngülerinin arka planda CPU tüketmesini engelle.
-        // onPause zaten video ve mikrofonu durdurur; burada JS zamanlayıcılarını
-        // tamamen askıya alıyoruz. Geri dönünce onStart bunları yeniden açar.
-        // 16.5: pauseTimers() TÜM WebView'ler için (süreç genelinde) geçerlidir. YouTube ekranı açıkken
-        // buraya gelinirse YouTube sayfasının ayrıştırma/JS'i de durup yükleme %70'te donuyordu.
+                                                                               
+                                                                                   
+                                                                                 
+                                                                              
+                                                                                                        
+                                                                                                 
         if (!playerLaunchPending) {
             if (!YouTubeActivity.alive) runCatching { web.pauseTimers() }
-            runCatching { nv.onSurfaceLost() }   // gerçek arka plana geçişte yüzeyi bırak
+            runCatching { nv.onSurfaceLost() }                                            
         }
         super.onStop()
     }
 
     override fun onResume() {
         super.onResume()
-        // Oynatıcıdan dönüşte normal ana ekran yaşam döngüsünü yeniden etkinleştir.
+                                                                                    
         playerLaunchPending = false
         setVolumeControlStream(android.media.AudioManager.STREAM_MUSIC)
         if (::nv.isInitialized) nv.hostPaused = false
         web.onResume(); immersive(); nv.onHostStart(); gv.onHostStart()
         if (ytOpened) {
-            // YouTube'dan ÜmitTV'ye dönüldü: canlı yayını ve önceki ses seviyesini sürdür.
+                                                                                           
             runCatching { nv.resumeAfterExternalScreen() }
-            // v17.8: YouTube'a geçerken sayfadaki video öğeleri muted=true / volume=0 yapılıyordu; bu değer sayfada kalıp
-            // sonraki yayınları SESSİZ başlatıyordu. Dönüşte sayfadaki ses durumunu da aç.
+                                                                                                                          
+                                                                                           
             runCatching {
                 web.evaluateJavascript("(function(){try{var v=document.getElementById('vid');if(v){v.muted=false;if(!(v.volume>0.01)){var sl=document.getElementById('volsl');var sv=sl?parseFloat(sl.value):1;v.volume=sv>0.01?sv:1;}if(typeof updVolIcon==='function')updVolIcon(v.volume);window.__umitUserMuted=false;}}catch(e){}})()", null)
             }
@@ -3291,50 +3291,50 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
             noPipUntil = System.currentTimeMillis() + 3000L
         }
         current = java.lang.ref.WeakReference(this)
-        // Film/dizi ilerlemesini yalnızca uygulama kapanırken değil, ön planda düzenli aralıklarla da sakla.
-        // Böylece TV Box kapanması/uygulamanın öldürülmesi halinde son birkaç dakikalık ilerleme kaybolmaz.
+                                                                                                             
+                                                                                                            
         if (!carHosted) {
             uiHandler.removeCallbacks(resumePositionSaver)
             uiHandler.postDelayed(resumePositionSaver, 8_000L)
         }
-        com.lagradost.cloudstream3.CommonActivity.activity = this   // .cs3 eklentileri için
+        com.lagradost.cloudstream3.CommonActivity.activity = this                           
         publishMicFg(); registerMicReceiver()
-        mediaSession?.isActive = true            // direksiyon medya tuşları bu uygulamaya gelsin
+        mediaSession?.isActive = true                                                            
         if (!btnReceiverOn) {
             val f = IntentFilter(Intent.ACTION_MEDIA_BUTTON).apply { priority = 1000 }
             runCatching { registerReceiver(mediaBtnReceiver, f); btnReceiverOn = true }
         }
-        checkPendingInstallResume()      // önce izin dönüşünü yakala (süreç öldüyse modal/args geri yüklenir)
+        checkPendingInstallResume()                                                                           
         maybeCheckForUpdate()
         startUpdateWatch()
         ensureUpdBanner()
     }
 
     override fun onPause() {
-        if (carHosted) { super.onPause(); return }   // araç: oynatıcı ve WebView araç ekranında çalışmaya devam eder
+        if (carHosted) { super.onPause(); return }                                                                   
         uiHandler.removeCallbacks(resumePositionSaver)
         saveVodResumePosition()
         if (::nv.isInitialized) nv.hostPaused = true
         stopUpdateWatch()
-        mediaSession?.isActive = false           // arka plandayken müzik/navigasyon uygulamasının tuşlarını çalma
+        mediaSession?.isActive = false                                                                            
         if (btnReceiverOn) { runCatching { unregisterReceiver(mediaBtnReceiver) }; btnReceiverOn = false }
-        // Başka uygulamaya geçişte Android ses tanıma servisini ve mikrofonu hemen bırak.
+                                                                                          
         destroyParked("onPause")
         if (current?.get() === this) current = null
         publishMicFg(true); unregisterMicReceiver()
         destroyRecognizer(immediate = true)
         scheduleSpeechLogExport(700L)
         if (!playerLaunchPending && !pipLayoutActive && !(Build.VERSION.SDK_INT >= Build.VERSION_CODES.N && isInPictureInPictureMode)) {
-            // YouTube ayrı Activity olarak açıldığında ÜmitTV canlı yayını yalnızca
-            // pause edilmez: tamamen durdurulur. Böylece bazı ExoPlayer/HTML medya
-            // oturumlarının arka planda ses vermesi ve geri dönüşte yeniden başlaması önlenir.
+                                                                                    
+                                                                                   
+                                                                                               
             val enteringYouTube = ytOpened || YouTubeActivity.alive
             if (enteringYouTube) {
-                // Yayın kaynağını silme; YouTube kapanınca aynı canlı yayın devam etsin.
+                                                                                         
                 runCatching { nv.pauseForExternalScreen() }
                 runCatching { gv.stopAll() }
             }
-            // WebView tarafındaki HTML5 video/ses oturumlarını da kapat.
+                                                                         
             runCatching {
                 val js = if (enteringYouTube)
                     "(function(){try{window.dispatchEvent(new Event('umit-app-background'));}catch(e){}try{document.querySelectorAll('video,audio').forEach(function(m){m.pause();m.muted=true;m.volume=0;});}catch(e){}try{if(window.voiceRecognition){try{window.voiceRecognition.abort();}catch(e){}}}catch(e){}})()"
@@ -3347,7 +3347,7 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
         web.onPause(); super.onPause()
     }
 
-    // ONVO gibi 1-1.5 GB RAM'li TV'lerde bellek baskısını ana yayını kesmeden azalt.
+                                                                                     
     private fun relieveMemoryPressure(level: Int) {
         runCatching { companionBridge.appendVodLogRaw("NATIVE_TRIM_MEMORY level=$level") }
         runCatching {
@@ -3363,7 +3363,7 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
                 web.evaluateJavascript("try{window.__umitFreeMemory&&window.__umitFreeMemory($level)}catch(e){}", null)
         }
         if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL) {
-            // Çoklu ekranın ikincil ExoPlayer'larını ana yayından önce serbest bırak.
+                                                                                      
             runCatching { if (::gv.isInitialized) gv.stopAll() }
             runCatching { if (::web.isInitialized) { web.clearCache(false); web.freeMemory() } }
             runCatching { Runtime.getRuntime().gc() }
@@ -3395,9 +3395,9 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
         root.removeAllViews(); web.destroy(); super.onDestroy()
     }
 
-    // ─────────────────────────────────────────────────────────────
-    //  Uygulama içi güncelleme (APK'yı kendi içinden indirip kurar)
-    // ─────────────────────────────────────────────────────────────
+                                                                    
+                                                                    
+                                                                    
     private var updDialogShowing = false
     private var pendingApkUrl: String? = null
     private var pendingDownloadId: Long = -1L
@@ -3409,7 +3409,7 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
         if (Build.VERSION.SDK_INT >= 28) packageManager.getPackageInfo(packageName, 0).longVersionCode.toInt()
         else @Suppress("DEPRECATION") packageManager.getPackageInfo(packageName, 0).versionCode
 
-    /** Deneme: güncelleme kontrolünün sonucunu ekranda gösterir (sorun giderme). Sorun çözülünce false yapılır. */
+                                                                                                                   
     private val UPDATE_DEBUG = false
     private var lastHttp = 0
     private fun updDbg(msg: String) {
@@ -3417,7 +3417,7 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
         runOnUiThread { Toast.makeText(this, "GÜNCELLEME: $msg", Toast.LENGTH_LONG).show() }
     }
 
-    /** En az UPDATE_CHECK_MIN_GAP_MS'de bir, arka plan iş parçacığında manifestoyu kontrol eder. */
+                                                                                                    
     private fun httpGet(u: String): String? {
         val conn = (URL(u).openConnection() as HttpURLConnection).apply {
             connectTimeout = 8000; readTimeout = 8000; requestMethod = "GET"
@@ -3430,7 +3430,7 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
         } finally { conn.disconnect() }
     }
 
-    /** Uygulama ön plandayken UPDATE_POLL_MS'de bir yeni sürüm kontrolü (yeni release yayınlanır yayınlanmaz şerit çıkar). */
+                                                                                                                              
     private var updWatchOn = false
     private val updWatch = object : Runnable {
         override fun run() {
@@ -3446,14 +3446,14 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
     }
     private fun stopUpdateWatch() { updWatchOn = false; uiHandler.removeCallbacks(updWatch) }
 
-    /** Her açılışta (en az 15 dk arayla) GitHub'daki son sürüme bakar; yeniyse üstte "Güncelleme var" şeridi gösterir. */
+                                                                                                                          
     private fun maybeCheckForUpdate(manual: Boolean = false) {
         val sp = getSharedPreferences("umittv", MODE_PRIVATE)
         val last = sp.getLong("upd_last_check", 0L)
         val now = System.currentTimeMillis()
         if (manual) {
             if (pendingDownloadId != -1L || updArgs != null) { toastUpd("Güncelleme zaten hazır / indiriliyor"); return }
-            sp.edit().remove("upd_snooze_until").remove("upd_snooze_code").remove("upd_dismissed").apply()   // elle kontrolde bekletme yok sayılır
+            sp.edit().remove("upd_snooze_until").remove("upd_snooze_code").remove("upd_dismissed").apply()                                         
             toastUpd("Güncelleme kontrol ediliyor…")
         } else if (now - last < UPDATE_CHECK_MIN_GAP_MS || pendingDownloadId != -1L || updArgs != null) return
         sp.edit().putLong("upd_last_check", now).apply()
@@ -3464,8 +3464,8 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
                 var vName = ""; var sizeB = 0L; var notes = ""
                 var src = "yok"; var wHttp = 0; var gHttp = 0
                 var sha = ""
-                // 0) Cloudflare Worker: anlık, tek istek, GitHub limiti/token gerektirmez
-                // Birden çok Worker varsa sırayla denenir (biri kota/hata verirse sıradakine geçilir).
+                                                                                          
+                                                                                                       
                 for (w in WORKER_URLS) {
                     runCatching {
                         val q = if (UPDATE_WORKER_KEY.isNotBlank()) "?k=" + UPDATE_WORKER_KEY else ""
@@ -3479,7 +3479,7 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
                     if (remoteCode > 0 && url.isNotBlank()) break
                 }
                 wHttp = lastHttp
-                // 1) GitHub Releases (Worker yoksa/çalışmazsa): etiket "v<versionCode>", ek dosya UmitTV.apk
+                                                                                                             
                 if (remoteCode <= 0 || url.isBlank()) runCatching {
                     val j = JSONObject(httpGet(GITHUB_LATEST_API) ?: "")
                     remoteCode = UpdateUtil.codeFromTag(j.optString("tag_name", ""))
@@ -3493,7 +3493,7 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
                     if (remoteCode > 0) src = "GitHub"
                 }.onFailure { updDbg("GitHub okunamadı: HTTP $lastHttp (${it.javaClass.simpleName})") }
                 val ghHttp = lastHttp; gHttp = ghHttp
-                // 2) yedek: eski update.json
+                                             
                 if (remoteCode <= 0 || url.isBlank()) {
                     val j = JSONObject(httpGet(UPDATE_MANIFEST_URL) ?: run { if (manual) toastUpd("Kontrol edilemedi: sunucuya ulaşılamadı"); return@Thread })
                     remoteCode = j.optInt("versionCode", -1)
@@ -3509,18 +3509,18 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
                     return@Thread
                 }
                 if (sp.getInt("upd_dismissed", 0) >= remoteCode) return@Thread
-                // "Sonra"/iptal bekletmesi yalnızca O sürüm için geçerli; daha yeni bir sürüm çıkınca hemen gösterilir
+                                                                                                                       
                 if (System.currentTimeMillis() < sp.getLong("upd_snooze_until", 0L) && remoteCode <= sp.getInt("upd_snooze_code", 0)) return@Thread
                 val code = remoteCode; val u = url; val n = vName; val sz = sizeB; val nt = notes
                 updExpectedSha = if (src == "Worker" && UpdateUtil.isValidSha256(sha)) sha else ""
                 runOnUiThread {
                     if (!isFinishing) {
-                        // Manuel mod: otomatik kontrolde modal çıkmaz, indirme başlamaz; yalnızca 5 sn sürüm bilgisi görünür.
-                        // Kullanıcı Ayarlar > "Güncellemeyi kontrol et" ile kendisi başlatır (elle kontrol modalı her zaman gösterir).
+                                                                                                                              
+                                                                                                                                       
                         if (!manual && updateMode() == "manual") { showUpdateNotice(n, code); return@runOnUiThread }
                         showUpdateBanner(u, n, sz, nt, code)
-                        // 40.6: Yeni sürüm bulunduğunda indirmeyi otomatik başlat.
-                        // Android kurulum onayını yine sistem ekranında kullanıcı verir.
+                                                                                   
+                                                                                         
                         if (updArgs?.code == code && (updState == UPD_IDLE || updState == UPD_ERR) &&
                             pendingDownloadId == -1L && !ownDlActive) {
                             startUpdateFlow()
@@ -3528,13 +3528,13 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
                     }
                 }
             } catch (e: Exception) {
-                // otomatik kontrolde sessizce geç: ağ yok / JSON bozuk / sunucu yok
+                                                                                    
                 if (manual) showUpdDiag("Kontrol edilemedi", diagText(-1, "", "yok", lastHttp, lastHttp, false, e))
             }
         }.start()
     }
 
-    /** Elle kontrol sonucu: yerel/sunucu sürümü, kaynak ve HTTP kodları (sorun gidermek için). */
+                                                                                                  
     private fun diagText(remote: Int, rName: String, src: String, wHttp: Int, gHttp: Int, hasApk: Boolean, err: Exception?): String {
         val sp = getSharedPreferences("umittv", MODE_PRIVATE)
         val sb = StringBuilder()
@@ -3563,7 +3563,7 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
     private var updNoticeCode = -1
     private var updNoticeView: View? = null
 
-    /** Manuel mod: modalsız, dokunmayı/kumanda odağını engellemeyen küçük sürüm bilgisi; 5 sn sonra kaybolur. Aynı sürüm için oturumda bir kez. */
+                                                                                                                                                   
     private fun showUpdateNotice(versionName: String, code: Int) {
         if (isFinishing || updNoticeCode == code) return
         updNoticeCode = code
@@ -3590,21 +3590,21 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
         }, 5000)
     }
 
-    /** Ayarlar'daki "Güncellemeyi kontrol et" düğmesinden çağrılır: bekletmeyi yok sayıp hemen kontrol eder, sonucu toast ile söyler. */
+                                                                                                                                         
     private fun checkUpdateNow() { maybeCheckForUpdate(true) }
 
-    // ── Güncelleme modalı: durumlar ──────────────────────────────
-    private var updBanner: View? = null                       // tam ekran modal (karartma + kart)
+                                                                    
+    private var updBanner: View? = null                                                           
     private var updCard: View? = null
-    private var updBtn: android.widget.TextView? = null       // ana düğme (Güncelle / Yükle / Tekrar dene)
-    private var updSecBtn: android.widget.TextView? = null    // "Sonra"
+    private var updBtn: android.widget.TextView? = null                                                    
+    private var updSecBtn: android.widget.TextView? = null              
     private var updStatusTv: android.widget.TextView? = null
     private var updPctTv: android.widget.TextView? = null
     private var updDetailTv: android.widget.TextView? = null
     private var updProgView: UpdProgressView? = null
     private var updProgBox: View? = null
     private var updInfoBtn: View? = null
-    // Seçili tema renkleri (sayfadaki CSS değişkenlerinden okunur; okunamazsa turuncu varsayılan)
+                                                                                                  
     private var thBg = Color.parseColor("#FF1A1208"); private var thAcc = Color.parseColor("#FFF97316")
     private var thOn = Color.parseColor("#FF1A0F05"); private var thText = Color.parseColor("#FFFFF8E7")
     private var updThemeApply: (() -> Unit)? = null
@@ -3616,7 +3616,7 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
         (Color.blue(base) * (1 - t) + Color.blue(over) * t).toInt())
     private fun parseCssColor(v: String, def: Int): Int = try { Color.parseColor(v.trim().let { if (it.length == 4 && it[0] == '#') "#" + it[1] + it[1] + it[2] + it[2] + it[3] + it[3] else it }) or (0xFF shl 24) } catch (e: Exception) { def }
 
-    /** Sayfadaki seçili temanın renklerini (--bg3, --acc, --on-acc, --text) okuyup şeride uygular. */
+                                                                                                      
     private fun readPageTheme() {
         val js = "(function(){try{var s=getComputedStyle(document.documentElement);return ['--bg3','--acc','--on-acc','--text'].map(function(k){return s.getPropertyValue(k).trim()}).join('|')}catch(e){return ''}})()"
         runCatching {
@@ -3632,18 +3632,18 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
     }
     private var updFocusables: List<View> = emptyList()
     private var updBusy = false
-    private var updHidden = false                             // indirme sürerken modal gizlendi
+    private var updHidden = false                                                               
     private var updState = UPD_IDLE
     private var updReadyApk: File? = null
     private class UpdArgs(val url: String, val ver: String, val size: Long, val notes: String, val code: Int)
-    @Volatile private var updArgs: UpdArgs? = null   // JS köprüsü arka plan thread'inden de okur
+    @Volatile private var updArgs: UpdArgs? = null                                               
 
     @Volatile private var rendererRecoveryInProgress = false
     private var rendererGoneAt = 0L
     private var rendererGoneCount = 0
     private val uiHandler = android.os.Handler(android.os.Looper.getMainLooper())
 
-    /** Sadece yerel ExoPlayer konumunu okur; ağ isteği, WebView JS veya liste çizimi çalıştırmaz. */
+                                                                                                     
     private fun saveVodResumePosition() {
         if (!::nv.isInitialized) return
         runCatching {
@@ -3651,7 +3651,7 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
             if (!sp.getBoolean("el_vod", false)) return
             val pos = nv.positionMs()
             if (pos > 0L) {
-                // Kaydedilen noktanın birkaç saniye öncesinden başlatmak, yeniden açılışta ses/görüntü senkronunu korur.
+                                                                                                                         
                 val safePos = if (pos > 3_000L) pos - 3_000L else pos
                 sp.edit().putLong("el_pos", safePos).apply()
             }
@@ -3668,7 +3668,7 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
 
-    /** Modalı animasyonla kaldırır. dismiss=true ise bu sürüm bir daha gösterilmez. Odağı sayfaya geri verir. */
+                                                                                                                 
     private fun closeUpdateBanner(dismiss: Boolean) {
         if (dismiss) updArgs?.let { getSharedPreferences("umittv", MODE_PRIVATE).edit().putInt("upd_dismissed", it.code).apply() }
         removeUpdModalViews()
@@ -3677,14 +3677,14 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
         web.requestFocus()
     }
 
-    /** "Sonra": bu sürümü kalıcı susturmaz, 6 saat sonra tekrar hatırlatır. */
+                                                                               
     private fun snoozeUpdate() {
         getSharedPreferences("umittv", MODE_PRIVATE).edit()
             .putLong("upd_snooze_until", System.currentTimeMillis() + 6L * 60 * 60 * 1000).putInt("upd_snooze_code", updArgs?.code ?: Int.MAX_VALUE).apply()
         closeUpdateBanner(false)
     }
 
-    /** İndirme sürerken modalı gizler; indirme arkada devam eder, bitince kurulum açılır. */
+                                                                                             
     private fun hideUpdateModal() {
         updHidden = true
         removeUpdModalViews()
@@ -3694,21 +3694,21 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
     private fun onUpdBack() { if (updBusy) hideUpdateModal() else snoozeUpdate() }
 
     private var webTopAnim: ValueAnimator? = null
-    /** Web sayfasını modalın altına iter (modal butonların üstüne binmesin) ve yumuşakça geri alır. */
+                                                                                                       
     private fun animateWebTop(target: Int) {
         var lp = web.layoutParams as? FrameLayout.LayoutParams ?: return
-        if (lp === match) { lp = FrameLayout.LayoutParams(lp); web.layoutParams = lp }   // ortak 'match' nesnesini bozma
+        if (lp === match) { lp = FrameLayout.LayoutParams(lp); web.layoutParams = lp }                                   
         if (lp.topMargin == target) return
         webTopAnim?.cancel()
         webTopAnim = ValueAnimator.ofInt(lp.topMargin, target).apply {
             duration = 320; interpolator = android.view.animation.DecelerateInterpolator()
             addUpdateListener {
                 val l = web.layoutParams as? FrameLayout.LayoutParams ?: return@addUpdateListener
-                // Alt kenar boşluğu üstün tersi: WebView yüksekliği DEĞİŞMEZ (sayfa yeniden dizilmez, video ölçeği şaşmaz,
-                // 1.5 GB'lık kutularda güncelleme sonrası kasma/yarım kalan ekran olmaz); sadece aşağı kayar.
+                                                                                                                           
+                                                                                                              
                 val v = it.animatedValue as Int
                 l.topMargin = v; l.bottomMargin = -v; web.layoutParams = l
-                runCatching { nv.reapply(); gv.reapply() }   // video katmanı WebView ile birlikte kaysın
+                runCatching { nv.reapply(); gv.reapply() }                                               
             }
             addListener(object : android.animation.AnimatorListenerAdapter() {
                 override fun onAnimationEnd(a: android.animation.Animator) {
@@ -3732,14 +3732,14 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
             .withEndAction { (ov.parent as? ViewGroup)?.removeView(ov) }.start()
     }
 
-    /** Güncelleme bitti: modal yukarı çıkıp kaybolur. İptal edilen kurulum için 10 dk sonra tekrar hatırlatır. */
+                                                                                                                  
     private fun finishUpdateModal() {
         getSharedPreferences("umittv", MODE_PRIVATE).edit()
             .putLong("upd_snooze_until", System.currentTimeMillis() + 10L * 60 * 1000).putInt("upd_snooze_code", updArgs?.code ?: Int.MAX_VALUE).apply()
         closeUpdateBanner(false)
     }
 
-    /** Modal bir şekilde sökülmüşse (ör. izin ekranından dönüşte) ve güncelleme sürüyorsa yeniden kurar. */
+                                                                                                            
     private fun ensureUpdBanner() {
         val a = updArgs ?: return
         if (updHidden) return
@@ -3755,15 +3755,15 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
     private var updIdleText = "Güncelleme var"
     private var updNotesDlg: android.app.Dialog? = null
 
-    /** Sistemin kendi (beyaz/kesik görünen) odak vurgusunu kapatır; odağı biz çiziyoruz. */
+                                                                                            
     private fun noSysHighlight(v: View) {
         if (Build.VERSION.SDK_INT >= 26) runCatching { v.setDefaultFocusHighlightEnabled(false) }
     }
 
-    /**
-     * Kumanda odak halkası: dışta kalın halka (tema metin rengi), 1 dp boşluk, içte dolu düğme.
-     * Halka görünümün KENDİ sınırları içinde çizilir ve kartın kenarından en az 10 dp uzaktadır: asla kesilmez.
-     */
+       
+                                                                                                
+                                                                                                                
+       
     private fun focusBg(fill: Int, ring: Int, focused: Boolean): android.graphics.drawable.Drawable {
         val ringD = GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE; cornerRadius = dp(40).toFloat(); setColor(Color.TRANSPARENT)
@@ -3774,7 +3774,7 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
             .apply { setLayerInset(1, dp(4), dp(4), dp(4), dp(4)) }
     }
 
-    /** kind 0: vurgu rengiyle dolu ana düğme — kind 1: yumuşak saydam ikincil düğme. */
+                                                                                        
     private fun upBtnFill(kind: Int, focused: Boolean): Int =
         if (kind == 0) (if (focused) blendColor(thAcc, Color.WHITE, 0.20f) else thAcc)
         else withAlpha(thText, if (focused) 0.26f else 0.10f)
@@ -3788,7 +3788,7 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
         }
     }
 
-    /** "i" düğmesi: sürüm notlarını, modalla aynı temada şık bir pencerede gösterir (kumandayla kaydırılır). */
+                                                                                                                
     private fun showUpdNotes(title: String, msg: String) {
         runCatching {
             updNotesDlg?.dismiss()
@@ -3834,7 +3834,7 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
         }
     }
 
-    /** Üstten animasyonla inen, sayfayı aşağı iten (butonlara binmeyen) şık güncelleme kartı. Kumanda ile kullanılır. */
+                                                                                                                         
     private fun showUpdateBanner(apkUrl: String, versionName: String, sizeBytes: Long, notes: String, code: Int, chime: Boolean = true) {
         if (updBanner != null || isFinishing) return
         updHidden = false
@@ -3846,7 +3846,7 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
         updIdleText = if (sizeTxt.isNotEmpty()) "Yeni sürüm hazır  •  $sizeTxt" else "Yeni sürüm hazır"
         val sbH = resources.getIdentifier("status_bar_height", "dimen", "android").let { if (it > 0) resources.getDimensionPixelSize(it) else 0 }
 
-        // Yüzen yuvarlak kart: arkada soldan sağa dolan ilerleme, önde rozet • metin • düğmeler. Renkler seçili temadan gelir.
+                                                                                                                               
         val card = FrameLayout(this).apply {
             elevation = dp(18).toFloat(); clipToOutline = true; clipChildren = false; clipToPadding = false
         }
@@ -3876,7 +3876,7 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
         texts.addView(subTv)
         row.addView(texts, android.widget.LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { leftMargin = dp(14); rightMargin = dp(8) })
 
-        // Düğmeler: görünür gövde 4 dp içeride; odak halkası boşluğa çizilir (kesilmez).
+                                                                                         
         val infoBtn = android.widget.TextView(this).apply {
             text = "i"; textSize = 17f; gravity = Gravity.CENTER
             setTypeface(android.graphics.Typeface.SERIF, android.graphics.Typeface.BOLD)
@@ -3900,7 +3900,7 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
         card.addView(row, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         card.isFocusable = true
 
-        // Seçili temanın renklerini karta uygular (önce varsayılan turuncu, sayfadan okununca güncellenir)
+                                                                                                           
         updThemeApply = {
             card.background = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, intArrayOf(blendColor(thBg, thAcc, 0.16f), thBg)).apply {
                 cornerRadius = dp(24).toFloat(); setStroke(dp(1), withAlpha(thText, 0.16f))
@@ -3915,21 +3915,21 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
         }
         updThemeApply?.invoke()
         readPageTheme()
-        uiHandler.postDelayed({ if (updBanner === card) readPageTheme() }, 1500)   // sayfa geç yüklendiyse (süreç yeniden başladıysa) tema yine oturur
+        uiHandler.postDelayed({ if (updBanner === card) readPageTheme() }, 1500)                                                                       
 
         updBanner = card; updCard = card; updBtn = priBtn; updSecBtn = xBtn; updInfoBtn = infoBtn
         updStatusTv = subTv; updPctTv = android.widget.TextView(this); updDetailTv = android.widget.TextView(this)
         updProgView = prog; updProgBox = card
 
-        // v20.6: sayfa/yayın AŞAĞI İTİLMEZ; kart yayının üstünde yüzer (kumanda: sol/sağ düğmeler, OK, geri).
-        val side = dp(if (onTvDevice) 28 else 12)      // TV'de overscan payı: kart ekran kenarında kesilmez
+                                                                                                              
+        val side = dp(if (onTvDevice) 28 else 12)                                                           
         val lp = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP).apply {
             leftMargin = side; rightMargin = side; topMargin = sbH + dp(if (onTvDevice) 20 else 10)
         }
         root.addView(card, lp)
         card.bringToFront()
 
-        // yukarıdan aşağı iniş animasyonu
+                                          
         card.alpha = 0f; card.translationY = -dp(160).toFloat()
         card.animate().alpha(1f).translationY(0f).setDuration(380)
             .setInterpolator(android.view.animation.DecelerateInterpolator()).start()
@@ -3949,7 +3949,7 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
                 val apk = updReadyApk
                 if (apk != null && apk.exists()) installApk(apk) else startUpdateFlow()
             }
-            else -> { /* indirme sürüyor */ }
+            else -> {                       }
         }
     }
 
@@ -3960,7 +3960,7 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
         beginDownload(a.url)
     }
 
-    /** Modalın tüm görünümünü duruma göre günceller. */
+                                                        
     private fun setUpdState(st: Int, msg: String = "") {
         updState = st
         updBusy = st == UPD_PREP || st == UPD_PERM || st == UPD_DL || st == UPD_INSTALLING
@@ -3987,10 +3987,10 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
         }
         val info = updInfoBtn
         updFocusables = listOfNotNull(info, pri.takeIf { it.visibility == View.VISIBLE }, x.takeIf { it.visibility == View.VISIBLE })
-        if (pri.visibility == View.VISIBLE) pri.requestFocus() else (updCard ?: info)?.requestFocus()   // odak web sayfasına kaçmasın
+        if (pri.visibility == View.VISIBLE) pri.requestFocus() else (updCard ?: info)?.requestFocus()                                 
     }
 
-    // ── İndirme ilerlemesi (DownloadManager'ı 250 ms'de bir okur) ──
+                                                                      
     private var updPollOn = false
     private var updLastBytes = 0L
     private var updLastT = 0L
@@ -4026,7 +4026,7 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
             val pv = updProgView
             if ((st == DownloadManager.STATUS_PENDING || (st == DownloadManager.STATUS_RUNNING && got <= 0L)) &&
                 SystemClock.uptimeMillis() - dlStartT > 8000L && !ownDlTried) {
-                fallbackToOwnDownload(); return        // 8 sn'dir başlamadı: DownloadManager takıldı
+                fallbackToOwnDownload(); return                                                      
             }
             if (st == DownloadManager.STATUS_PENDING) {
                 updStatusTv?.text = "Sıraya alındı…"; pv?.indeterminate = true; return
@@ -4034,7 +4034,7 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
             if (st == DownloadManager.STATUS_PAUSED) {
                 updStatusTv?.text = "Bağlantı bekleniyor…"; updDetailTv?.text = "İnternet geri gelince devam eder"; return
             }
-            // hız (yumuşatılmış) ve kalan süre
+                                               
             val now = SystemClock.uptimeMillis()
             val dt = now - updLastT
             if (dt >= 400L) {
@@ -4060,11 +4060,11 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
                 updDetailTv?.text = fmtMb(got) + " MB indirildi"
             }
         } catch (e: Exception) {
-            // sessizce geç
+                           
         } finally { cur?.close() }
     }
 
-    // ── Premium bildirim sesi: yumuşak çan arpeji (kod ile üretilir, dosya gerekmez) ──
+                                                                                         
     private fun playUpdateChime() {
         Thread {
             var track: AudioTrack? = null
@@ -4073,7 +4073,7 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
                 val secs = 2.0
                 val n = (sr * secs).toInt()
                 val dry = FloatArray(n)
-                val freq = doubleArrayOf(659.25, 880.00, 1108.73, 1318.51)   // E5 A5 C#6 E6 (A majör arpej)
+                val freq = doubleArrayOf(659.25, 880.00, 1108.73, 1318.51)                                  
                 val start = doubleArrayOf(0.00, 0.10, 0.20, 0.32)
                 val amp = doubleArrayOf(0.50, 0.46, 0.42, 0.56)
                 for (k in freq.indices) {
@@ -4091,7 +4091,7 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
                         dry[i] += (amp[k] * env * s).toFloat()
                     }
                 }
-                // yumuşak yankı
+                                
                 val d1 = (0.16 * sr).toInt(); val d2 = (0.33 * sr).toInt()
                 val mix = FloatArray(n)
                 for (i in 0 until n) {
@@ -4127,7 +4127,7 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
                 t.play()
                 Thread.sleep((secs * 1000).toLong() + 200L)
             } catch (e: Throwable) {
-                // ses çalınamazsa sessizce geç
+                                               
             } finally {
                 try { track?.stop() } catch (e: Throwable) { }
                 try { track?.release() } catch (e: Throwable) { }
@@ -4154,11 +4154,11 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
     private fun canInstallUnknown(): Boolean =
         Build.VERSION.SDK_INT < 26 || packageManager.canRequestPackageInstalls()
 
-    /**
-     * Android TV üreticileri ACTION_MANAGE_UNKNOWN_APP_SOURCES ekranını sunmayabilir.
-     * Intent bulunamazsa sırayla genel kaynak izni ekranını ve uygulama bilgi ekranını dene.
-     * Hiçbiri yoksa false dön; ActivityNotFoundException asla dışarı taşmaz.
-     */
+       
+                                                                                      
+                                                                                             
+                                                                             
+       
     private fun openInstallPermissionSettings(): Boolean {
         if (Build.VERSION.SDK_INT < 26) return true
         val intents = listOf(
@@ -4179,10 +4179,10 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
 
     private fun beginDownload(apkUrl: String) {
         if (!canInstallUnknown()) {
-            // Android 8+: "Bilinmeyen kaynaklar" izni bu uygulama için ayrıca açılmalı
+                                                                                       
             pendingApkUrl = apkUrl
             awaitingInstallPermission = true
-            // Android, "bilinmeyen kaynaklar" izni verilince uygulama sürecini öldürebilir (özellikle TV box'larda): durumu kalıcı tut.
+                                                                                                                                        
             getSharedPreferences("umittv", MODE_PRIVATE).edit().putString("upd_perm_url", apkUrl).putLong("upd_perm_at", System.currentTimeMillis()).apply()
             persistUpdArgs()
             setUpdState(UPD_PERM)
@@ -4201,7 +4201,7 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
         startApkDownload(apkUrl)
     }
 
-    /** İzin ekranına gitmeden önce güncelleme bilgisini kalıcı yazar: Android izin verilince süreci öldürürse modal geri kurulabilsin. */
+                                                                                                                                          
     private fun persistUpdArgs() {
         val a = updArgs ?: return
         runCatching {
@@ -4221,10 +4221,10 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
         if (updExpectedSha.isEmpty() && UpdateUtil.isValidSha256(sh)) updExpectedSha = sh
     }
 
-    /** Ayarlar ekranından dönünce: izin verildiyse indirmeye devam et, verilmediyse modal yerinde kalır (hata + "Tekrar dene"). */
+                                                                                                                                   
     private fun checkPendingInstallResume(fromResult: Boolean = false) {
         if (!awaitingInstallPermission) {
-            // Uygulama/aktivite izin ekranındayken öldürüldüyse (Android izin verilince süreci yeniden başlatır): modalı geri getir.
+                                                                                                                                     
             val sp = getSharedPreferences("umittv", MODE_PRIVATE)
             val pu = sp.getString("upd_perm_url", null) ?: return
             val fresh = System.currentTimeMillis() - sp.getLong("upd_perm_at", 0L) < 10L * 60 * 1000
@@ -4239,7 +4239,7 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
             return
         }
         val granted = canInstallUnknown()
-        if (!granted && !fromResult) return          // izin ekranı hâlâ açık olabilir; sonucu bekle
+        if (!granted && !fromResult) return                                                         
         awaitingInstallPermission = false
         getSharedPreferences("umittv", MODE_PRIVATE).edit().remove("upd_perm_url").remove("upd_perm_at").remove("upd_perm_args").apply()
         val u = pendingApkUrl; pendingApkUrl = null
@@ -4253,8 +4253,8 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
         }
     }
 
-    /** Özel depodaki APK: token ile asset adresine gidip kısa ömürlü imzalı indirme adresini alır, DownloadManager'a onu verir. */
-    /** Worker'ın bildirdiği APK SHA-256 (küçük harf hex); boşsa doğrulama atlanır (Android yine imza uyumunu denetler). */
+                                                                                                                                   
+                                                                                                                           
     @Volatile private var updExpectedSha: String = ""
 
     private fun fileSha256(f: File): String = try {
@@ -4284,7 +4284,7 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
     private fun enqueueApk(apkUrl: String) {
         try {
             registerDownloadReceiverIfNeeded()
-            // Önceki denemelerden kalan eski APK'lar yanlışlıkla kurulmasın
+                                                                            
             runCatching {
                 getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS)?.listFiles()
                     ?.filter { it.name.startsWith("UmitTV_update") }?.forEach { it.delete() }
@@ -4303,12 +4303,12 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
             setUpdState(UPD_DL)
             startUpdPoll()
         } catch (e: Exception) {
-            // DownloadManager kullanılamıyor (bazı TV box'larda kapalı/bozuk): uygulama içi indirmeye geç
+                                                                                                          
             startOwnDownload(apkUrl)
         }
     }
 
-    // ── Uygulama içi indirici: DownloadManager "Sıraya alındı"da takılırsa (Botech/WZone gibi kutular) devreye girer ──
+                                                                                                                         
     private var lastApkUrl = ""
     private var dlStartT = 0L
     private var ownDlTried = false
@@ -4406,7 +4406,7 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
         }.start()
     }
 
-    /** İndirme (DownloadManager ya da uygulama içi) bitti: doğrula ve kuruluma geç. */
+                                                                                       
     private fun onApkDownloaded(apk: File) {
         val want = updExpectedSha
         if (want.isNotEmpty() && fileSha256(apk) != want) {
@@ -4447,7 +4447,7 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
                         onApkDownloaded(File(getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS), pendingApkName))
                     } else if (!ownDlTried && lastApkUrl.isNotBlank()) {
                         pendingDownloadId = -1L
-                        startOwnDownload(lastApkUrl)     // DownloadManager başarısız: uygulama içi indirmeyi dene
+                        startOwnDownload(lastApkUrl)                                                              
                     } else {
                         if (updHidden) { updHidden = false; ensureUpdBanner() }
                         setUpdState(UPD_ERR, "İndirme başarısız oldu")
@@ -4462,7 +4462,7 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
 
     private fun installApk(apk: File): Boolean {
         if (!apk.exists()) { toast("Güncelleme dosyası bulunamadı"); return false }
-        // Dosya gerçekten daha yeni bir ÜmitTV APK'sı mı? (bozuk/eski dosya "Uygulama yüklenmedi" hatası verir)
+                                                                                                                
         val info = runCatching { packageManager.getPackageArchiveInfo(apk.absolutePath, 0) }.getOrNull()
         if (info == null) { toast("İndirilen dosya bozuk (" + (apk.length() / 1024) + " KB), tekrar dene"); return false }
         val newCode = if (Build.VERSION.SDK_INT >= 28) info.longVersionCode.toInt() else @Suppress("DEPRECATION") info.versionCode
@@ -4474,9 +4474,9 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
         }
         return try {
             val uri = FileProvider.getUriForFile(this, "$packageName.fileprovider", apk)
-            // Android Auto yalnızca "Installed by = com.android.vending" olan uygulamaları listeler. Düz ACTION_VIEW ile
-            // kurulunca yükleyen "com.google.android.packageinstaller" olur ve ÜmitTV Android Auto'dan kaybolur.
-            // ÜmitTV Kurulum'daki "klasik yöntem"in aynısı: ACTION_INSTALL_PACKAGE + yükleyici adı = Play Store.
+                                                                                                                         
+                                                                                                                 
+                                                                                                                 
             @Suppress("DEPRECATION")
             val i = Intent(Intent.ACTION_INSTALL_PACKAGE).apply {
                 setDataAndType(uri, "application/vnd.android.package-archive")
@@ -4490,7 +4490,7 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
             try {
                 startActivity(i)
             } catch (e: Exception) {
-                // Bu cihazda ACTION_INSTALL_PACKAGE çözülemezse eski yola dön
+                                                                              
                 startActivity(Intent(Intent.ACTION_VIEW).apply {
                     setDataAndType(uri, "application/vnd.android.package-archive")
                     addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -4504,7 +4504,7 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
     }
 }
 
-// ── Güncelleme modalı yardımcıları ───────────────────────────────
+                                                                    
 private const val UPD_IDLE = 0
 private const val UPD_PREP = 1
 private const val UPD_PERM = 2
@@ -4513,12 +4513,12 @@ private const val UPD_INSTALLING = 4
 private const val UPD_READY = 5
 private const val UPD_ERR = 6
 
-/** Şeridin arkasında soldan sağa dolan düz ilerleme alanı (belirsiz modda kayan bant). */
+                                                                                          
 private class UpdProgressView(ctx: Context) : View(ctx) {
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#FF4A4950") }
     private var bandColor = Color.parseColor("#FF3A3940")
     fun setFillColor(c: Int) { fill.color = c; bandColor = c; invalidate() }
-    /** Ebeveyn WRAP_CONTENT iken ekranı kaplamasın: içeriğin yüksekliğini ebeveyn belirler. */
+                                                                                               
     override fun onMeasure(w: Int, h: Int) { setMeasuredDimension(resolveSize(0, w), resolveSize(0, h)) }
     private val band = Paint(Paint.ANTI_ALIAS_FLAG)
     private var shown = 0f
@@ -4558,14 +4558,14 @@ private class UpdProgressView(ctx: Context) : View(ctx) {
     }
 }
 
-/** Yüksekliği sınırlı ScrollView (sürüm notları ekrana sığmazsa kumandayla kaydırılır). */
+                                                                                           
 private class UpdMaxHeightScroll(ctx: Context, private val maxH: Int) : android.widget.ScrollView(ctx) {
     override fun onMeasure(w: Int, h: Int) {
         super.onMeasure(w, View.MeasureSpec.makeMeasureSpec(maxH, View.MeasureSpec.AT_MOST))
     }
 }
 
-/** Beyaz "bulut + aşağı ok" simgesi (Material cloud_download). */
+                                                                  
 private class UpdCloudIcon(ctx: Context) : View(ctx) {
     private val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE }
     fun setIconColor(c: Int) { p.color = c; invalidate() }
@@ -4589,7 +4589,7 @@ private class UpdCloudIcon(ctx: Context) : View(ctx) {
     }
 }
 
-/** 39.9: ByteArrayOutputStream.toByteArray() tüm gövdeyi ikinci kez kopyalıyordu; ham tampon doğrudan okunur. */
+                                                                                                                 
 private class NfBuf : java.io.ByteArrayOutputStream(64 * 1024) {
     fun rawBuf(): ByteArray = buf
 }

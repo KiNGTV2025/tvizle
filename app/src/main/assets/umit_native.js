@@ -1,12 +1,10 @@
-/* ÜmitTV – Android SpeechRecognizer köprüsü.
- * WebView'de webkitSpeechRecognition çalışmaz; bu betik aynı arayüzü sağlayıp
- * işi MainActivity'deki yerel SpeechRecognizer'a (window.UmitNative) devreder. */
+
 (function () {
   'use strict';
   if (!window.UmitNative || window.__umitSRShim) return;
   window.__umitSRShim = 1;
 
-  var cur = null; // aktif SR örneği
+  var cur = null; 
 
   function makeResult(alts, isFinal) {
     var r = [];
@@ -66,7 +64,7 @@
     this._emit('end');
   };
 
-  /* Yerel taraftan gelen olaylar */
+  
   window.__umitSR = function (type, d) {
     var r = cur; if (!r) return;
     d = d || {};

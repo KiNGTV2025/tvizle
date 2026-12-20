@@ -4,14 +4,14 @@ import android.webkit.JavascriptInterface
 import kotlinx.coroutines.launch
 import org.json.JSONObject
 
-/**
- * Sayfadaki (tv-izle) Cloudstream ekranı ↔ CsEngine köprüsü. JS tarafı: window.UmitCS
- *   UmitCS.call(id, method, argsJson)  → sonuç sayfaya  window.__umitCsResult(id, ok, jsonString)  ile döner
- * Yöntemler: repo(url) · install(pluginJson) · uninstall(internalName) · installed() · providers()
- *            search({api,q}) · load({api,url}) · links({api,data}) · fetch(url)
- *            nxHttp({url,method,headers,body,bodyKind,follow}) · nxMeta({url,referer,headers})
- * Yalnızca güvenilen sayfadan çağrılır (trusted()).
- */
+   
+                                                                                      
+                                                                                                             
+                                                                                                   
+                                                                                
+                                                                                               
+                                                    
+   
 class CsBridge(
     private val trusted: () -> Boolean,
     private val evalJs: (String) -> Unit

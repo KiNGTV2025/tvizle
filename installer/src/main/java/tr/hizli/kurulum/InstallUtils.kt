@@ -9,14 +9,14 @@ import android.os.Build
 import androidx.core.content.FileProvider
 import java.io.File
 
-/**
- * KingInstaller'ın InstallationUtils sınıfından (GPL-3.0, fcaronte/KingInstaller) sadeleştirildi.
- *
- * Android Auto kuralı:
- *  - "Installed by"  (installingPackageName) = com.android.vending olmalı
- *  - "Requested by"  (initiatingPackageName) sistem paket yükleyicisi olmalı, ASLA com.android.shell değil
- * Bu yüzden kurulum her zaman sistemin paket yükleyici ekranından geçer (sessiz `pm install` kullanılmaz).
- */
+   
+                                                                                                  
+  
+                       
+                                                                          
+                                                                                                           
+                                                                                                           
+   
 @Suppress("DEPRECATION")
 object InstallUtils {
 
@@ -28,13 +28,13 @@ object InstallUtils {
     fun contentUri(context: Context, apk: File): Uri =
         FileProvider.getUriForFile(context.applicationContext, "${context.packageName}.provider", apk)
 
-    /** Klasik yöntem: kendi uygulamamızdan sistem yükleyicisini iki "zorlama" ile açarız. */
+                                                                                             
     @Suppress("DEPRECATION")
     @SuppressLint("RequestInstallPackagesPolicy")
     fun classicIntent(context: Context, apk: File): Intent =
         Intent(Intent.ACTION_INSTALL_PACKAGE).apply {
             setDataAndType(contentUri(context, apk), "application/vnd.android.package-archive")
-            // KingInstaller'daki denenmiş bayraklarla aynı
+                                                           
             flags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK
             putExtra(Intent.EXTRA_NOT_UNKNOWN_SOURCE, true)
             putExtra(Intent.EXTRA_INSTALLER_PACKAGE_NAME, VENDING_PKG)
@@ -84,7 +84,7 @@ object InstallUtils {
         "-"
     }
 
-    /** Kurulu sürüm kodu; kurulu değilse -1. */
+                                                
     fun installedVersion(context: Context, pkg: String): Long = try {
         val pi = context.packageManager.getPackageInfo(pkg, 0)
         if (Build.VERSION.SDK_INT >= 28) pi.longVersionCode else pi.versionCode.toLong()
@@ -92,7 +92,7 @@ object InstallUtils {
         -1L
     }
 
-    /** Kurulu sürüm adı (örn. 27.4); kurulu değilse null. */
+                                                             
     fun installedVersionName(context: Context, pkg: String): String? = try {
         context.packageManager.getPackageInfo(pkg, 0).versionName
     } catch (e: Exception) {
@@ -114,7 +114,7 @@ object InstallUtils {
         null
     }
 
-    /** Sistem / üretici yükleyicileri ve shell; APK'yı okuyabilmeleri için URI izni verilir. */
+                                                                                                
     private val INSTALLERS = listOf(
         "com.android.shell",
         GOOGLE_INSTALLER_PKG,
@@ -145,12 +145,12 @@ object InstallUtils {
         context.packageManager.getPackageInfo(pkg, 0); true
     } catch (e: Exception) { false }
 
-    /** Bilinen Shizuku uygulamalarından kurulu olan (yoksa null). */
+                                                                     
     fun shizukuManagerPackage(context: Context): String? =
         listOf("moe.shizuku.privileged.api", "moe.shizuku.manager", "rikka.shizuku", "moe.shizuku.manager.dev")
             .firstOrNull { isInstalled(context, it) }
 
-    /** su dosyası var mı? (su'yu çalıştırmaz, root izni penceresi açmaz) */
+                                                                            
     fun looksRooted(): Boolean = listOf(
         "/system/bin/su", "/system/xbin/su", "/sbin/su", "/su/bin/su",
         "/data/adb/magisk/su", "/data/adb/ksu/bin/su", "/data/local/xbin/su", "/data/local/bin/su"

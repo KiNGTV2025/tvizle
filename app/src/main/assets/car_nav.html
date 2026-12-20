@@ -25,13 +25,13 @@ body.night #map canvas{filter:invert(1) hue-rotate(180deg) brightness(.92) contr
 .fab.ac{background:var(--ac);color:var(--acx)}
 .fab.ac:active{background:#e6a300}
 
-/* dönüş kartı */
+                 
 #turn{left:10px;right:10px;top:10px;padding:10px 14px 10px 10px;display:none;align-items:center;gap:12px;min-height:76px}
 #tIc{width:56px;height:56px;border-radius:16px;background:var(--ac);color:var(--acx);display:flex;align-items:center;justify-content:center;font-size:34px;font-weight:800;line-height:1}
 #tD{font-size:28px;font-weight:800;letter-spacing:-.01em;white-space:nowrap}
 #tT{font-size:15px;color:var(--mu);line-height:1.25;max-height:2.5em;overflow:hidden;margin-top:1px}
 
-/* sağ şerit */
+               
 #rail{position:absolute;right:10px;bottom:98px;display:flex;flex-direction:column;gap:10px}
 #rail .fab{width:48px;height:48px;font-size:22px}
 #bCenter{display:none}
@@ -39,7 +39,7 @@ body.night #map canvas{filter:invert(1) hue-rotate(180deg) brightness(.92) contr
 #spd{font-size:22px;font-weight:800}
 #speed small{font-size:10px;color:var(--mu);margin-top:3px}
 
-/* alt dock */
+              
 #dock{position:absolute;left:10px;right:10px;bottom:10px;display:flex;gap:10px;align-items:center}
 .pill{flex:1;height:64px;border-radius:32px;background:var(--sf);display:flex;align-items:center;gap:12px;padding:0 22px;font-size:19px;font-weight:600;color:var(--mu);box-shadow:0 4px 14px #0009,0 0 0 1px var(--ln);text-align:left}
 .pill svg{font-size:24px;color:var(--tx)}
@@ -65,7 +65,7 @@ body.pinned #rail,body.pinned #speed{bottom:98px}
 
 #msg{left:50%;top:44%;transform:translate(-50%,-50%);padding:12px 18px;font-size:16px;display:none;text-align:center;max-width:86%;z-index:5}
 
-/* arama */
+           
 #search{position:absolute;inset:0;background:var(--bg);display:none;flex-direction:column;padding:10px;gap:8px;z-index:20}
 #sbar{display:flex;gap:8px;align-items:center;flex:none}
 #sq{flex:1;min-width:0;height:54px;border-radius:27px;background:var(--sf);padding:0 20px;font-size:20px;display:flex;align-items:center;white-space:nowrap;overflow:hidden;box-shadow:0 0 0 1px var(--ln) inset}
@@ -84,7 +84,7 @@ body.pinned #rail,body.pinned #speed{bottom:98px}
 .r:active{background:var(--sf)}
 .hint{color:var(--mu);font-size:14px;padding:10px 6px;line-height:1.5}
 
-/* klavye: arama ekranının altına tam oturur (yüzdeyle boyutlanır, taşmaz) */
+                                                                             
 #kb{flex:0 0 auto;height:min(46%,330px);display:flex;flex-direction:column;gap:6px}
 .kr{flex:1;min-height:0;display:flex;gap:5px}
 .kr.o1{padding:0 calc(100%/24)}
@@ -96,7 +96,7 @@ body.pinned #rail,body.pinned #speed{bottom:98px}
 .k.s{flex:1.6;background:var(--sf2)}
 .k.go{flex:2.2;background:var(--ac);color:var(--acx);font-weight:800}
 
-/* sesli komut */
+                 
 #voice{position:absolute;inset:0;background:#0f1923ee;display:none;flex-direction:column;align-items:center;justify-content:center;gap:18px;padding:24px;z-index:30;text-align:center}
 #vMic{position:relative;width:96px;height:96px;border-radius:50%;background:var(--ac);color:var(--acx);display:flex;align-items:center;justify-content:center;font-size:44px}
 #vMic::before,#vMic::after{content:"";position:absolute;inset:0;border-radius:50%;border:2px solid var(--ac);opacity:0}
@@ -153,25 +153,25 @@ body.pinned #rail,body.pinned #speed{bottom:98px}
 (function(){
 'use strict';
 var $=function(i){return document.getElementById(i)};
-var N=window.UmitNavNative||null;                 // Kotlin köprüsü (ses, yer, günlük, mikrofon)
+var N=window.UmitNavNative||null;                 
 var STYLE='https://tiles.openfreemap.org/styles/liberty';
 var ROUTE_URL='https://valhalla1.openstreetmap.de/route';
 var GEO_URL='https://photon.komoot.io/api/';
 
 var map=null, mapReady=false;
-var pos=null;                 // {lat,lng,acc,spd,brg,t}
+var pos=null;                 
 var follow=true, active=false;
-var route=null;               // {pts, cum, man, total, time, dest}
+var route=null;               
 var idx=0, offCount=0, lastReroute=0, routing=false;
 var spoken={};
 var pin=null, pinLL=null, posMarker=null;
-var pending=null;             // GPS gelmeden verilen hedef: konum gelince rota başlar
+var pending=null;             
 
 function log(s){try{N&&N.log&&N.log(String(s))}catch(e){}}
 function say(t){try{N&&N.speak&&N.speak(t)}catch(e){}}
 function toast(t,ms){var m=$('msg');m.textContent=t;m.style.display='block';clearTimeout(toast.t);toast.t=setTimeout(function(){m.style.display='none'},ms||2600)}
 
-// ───── Harita ─────
+
 function initMap(){
   if(typeof maplibregl==='undefined'){toast('Harita yüklenemedi (internet?)',5000);setTimeout(initMap,4000);return}
   map=new maplibregl.Map({container:'map',style:STYLE,center:[29.0,41.0],zoom:12,attributionControl:{compact:true},
@@ -203,7 +203,7 @@ function setPin(lat,lng,name){
 }
 function clearPin(){ if(pin)pin.remove(); pinLL=null; document.body.classList.remove('pinned'); }
 
-// ───── Konum (Kotlin'den gelir) ─────
+
 function onLoc(lat,lng,acc,spd,brg){
   var prev=pos;
   pos={lat:lat,lng:lng,acc:acc,spd:spd,brg:(brg>=0?brg:(prev?prev.brg:0)),t:Date.now()};
@@ -222,7 +222,7 @@ function onLoc(lat,lng,acc,spd,brg){
   if(route) progress();
 }
 
-// ───── Rota ─────
+
 function dec6(str){
   var i=0,lat=0,lng=0,out=[];
   while(i<str.length){
@@ -317,19 +317,19 @@ function progress(){
   if(arrive&&dm<30){ say('Varış noktasına ulaştınız'); toast('Varış noktasına ulaştınız',5000); stopRoute(); }
 }
 
-// ───── Konuşma metni ayrıştırma ─────
-// "Kadıköy'e git" → Kadıköy ; "Sakarya Şeker mahallesine numara 5'e git" → mahalle + no 5
+
+
 function norm(s){return String(s||'').toLocaleLowerCase('tr').replace(/[’`´ʼ‘]/g,"'").replace(/\s+/g,' ').trim()}
 function fold(s){return norm(s).replace(/ı/g,'i').replace(/ğ/g,'g').replace(/ü/g,'u').replace(/ş/g,'s').replace(/ö/g,'o').replace(/ç/g,'c').replace(/[^a-z0-9 ]/g,' ').replace(/\s+/g,' ').trim()}
 var NW={'sıfır':0,'bir':1,'iki':2,'üç':3,'dört':4,'beş':5,'altı':6,'yedi':7,'sekiz':8,'dokuz':9,'on':10,'yirmi':20,'otuz':30,'kırk':40,'elli':50,'altmış':60,'yetmiş':70,'seksen':80,'doksan':90};
-function numWord(t){ // "beş", "beşe", "beş'e" → 5
+function numWord(t){ 
   t=t.replace(/'.*$/,'');
   if(NW.hasOwnProperty(t))return NW[t];
   var c=[t.replace(/(ye|ya|e|a)$/,'')];
   for(var i=0;i<c.length;i++) if(NW.hasOwnProperty(c[i]))return NW[c[i]];
   return null;
 }
-function digitize(t){ // sayı kelimelerini rakama çevir ("yirmi beş" → 25)
+function digitize(t){ 
   var w=t.split(' '),out=[],i=0;
   while(i<w.length){
     var a=numWord(w[i]);
@@ -364,10 +364,10 @@ function parseSpoken(raw){
   var kw=/^(mahallesi|sokak|caddesi|bulvarı)$/;
   var last=words[words.length-1]||'';
   var cands=[];
-  if(!hadApos&&last&&!kw.test(last)&&/[ea]$/.test(last)){   // "Kadıköye", "Bursaya": ek apostrofsuz gelmiş olabilir
+  if(!hadApos&&last&&!kw.test(last)&&/[ea]$/.test(last)){   
     var base=words.slice(0,-1);
-    cands.push(base.concat(last.slice(0,-1)).join(' '));                       // Kadıköy
-    if(/(ye|ya)$/.test(last)) cands.push(base.concat(last.slice(0,-2)).join(' ')); // Bursa
+    cands.push(base.concat(last.slice(0,-1)).join(' '));                       
+    if(/(ye|ya)$/.test(last)) cands.push(base.concat(last.slice(0,-2)).join(' ')); 
   }
   cands.push(words.join(' '));
   var seen={};cands=cands.filter(function(c){if(!c||seen[c])return false;seen[c]=1;return true});
@@ -375,7 +375,7 @@ function parseSpoken(raw){
   return {raw:raw,text:words.join(' '),num:num,cands:cands,addr:isAddr,label:words.join(' ')};
 }
 
-// ───── Geocoder + puanlama ─────
+
 function geo(q,limit){
   var u=GEO_URL+'?limit='+(limit||6)+'&q='+encodeURIComponent(q)+(pos?('&lat='+pos.lat+'&lon='+pos.lng):'');
   return fetch(u).then(function(r){return r.json()}).then(function(j){return j.features||[]}).catch(function(){return []});
@@ -401,16 +401,16 @@ function toItem(f){
   return {name:title,sub:sub,lat:c[1],lng:c[0],hn:p.housenumber||''};
 }
 function findPlace(ps){
-  var queries=[]; // {q, qf, exact}
+  var queries=[]; 
   if(ps.addr){
     var t=ps.text, tok=t.split(' ');
     var withNum=function(s){return ps.num?(s+' '+ps.num):s};
     queries.push({q:withNum(t)});
-    // "Sakarya Şeker Mahallesi": ilk kelime il olabilir → "Şeker Mahallesi Sakarya"
+    
     var ki=-1;tok.forEach(function(x,i){if(/^(mahallesi|sokak|caddesi|bulvarı)$/.test(x)&&ki<0)ki=i});
     if(ki>=2){ var prov=tok[0], rest=tok.slice(1).join(' '); queries.push({q:withNum(rest+' '+prov)}); queries.push({q:rest+' '+prov}); }
     if(ps.num) queries.push({q:t});
-    if(ki>=1){ queries.push({q:tok.slice(0,ki).join(' ')}); }  // son çare: mahalle adı
+    if(ki>=1){ queries.push({q:tok.slice(0,ki).join(' ')}); }  
   } else {
     ps.cands.forEach(function(c){queries.push({q:c,exact:fold(c)})});
   }
@@ -431,7 +431,7 @@ function findPlace(ps){
   });
 }
 
-// ───── Sesli komut arayüzü ─────
+
 var voiceOn=false;
 function showVoice(st,tx,on){
   var v=$('voice');v.style.display='flex';voiceOn=true;v.classList.toggle('on',!!on);
@@ -465,7 +465,7 @@ function onVoiceErr(code){
   showVoice(msg,'',false);setTimeout(hideVoice,2600);
 }
 
-// ───── Arama (ekran klavyesi) ─────
+
 var q='', st=null;
 var ROWS=[
   {k:['1','2','3','4','5','6','7','8','9','0'],c:'o2 n'},
@@ -516,7 +516,7 @@ function renderList(items){
 }
 function doSearch(force){
   if(!q||(q.length<3&&!force))return;
-  var ps=parseSpoken(q);            // yazılan metin de "…e git" gibi ekleri temizlesin
+  var ps=parseSpoken(q);            
   var qs=(ps.text||q);
   geo(qs,7).then(function(fs){
     if(!fs.length){toast('Sonuç yok',2000);return}
@@ -524,7 +524,7 @@ function doSearch(force){
   });
 }
 
-// ───── Düğmeler ─────
+
 $('bSearch').onclick=openSearch;
 $('sx').onclick=closeSearch;
 $('bMic').onclick=startVoice;
@@ -537,14 +537,14 @@ $('bNight').onclick=function(){ document.body.classList.toggle('night'); try{loc
 $('dGo').onclick=function(){ if(pinLL)startRoute(pinLL.lat,pinLL.lng,pinLL.name); };
 try{ if(localStorage.getItem('umitNavNight')==='1')document.body.classList.add('night'); }catch(e){}
 
-// ───── Kotlin'den çağrılan API ─────
+
 window.umitNav={
   loc:onLoc,
   setActive:function(a){ active=!!a; if(a&&map&&mapReady)map.resize(); },
   resize:function(){ if(map&&mapReady)map.resize(); },
   goTo:function(lat,lng,name){ startRoute(lat,lng,name||'Hedef'); },
-  searchGo:function(text){ onVoice(text); },        // asistan "… git" → aynı ayrıştırıcı
-  voice:onVoice,                                    // dahili mikrofon sonucu
+  searchGo:function(text){ onVoice(text); },        
+  voice:onVoice,                                    
   heard:function(t){ if(voiceOn)$('vTx').textContent=t?'“'+t+'”':''; },
   voiceErr:onVoiceErr
 };

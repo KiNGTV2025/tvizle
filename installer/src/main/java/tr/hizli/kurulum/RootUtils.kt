@@ -4,11 +4,11 @@ import java.io.ByteArrayOutputStream
 import java.io.DataOutputStream
 import java.io.InputStream
 
-/**
- * KingInstaller'ın RootUtils sınıfından (GPL-3.0, fcaronte/KingInstaller) sadeleştirildi.
- * Root yöntemi: Shizuku yöntemindeki aynı yükleyici çağrısı, su ile shell kimliğinde (uid 2000) yapılır.
- * Xiaomi / POCO / Redmi gibi Shizuku'nun yetmediği cihazlar için. Arka plan iş parçacığından çağrılmalıdır.
- */
+   
+                                                                                          
+                                                                                                         
+                                                                                                            
+   
 object RootUtils {
 
     fun run(cmd: String): String = try {
@@ -30,7 +30,7 @@ object RootUtils {
         return bo.toString("UTF-8")
     }
 
-    /** Yükleyici ekranı açıldıysa true. */
+                                           
     fun launchInstallerAsShell(uri: String): Pair<Boolean, String> {
         val v = InstallUtils.VENDING_PKG
         val am = "am start -a android.intent.action.INSTALL_PACKAGE -d $uri" +

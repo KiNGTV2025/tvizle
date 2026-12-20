@@ -1,6 +1,6 @@
-// ÜmitTV — "Cihazlar arası devam" (handoff) Worker
-// KV bağlaması: HO   |   Yol: PUT/GET /h/<6 haneli kod>
-// Her kod için tek kayıt tutulur (en son izlenen), 12 saat sonra kendiliğinden silinir.
+
+
+
 const CORS = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Methods': 'GET, PUT, OPTIONS',

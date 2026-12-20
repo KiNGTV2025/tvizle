@@ -1,6 +1,6 @@
 package com.umitm0d.tvizle
 
-/** Runtime string decoder; encoded bytes keep resolver endpoints out of the DEX string pool. */
+                                                                                                
 internal object ObfuscatedText {
     private val blobs = arrayOf(
         intArrayOf(50, 21, 28, 31, 5, 71, 171, 164, 228, 248, 214, 200, 193, 155, 200, 172, 229),

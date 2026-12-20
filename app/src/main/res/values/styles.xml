@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Android Auto (Projection) penceresi teması; ManOs/HizliTV ile aynı, çalışan değer. -->
+                                                                                               
     <style name="CarTheme" parent="@android:style/Theme.Material.NoActionBar"/>
     <style name="CsSettingsTheme" parent="Theme.MaterialComponents"/>
 </resources>

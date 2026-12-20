@@ -14,15 +14,15 @@ import android.view.Window
 import android.view.WindowManager
 import android.widget.LinearLayout
 
-/**
- * Araç ekranındaki sanal ekranda (VirtualDisplay) tam ekran çalışan pencere.
- * Android 11 sanal ekrana ETKİNLİK başlatmayı reddettiği için (SecurityException / Permission Denial),
- * MainActivity'nin arayüz kökü (WebView + video katmanları) etkinlik başlatılmadan bu pencereye yerleştirilir.
- * Kendi oluşturduğumuz özel (private) sanal ekranda Presentation penceresi ek izin gerektirmez.
- *
- * 21.9: içerik yatay bir kapta durur: solda TV ([content]), sağda yerleşik navigasyon ([nav]).
- * Bölünmüş mod kapalıyken nav gizlidir (GONE) ve TV tüm pencereyi kaplar.
- */
+   
+                                                                             
+                                                                                                       
+                                                                                                               
+                                                                                                
+  
+                                                                                               
+                                                                          
+   
 class CarPresentation(
     outer: Context,
     display: Display,
@@ -47,7 +47,7 @@ class CarPresentation(
             orientation = LinearLayout.HORIZONTAL
             setBackgroundColor(Color.BLACK)
         }
-        // TV biraz daha geniş (≈%55), harita ≈%45; bölünmüş değilken TV tüm genişliği alır.
+                                                                                            
         r.addView(content, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1.2f))
         r.addView(nav, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f))
         nav.visibility = if (split) View.VISIBLE else View.GONE
@@ -56,14 +56,14 @@ class CarPresentation(
         window?.decorView?.setPadding(0, 0, 0, 0)
     }
 
-    /** Bölünmüş mod: sağda navigasyon paneli göster/gizle. */
+                                                              
     fun setSplit(on: Boolean) {
         split = on
         nav.visibility = if (on) View.VISIBLE else View.GONE
         row?.requestLayout()
     }
 
-    /** Araç hostunun bildirdiği görünür alana oturtur; null = tam ekran. */
+                                                                            
     fun applyArea(r: Rect?) {
         val w = window ?: return
         val a = w.attributes

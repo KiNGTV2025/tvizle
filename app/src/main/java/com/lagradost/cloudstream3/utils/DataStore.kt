@@ -10,10 +10,10 @@ import com.lagradost.cloudstream3.utils.AppUtils.toJsonLiteral
 
 const val PREFERENCES_NAME = "rebuild_preference"
 
-/**
- * Cloudstream DataStore'unun ÜmitTV karşılığı (eklentilerin getKey/setKey çağrıları için).
- * Paket ve imzalar DEĞİŞTİRİLMEMELİ (inline fonksiyonlar eklenti içine gömülüdür).
- */
+   
+                                                                                           
+                                                                                   
+   
 object DataStore {
     private fun prefs(c: Context): SharedPreferences = c.getSharedPreferences(PREFERENCES_NAME, Context.MODE_PRIVATE)
 

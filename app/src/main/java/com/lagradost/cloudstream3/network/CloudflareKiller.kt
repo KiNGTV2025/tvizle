@@ -4,10 +4,10 @@ import okhttp3.Headers
 import okhttp3.Interceptor
 import okhttp3.Response
 
-/**
- * Cloudstream CloudflareKiller'ın ÜmitTV karşılığı: WebView çözümü olmadan istekleri olduğu gibi geçirir.
- * Amaç, bu sınıfı arayan eklentilerin NoClassDefFoundError ile çökmemesi. Paket/isim DEĞİŞTİRİLMEMELİ.
- */
+   
+                                                                                                          
+                                                                                                       
+   
 class CloudflareKiller : Interceptor {
     companion object {
         const val TAG = "CloudflareKiller"

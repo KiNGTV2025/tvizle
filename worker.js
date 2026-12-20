@@ -1,15 +1,11 @@
-/**
- * ÜMİT TV - Sorun Bildirim Worker
- * Secrets (Cloudflare): BOT_TOKEN, CHAT_ID
- * Deploy: npx wrangler deploy worker.js --name umittv-sorun
- */
+
 
 const MAX_BODY_BYTES = 96 * 1024;
 const MAX_TEXT = 12000;
 
 function corsHeaders(origin) {
-  // Android WebView/native requests may not send Origin. For browser requests,
-  // allow the app's web origin; tighten this to your exact domain if known.
+  
+  
   return {
     "Access-Control-Allow-Origin": origin || "*",
     "Access-Control-Allow-Methods": "GET, POST, OPTIONS",

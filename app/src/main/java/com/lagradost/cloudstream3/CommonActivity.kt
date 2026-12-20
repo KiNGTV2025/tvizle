@@ -4,11 +4,11 @@ import android.app.Activity
 import android.widget.Toast
 import java.lang.ref.WeakReference
 
-/**
- * Cloudstream "app" modülündeki CommonActivity'nin ÜmitTV karşılığı. Bazı .cs3 eklentileri
- * (ör. UmitTvAddDialog) pencere açmak için bunu arar; yoksa NoClassDefFoundError ile uygulama çöker.
- * Paket ve isim DEĞİŞTİRİLMEMELİ.
- */
+   
+                                                                                           
+                                                                                                     
+                                  
+   
 object CommonActivity {
     private var ref: WeakReference<Activity>? = null
 

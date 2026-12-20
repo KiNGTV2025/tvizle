@@ -17,7 +17,7 @@ import java.io.FileOutputStream;
 import io.github.romanvht.byedpi.core.ByeDpiProxy;
 import io.github.romanvht.byedpi.core.TProxyService;
 
-/** ÜmitDpi VPN servisi: ciadpi (SOCKS5, yalnızca 127.0.0.1) + hev-socks5-tunnel (tun → socks). */
+                                                                                                  
 public class UmitDpiVpnService extends VpnService {
     public static final String ACTION_START = "com.umitm0d.tvizle.dpi.START";
     public static final String ACTION_STOP = "com.umitm0d.tvizle.dpi.STOP";
@@ -61,7 +61,7 @@ public class UmitDpiVpnService extends VpnService {
         super.onDestroy();
     }
 
-    // ───────────────────────── bildirim ─────────────────────────
+                                                                   
     private void startForegroundCompat() {
         try {
             NotificationManager nm = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
@@ -86,7 +86,7 @@ public class UmitDpiVpnService extends VpnService {
         } catch (Throwable ignored) { }
     }
 
-    // ───────────────────────── başlat ─────────────────────────
+                                                                 
     private void doStart() {
         synchronized (lock) {
             if (running || stopping) return;
@@ -135,7 +135,7 @@ public class UmitDpiVpnService extends VpnService {
         b.addAddress("10.10.10.10", 32).addRoute("0.0.0.0", 0);
         b.addDnsServer(UmitDpi.getDns(this));
         if (Build.VERSION.SDK_INT >= 29) b.setMetered(false);
-        // Uygulamanın kendisi de tünelden geçer (ciadpi soketleri ProtectServer ile korunur → döngü yok).
+                                                                                                          
         ParcelFileDescriptor pfd = b.establish();
         if (pfd == null) throw new IllegalStateException("VPN kurulamadı (izin verilmemiş olabilir)");
         tun = pfd;
@@ -143,7 +143,7 @@ public class UmitDpiVpnService extends VpnService {
         tunnelStarted = true;
     }
 
-    // ───────────────────────── durdur ─────────────────────────
+                                                                 
     void requestStop() {
         new Thread(new Runnable() { @Override public void run() { stopAll(null); } }, "umitdpi-stop").start();
     }
@@ -159,7 +159,7 @@ public class UmitDpiVpnService extends VpnService {
                 try { TProxyService.TProxyStopService(); } catch (Throwable ignored) { }
                 tunnelStarted = false;
             }
-            if (cfg != null) { //noinspection ResultOfMethodCallIgnored
+            if (cfg != null) {                                         
                 cfg.delete(); cfg = null; }
             if (tun != null) { try { tun.close(); } catch (Throwable ignored) { } tun = null; }
             ByeDpiProxy px = proxy;

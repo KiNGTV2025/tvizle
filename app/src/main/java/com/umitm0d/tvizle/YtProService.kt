@@ -15,11 +15,11 @@ import android.os.Build
 import android.os.IBinder
 import java.net.URL
 
-/**
- * YouTube Pro (v4.0) "Background Play" servisinin Kotlin karşılığı:
- * MediaSession + bildirimden oynat/duraklat/önceki/sonraki. Tuşlar YouTubeActivity'ye
- * "TRACKS_TRACKS" yayınıyla iletilir.
- */
+   
+                                                                    
+                                                                                      
+                                      
+   
 class YtProService : Service() {
     private var session: MediaSession? = null
     private var art: Bitmap? = null

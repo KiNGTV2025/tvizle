@@ -10,11 +10,11 @@ import android.view.ViewGroup
 import android.view.WindowManager
 import android.widget.FrameLayout
 
-/**
- * Android Auto'da ÜmitTV arayüzünün sahibi. Etkinlik telefonun normal ekranında açılır (Android 11, sanal ekrana
- * etkinlik başlatmayı reddediyor); MainActivity'nin arayüz kökü (WebView + video) araç ekranındaki sanal ekranda
- * bir [CarPresentation] penceresine taşınır. Araç dokunuşları [dispatchCarTouch] ile o pencereye iletilir.
- */
+   
+                                                                                                                 
+                                                                                                                 
+                                                                                                           
+   
 class CarMainActivity : MainActivity() {
     companion object {
         @Volatile
@@ -23,23 +23,23 @@ class CarMainActivity : MainActivity() {
 
     private var presentation: CarPresentation? = null
 
-    /** Kendi isteğimizle kapatırken (yeniden oluşturma / onDestroy) true: dismiss dinleyicisi geri açmaya çalışmasın. */
+                                                                                                                         
     private var detaching = false
     private val uiHandler = Handler(Looper.getMainLooper())
     private val reattachRun = Runnable { reattachIfNeeded() }
     private var reattachCount = 0
     private var reattachWindowStart = 0L
 
-    /** Video oynatıcı projection ekranı; navigasyon paneli devre dışı. */
+                                                                          
     private val navHolder by lazy { FrameLayout(this) }
     private var navView: CarNavView? = null
     private var surfaceOn = true
 
-    /** Telefon ekranı kapansa / başka uygulama öne gelse de yayın araç ekranında sürsün. */
+                                                                                            
     override val carHosted: Boolean get() = true
 
     override fun onCreate(b: Bundle?) {
-        // CarMirror dokunma ve yaşam döngüsü kontrolleri bunu kullanır.
+                                                                        
         current = this
         try {
             super.onCreate(b)
@@ -50,16 +50,16 @@ class CarMainActivity : MainActivity() {
             finish()
             throw t
         }
-        // Telefon ekranı açık tutulmasın: arayüz araç ekranında; telefon kilitli kalabilsin.
+                                                                                             
         runCatching { window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) }
         runCatching { getSystemService(NotificationManager::class.java)?.cancel(CarMirror.NOTIF_ID) }
         CarMirror.loadSplit(applicationContext)
-        // ÜmitTV Android Auto sürümü yalnızca video oynatıcıdır; eski bölünmüş navigasyon tercihini sıfırla.
+                                                                                                             
         CarMirror.setSplitMode(applicationContext, false)
         CarMirror.display?.let { if (it.isValid) attachToDisplay(it) }
     }
 
-    /** Arayüz kökünü verilen sanal ekrandaki Presentation penceresine taşır. Ana iş parçacığında çağrılır. */
+                                                                                                              
     fun attachToDisplay(d: Display) {
         if (isFinishing || isDestroyed) return
         val r = carRoot() ?: return
@@ -72,8 +72,8 @@ class CarMainActivity : MainActivity() {
         (navHolder.parent as? ViewGroup)?.removeView(navHolder)
         try {
             val p = CarPresentation(this, d, r, navHolder, CarMirror.split)
-            // Android, sanal ekranın boyutu/yoğunluğu değişince Presentation'ı KENDİ kapatır ("display metrics have changed").
-            // Bu, yüzey her geri geldiğinde olur (resize) ve araçta siyah ekran bırakıyordu: pencereyi yeniden kur.
+                                                                                                                               
+                                                                                                                    
             p.setOnDismissListener {
                 if (presentation === p) {
                     presentation = null
@@ -85,7 +85,7 @@ class CarMainActivity : MainActivity() {
             p.applyArea(CarMirror.visible)
             applySplit(CarMirror.split)
             CarKeepAliveService.start(applicationContext)
-            // Etkinlik telefonda görünür kalmasın: saydam tema + arka plana al (telefon kilidi/önceki ekran geri gelir).
+                                                                                                                         
             Handler(Looper.getMainLooper()).postDelayed({
                 if (!isFinishing && !isDestroyed && presentation != null) runCatching { moveTaskToBack(true) }
             }, 500L)
@@ -107,7 +107,7 @@ class CarMainActivity : MainActivity() {
     private fun reattachIfNeeded() {
         if (isFinishing || isDestroyed || presentation != null) return
         val d = CarMirror.display?.takeIf { it.isValid } ?: return
-        // Sonsuz döngü koruması: 3 sn içinde en çok 6 yeniden kurma
+                                                                    
         val now = android.os.SystemClock.uptimeMillis()
         if (now - reattachWindowStart > 3000L) { reattachWindowStart = now; reattachCount = 0 }
         if (++reattachCount > 6) {
@@ -118,7 +118,7 @@ class CarMainActivity : MainActivity() {
         attachToDisplay(d)
     }
 
-    /** Projection hostundan gelen gerçek araç penceresine mevcut WebView/video kökünü taşır. */
+                                                                                                
     fun attachToProjectionHost(host: FrameLayout): Boolean {
         if (isFinishing || isDestroyed) return false
         val r = carRoot() ?: return false
@@ -136,7 +136,7 @@ class CarMainActivity : MainActivity() {
         r.visibility = android.view.View.VISIBLE
         r.requestLayout()
         CarKeepAliveService.start(applicationContext)
-        // Etkinlik telefonda görünür kalmasın (kök araç penceresine taşındı); telefon kilit/önceki ekranına dönsün.
+                                                                                                                    
         uiHandler.postDelayed({
             if (!isFinishing && !isDestroyed) runCatching { moveTaskToBack(true) }
         }, 500L)
@@ -145,7 +145,7 @@ class CarMainActivity : MainActivity() {
         return true
     }
 
-    /** Projection hostu kapanınca kökü telefon etkinliğine geri bırak. */
+                                                                          
     fun detachProjectionHost() {
         val r = carRoot() ?: return
         (r.parent as? ViewGroup)?.removeView(r)
@@ -154,17 +154,17 @@ class CarMainActivity : MainActivity() {
         }
     }
 
-    /** Araç hostu görünür alanı değiştirdi (ör. navigasyonla bölünmüş ekran): pencereyi o alana sığdır. */
+                                                                                                           
     fun applyVisibleArea(r: android.graphics.Rect?) { presentation?.applyArea(r) }
 
-    /** Araç yüzeyi gizlenince (başka uygulama öne geçti) medya kartına canlı kare gönder; görününce kes. */
+                                                                                                            
     fun onCarSurfaceVisible(visible: Boolean) {
         surfaceOn = visible
         navView?.setSurface(visible)
         setCarArt(!visible)
     }
 
-    /** Bölünmüş mod: solda TV yayını, sağda yerleşik navigasyon (Çıkış / harita düğmesi araç ekranından değiştirir). */
+                                                                                                                        
     fun applySplit(on: Boolean) {
         runOnUiThread {
             if (isFinishing || isDestroyed) return@runOnUiThread
@@ -178,17 +178,17 @@ class CarMainActivity : MainActivity() {
         }
     }
 
-    /** Asistan "… git" (geo:lat,lng) → doğrudan rota. */
+                                                         
     fun navGoTo(lat: Double, lng: Double, name: String) { runOnUiThread { navView?.goTo(lat, lng, name) } }
 
-    /** Asistan "… git" (geo:0,0?q=metin) → metni arayıp ilk sonuca rota. */
+                                                                            
     fun navSearch(q: String) { runOnUiThread { navView?.searchGo(q) } }
 
-    /** Araç ekranındaki dokunuşu Presentation penceresine iletir. */
+                                                                     
     fun dispatchCarTouch(e: MotionEvent): Boolean = presentation?.dispatchTouchEvent(e) ?: false
 
-    /** Araçta sayfanın başına eklenir: odak/görünürlük yanlış algılanmasın, dokunuştan sonra odak/hover temizlensin ki
-     *  oynatıcı kontrolleri (üst menü, alt çubuk) kendi zamanlayıcısıyla gizlenebilsin. */
+                                                                                                                       
+                                                                                           
     override fun extraHeadScript(): String = CAR_JS.replace("__CARW__", carCssWidth().toString())
 
     override fun onDestroy() {
@@ -204,7 +204,7 @@ class CarMainActivity : MainActivity() {
         super.onDestroy()
     }
 
-    /** Araç arayüzünün hedef CSS genişliği (SharedPreferences "umit_car"/"carw", 960..2560; varsayılan 1280; araçtaki A+/A- düğmeleri sayfa içinde localStorage "umitCarW" ile üzerine yazar). */
+                                                                                                                                                                                                  
     private fun carCssWidth(): Int =
         getSharedPreferences("umit_car", MODE_PRIVATE).getInt("carw", 1280).coerceIn(960, 2560)
 
