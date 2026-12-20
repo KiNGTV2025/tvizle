@@ -79,9 +79,9 @@ internal class AdaptivePlaybackEngine {
 
                                                                                            
     @Synchronized fun shouldRecoverStall(isBuffering: Boolean, hasRenderedFrame: Boolean, isLive: Boolean): Boolean {
-        if (!isBuffering || !hasRenderedFrame || !isLive || bufferingStartedAt == 0L || recoveredThisStall) return false
+        if (!isBuffering || !hasRenderedFrame || bufferingStartedAt == 0L || recoveredThisStall) return false
         val now = SystemClock.elapsedRealtime()
-        if (now - bufferingStartedAt < 10_000L || now - lastStallRecoveryAt < 30_000L) return false
+        if (now - bufferingStartedAt < (if (isLive) 10_000L else 20_000L) || now - lastStallRecoveryAt < 30_000L) return false
         recoveredThisStall = true
         lastStallRecoveryAt = now
         retryCount++

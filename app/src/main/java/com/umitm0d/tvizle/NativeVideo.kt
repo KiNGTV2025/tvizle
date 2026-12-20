@@ -1637,8 +1637,8 @@ class NativeVideo(
                 firstFrame,
                 p.isCurrentMediaItemLive
             )) {
-            send(JSONObject().put("t", "dbg").put("m", "Akıllı yayın motoru: uzun tamponlama algılandı, canlı akış güvenli biçimde yenileniyor"))
-            p.seekToDefaultPosition()
+            send(JSONObject().put("t", "dbg").put("m", "Akıllı yayın motoru: uzun tamponlama algılandı, akış güvenli biçimde yenileniyor"))
+            if (p.isCurrentMediaItemLive) p.seekToDefaultPosition() else p.seekTo(p.currentPosition)
             p.prepare()
             p.playWhenReady = true
         }
@@ -1717,7 +1717,10 @@ class NativeVideo(
     }
 
     private val retryRun = Runnable {
-        player?.let { it.prepare(); it.playWhenReady = true }
+        player?.let {
+            if (it.isCurrentMediaItemLive) it.seekToDefaultPosition()
+            it.prepare(); it.playWhenReady = true
+        }
     }
 
     private fun curLevelIndex(p: ExoPlayer): Int {
