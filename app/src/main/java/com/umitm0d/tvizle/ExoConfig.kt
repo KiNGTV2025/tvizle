@@ -86,15 +86,14 @@ object ExoConfig {
                                                                                                  
                                                                                              
             .setBufferDurationsMs(
-                if (low) 20000 else 25000,
-                if (low) 60000 else 90000,
-                if (low) 3500 else 2500,
-                if (low) 7000 else 8000
+                if (low) 18000 else 24000,
+                if (low) 60000 else 80000,
+                if (low) 3000 else 2500,
+                if (low) 6000 else 7000
             )
-            .setTargetBufferBytes(if (low) 48 * 1024 * 1024 else 128 * 1024 * 1024)
-                                                                                                   
+            .setTargetBufferBytes(if (low) 32 * 1024 * 1024 else 96 * 1024 * 1024)
             .setPrioritizeTimeOverSizeThresholds(!low)
-            .setBackBuffer(if (low) 5000 else 60000, true)
+            .setBackBuffer(if (low) 2000 else 15000, true)
             .build()
     }
 
@@ -108,7 +107,8 @@ object ExoConfig {
     fun bandwidthMeter(context: Context): androidx.media3.exoplayer.upstream.DefaultBandwidthMeter {
         val low = DevicePerformance.isLowEnd(context)
         return androidx.media3.exoplayer.upstream.DefaultBandwidthMeter.Builder(context)
-            .setInitialBitrateEstimate(if (low) 6_000_000L else 12_000_000L)
+            // Start conservatively until the first real bandwidth samples arrive.
+            .setInitialBitrateEstimate(if (low) 2_000_000L else 4_000_000L)
             .build()
     }
 
@@ -117,10 +117,11 @@ object ExoConfig {
         androidx.media3.exoplayer.trackselection.DefaultTrackSelector(
             context,
             androidx.media3.exoplayer.trackselection.AdaptiveTrackSelection.Factory(
-                2_000,                                                      
-                25_000,                                     
-                25_000,                                       
-                0.85f                                      
+                // Avoid aggressive up-switches; react faster when bandwidth falls.
+                8_000,
+                8_000,
+                15_000,
+                0.78f                                      
             )
         )
 }

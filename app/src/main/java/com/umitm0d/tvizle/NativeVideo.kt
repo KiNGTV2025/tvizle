@@ -109,10 +109,12 @@ class NativeVideo(
                                                                                                                
     private fun pushStatePeriodic() {
         val now = android.os.SystemClock.uptimeMillis()
+        // Player.Listener reports state transitions immediately. Periodic snapshots
+        // are deliberately slower to avoid redundant WebView JS work during playback.
         val minGap = when {
-            now < uiBusyUntil -> 1500L
-            livePlaying() -> 1000L
-            else -> 0L
+            now < uiBusyUntil -> 2500L
+            livePlaying() -> 1800L
+            else -> 1000L
         }
         if (minGap > 0L && now - lastPeriodicPushAt < minGap) return
         lastPeriodicPushAt = now
@@ -884,6 +886,8 @@ class NativeVideo(
         }
         adaptiveEngine.beginSession()
         lastAdaptiveReportAt = 0L
+        measuredBps = 0.0
+        measuredAt = 0L
         curUrl = url; everReady = false; retries = 0; dropped = 0; droppedAt4k = 0; capped4k = false
         altTried = false; lastUa = ua; lastRef = referer; lastKind = kind
         configureVavooProxy(kind)
