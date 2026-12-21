@@ -764,9 +764,11 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
         setContentView(root)
                                                                                   
         launchSplash = FrameLayout(this).apply {
-            setBackgroundColor(Color.BLACK)
+            setBackgroundColor(Color.rgb(11, 11, 11))
             isClickable = false; isFocusable = false
-            val sz = (resources.displayMetrics.density * 140).toInt()
+            // Aslan, sayfadaki #umit-intro ile aynı boyda (38vmin); 432/323 ikonun saydam kenar payı
+            val dm = resources.displayMetrics
+            val sz = (minOf(dm.widthPixels, dm.heightPixels) * 0.38f * 432f / 323f).toInt()
             addView(android.widget.ImageView(this@MainActivity).apply {
                 setImageResource(R.drawable.ic_launcher_fg)
                 scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
