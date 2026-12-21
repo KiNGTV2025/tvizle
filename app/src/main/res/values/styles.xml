@@ -3,4 +3,7 @@
                                                                                                
     <style name="CarTheme" parent="@android:style/Theme.Material.NoActionBar"/>
     <style name="CsSettingsTheme" parent="Theme.MaterialComponents"/>
+    <style name="UmitLaunchTheme" parent="@android:style/Theme.NoTitleBar.Fullscreen">
+        <item name="android:windowBackground">@android:color/black</item>
+    </style>
 </resources>
