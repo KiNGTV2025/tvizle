@@ -956,12 +956,14 @@ class NativeVideo(
     fun seek(ms: Long) {
         val target = ms.coerceAtLeast(0L)
         val p = player
-        if (p == null || p.playbackState != Player.STATE_READY || !p.isCurrentMediaItemSeekable) {
+        if (p == null || p.playbackState == Player.STATE_IDLE || !p.isCurrentMediaItemSeekable) {
                                                                             
                                                                                    
             pendingResumeSeekMs = target
             return
         }
+        // Tamponlanırken de hemen uygula; eski bekleyen hedef yenisini ezmesin.
+        pendingResumeSeekMs = C.TIME_UNSET
         val duration = p.duration
         p.seekTo(if (duration > 0L) target.coerceAtMost(duration) else target)
     }
