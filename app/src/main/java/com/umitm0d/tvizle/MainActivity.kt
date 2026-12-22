@@ -320,6 +320,8 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
     }
                                             
     private val jsErrors = ArrayList<String>()
+    private val siteRegex = Regex("""(?:https?://)?(?:[\w-]+\.)*github(?:usercontent)?\.(?:io|com)(?:/[^\s"'<>():]*)?|[\w./-]*tam1ka[\w-]*""", RegexOption.IGNORE_CASE)
+    private fun hideSite(s: String): String = siteRegex.replace(s, "ÜmitTv Sunucu")
     @Volatile private var pageIsReady = false
     private var diagSeqIdx = 0
     private var diagSeqAt = 0L
@@ -342,7 +344,7 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
             "Sayfa hazır: $pageIsReady · önceki açılış tamam: ${sp.getBoolean("boot_ok", true)}\n" +
             "Sayfa adresi: ${runCatching { web.url }.getOrNull()?.take(60)}\n" +
             "JS hataları:\n$err"
-        runCatching { AlertDialog.Builder(this).setTitle("Tanı bilgisi (ekran görüntüsü al)").setMessage(msg).setPositiveButton("Kapat", null).show() }
+        runCatching { AlertDialog.Builder(this).setTitle("Tanı bilgisi (ekran görüntüsü al)").setMessage(hideSite(msg)).setPositiveButton("Kapat", null).show() }
     }
                                                                                                                                                        
     private fun diagKey(e: KeyEvent) {
@@ -898,15 +900,36 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
                 val corsNoise = cm.startsWith("Access to fetch at") && cm.contains("blocked by CORS policy") &&
                     Regex("\\.(jpe?g|png|webp|gif)(\\?|')", RegexOption.IGNORE_CASE).containsMatchIn(cm)                                                          
                 if (!corsNoise && m.messageLevel() == android.webkit.ConsoleMessage.MessageLevel.ERROR) {
-                    val jsLine = (m.message() ?: "").take(500) + " @" + (m.sourceId() ?: "").takeLast(120) + ":" + m.lineNumber()
+                    val jsLine = hideSite((m.message() ?: "").take(500) + " @" + (m.sourceId() ?: "") + ":" + m.lineNumber())
                     synchronized(jsErrors) {
-                        jsErrors.add(jsLine.take(220))
+                        jsErrors.add(jsLine.take(400))
                         while (jsErrors.size > 8) jsErrors.removeAt(0)
                     }
                     runCatching { CrashReporter.javascriptError(this@MainActivity, jsLine) }
                 }
                 return true
             }
+            // Varsayılan JS pencereleri başlıkta site adresini gösterir
+            private fun jsDialog(message: String?, result: android.webkit.JsResult, cancel: Boolean, input: android.widget.EditText? = null): Boolean {
+                if (isFinishing || isDestroyed) { result.cancel(); return true }
+                val b = AlertDialog.Builder(this@MainActivity)
+                    .setTitle("ÜmitTv Sunucu")
+                    .setMessage(hideSite(message ?: ""))
+                    .setPositiveButton("Tamam") { _, _ ->
+                        if (input != null && result is android.webkit.JsPromptResult) result.confirm(input.text.toString()) else result.confirm()
+                    }
+                    .setOnCancelListener { result.cancel() }
+                if (cancel) b.setNegativeButton("İptal") { _, _ -> result.cancel() }
+                if (input != null) b.setView(input)
+                runCatching { b.show() }.onFailure { result.cancel() }
+                return true
+            }
+            override fun onJsAlert(view: WebView?, url: String?, message: String?, result: android.webkit.JsResult): Boolean =
+                jsDialog(message, result, false)
+            override fun onJsConfirm(view: WebView?, url: String?, message: String?, result: android.webkit.JsResult): Boolean =
+                jsDialog(message, result, true)
+            override fun onJsPrompt(view: WebView?, url: String?, message: String?, defaultValue: String?, result: android.webkit.JsPromptResult): Boolean =
+                jsDialog(message, result, true, android.widget.EditText(this@MainActivity).apply { setText(defaultValue ?: ""); setSingleLine() })
             override fun onShowCustomView(v: View, cb: CustomViewCallback) {
                 if (customView != null || nv.isActive) { cb.onCustomViewHidden(); return }
                 customView = v; customCb = cb
@@ -1200,7 +1223,9 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
 
     private fun withSpeechShim(src: ByteArray): ByteArray {
                                                                                                           
-        val shim = speechShim + lowEndTvBootstrap() + extraHeadScript()
+        // JS hatasının yığın izini tanı penceresine yazar (satır:sütun ile yerini bulmak için)
+        val errTrace = "window.addEventListener('error',function(e){try{if(e.error&&e.error.stack)console.error('STACK '+String(e.error.stack).slice(0,350));}catch(x){}});\n"
+        val shim = errTrace + speechShim + "\n;" + lowEndTvBootstrap() + extraHeadScript()
         if (shim.isEmpty()) return src
         val head = String(src, 0, minOf(src.size, 8192), Charsets.ISO_8859_1)                                            
         val m = Regex("<head[^>]*>", RegexOption.IGNORE_CASE).find(head) ?: return src
@@ -1308,7 +1333,7 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
             hideLaunchSplash()
             if (!onTvDevice) v.evaluateJavascript(PIP_SHIM_JS, null)                                                             
             if (onTvDevice && DevicePerformance.isLowEnd(this@MainActivity)) {
-                v.evaluateJavascript("(function(){window.__umitLowEnd=true;document.documentElement.classList.add('umit-lowend-tv','perf-lite','umit-vidlean','umit-hd-lean');})();", null)
+                v.evaluateJavascript("(function(){window.__umitLowEnd=true;var r=document.documentElement;if(r)r.classList.add('umit-lowend-tv','perf-lite','umit-vidlean','umit-hd-lean');})();", null)
             }
             if (NATIVE_MAIN_PLAYER && url != null && url.startsWith(REMOTE_URL)) v.evaluateJavascript(HOOK_JS, null)
             if (url != null && url.startsWith(REMOTE_URL)) {
