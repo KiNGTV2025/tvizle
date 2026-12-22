@@ -232,6 +232,8 @@ open class MainActivity : com.lagradost.cloudstream3.MainActivity() {
         }
                                                                                                                                                      
         private const val PAGE_CACHE_FIRST = true
+        private const val PAGE_RETRY_WINDOW_MS = 40_000L
+        private const val PAGE_WAIT_S = 60L
         private const val REQ_INSTALL_SRC = 4104
                                                                                                                                         
         private const val USE_BUILTIN_PLAYER = true
@@ -296,7 +298,8 @@ background:#140b05;color:#ffb366;font-family:sans-serif;text-align:center;paddin
 h2{margin:0 0 12px}p{margin:0 0 28px;color:#e0c2a0}
 a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-weight:bold;text-decoration:none}</style></head>
 <body><h2>Sunucuya ulaşılamadı</h2><p>İnternet bağlantını kontrol edip tekrar dene.</p>
-<a href="$REMOTE_URL">Tekrar dene</a></body></html>"""
+<a href="$REMOTE_URL">Tekrar dene</a>
+<script>var a=document.querySelector('a');a.focus();setTimeout(function(){location.href=a.href},5000);window.addEventListener('online',function(){location.href=a.href});</script></body></html>"""
     }
 
     private lateinit var web: WebView
@@ -1087,7 +1090,22 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
     private fun newPageTask(cacheFirst: Boolean = PAGE_CACHE_FIRST): FutureTask<ByteArray?> {
         val app = applicationContext
         val sig = sigSha256()
-        return FutureTask<ByteArray?> { SecurePage.load(app, BLOB_URL, KEY_URLS, APP_SEC, sig, cacheFirst, onUpdated = { onNewPageDownloaded() }) }.also { Thread(it, "UmitPageLoad").start() }
+        return FutureTask<ByteArray?> {
+            // TV soğuk açılışta ağ çoğu zaman henüz hazır olmaz: hata göstermeden önce sessizce yeniden dene.
+            val deadline = SystemClock.elapsedRealtime() + PAGE_RETRY_WINDOW_MS
+            var wait = 1_000L
+            var attempt = 1
+            var bytes: ByteArray?
+            while (true) {
+                bytes = runCatching { SecurePage.load(app, BLOB_URL, KEY_URLS, APP_SEC, sig, cacheFirst, onUpdated = { onNewPageDownloaded() }) }.getOrNull()
+                if (bytes != null || isFinishing || isDestroyed || SystemClock.elapsedRealtime() + wait >= deadline) break
+                bootPerf("page_retry", "attempt=$attempt waitMs=$wait")
+                try { Thread.sleep(wait) } catch (e: InterruptedException) { break }
+                wait = minOf(wait + 1_000L, 5_000L)
+                attempt++
+            }
+            bytes
+        }.also { Thread(it, "UmitPageLoad").start() }
     }
 
                                                                                                                  
@@ -1151,7 +1169,7 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
         pageTask = null
         val waitStarted = SystemClock.elapsedRealtime()
         pageLoading = true
-        val bytes = try { t.get(30, TimeUnit.SECONDS) } catch (e: Exception) { null } finally { pageLoading = false }
+        val bytes = try { t.get(PAGE_WAIT_S, TimeUnit.SECONDS) } catch (e: Exception) { null } finally { pageLoading = false }
         bootPerf("page_response", "waitMs=${SystemClock.elapsedRealtime() - waitStarted} htmlBytes=${bytes?.size ?: 0}")
         val hdr = mapOf("Cache-Control" to "no-store")
         return if (bytes != null)
@@ -2825,7 +2843,7 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
                                                                                                                                
                                                                                                                                 
     private var lastNavPassAt = 0L
-    private val navRepeatGapMs: Long by lazy { if (DevicePerformance.isLowEnd(this)) 90L else 55L }
+    private val navRepeatGapMs: Long by lazy { if (DevicePerformance.isLowEnd(this)) 120L else 80L }
 
     private fun isZapNavKey(code: Int): Boolean = when (code) {
         KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT,
