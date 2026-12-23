@@ -1,0 +1,36 @@
+name: UmitTube APK
+on: workflow_dispatch
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: { path: tv }
+      - name: MeeTube kaynagi (alt moduller dahil)
+        run: git clone --depth 1 --recurse-submodules --shallow-submodules https://github.com/yashoncode/meetube src
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '21' }
+      - name: UmitTube olarak adlandir
+        working-directory: src
+        run: |
+          sed -i 's/applicationId "io.yash.meetube"/applicationId "com.umitm0d.umittube"/' mobile/build.gradle
+          grep -q 'com.umitm0d.umittube' mobile/build.gradle
+          python3 ../tv/.github/umittube_ad.py
+          # MeeTube'un guncelleyicisi devre disi
+          sed -i -E 's#https://github.com/yashoncode/meetube/releases[^<]*#https://invalid.invalid/none.json#' common/src/main/res/values/update_urls.xml
+      - name: Imza
+        working-directory: src
+        env:
+          B64: ${{ secrets.KEYSTORE_BASE64 }}
+          PW: ${{ secrets.KEYSTORE_PASSWORD }}
+        run: |
+          echo "$B64" | base64 -d > "$RUNNER_TEMP/release.jks"
+          printf 'storeFile=%s\nstorePassword=%s\nkeyAlias=umitlauncher\nkeyPassword=%s\n' "$RUNNER_TEMP/release.jks" "$PW" "$PW" > keystore.properties
+      - name: Derle
+        working-directory: src
+        run: chmod +x gradlew && ./gradlew :mobile:assembleStmobileRelease
+      - uses: actions/upload-artifact@v4
+        with:
+          name: UmitTube
+          path: src/mobile/build/outputs/renamed_apks/**/*.apk
+          if-no-files-found: error

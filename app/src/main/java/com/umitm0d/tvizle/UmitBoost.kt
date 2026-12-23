@@ -12,7 +12,7 @@ import java.nio.ByteBuffer
 import kotlin.math.abs
 import kotlin.math.exp
 import kotlin.math.pow
-import kotlin.math.sqrt
+import kotlin.math.tanh
 
                                                                                    
 object UmitBoost {
@@ -52,38 +52,9 @@ object UmitBoost {
                                                                                   
    
 @UnstableApi
-internal class UmitBoostProcessor(
-    private val loudnessLift: Boolean = false,
-    private val liftCap: Float = 6f
-) : BaseAudioProcessor() {
-    private var channels = 2
-    private var look = 384                                                           
+internal class UmitBoostProcessor : BaseAudioProcessor() {
     private var boost = 1f
-    private var boostCoef = 0f
-    private var relCoef = 0f
-                                                                                      
-    private var delay = FloatArray(0)
-    private var totRing = FloatArray(0)
-    private var dLen = 0                                 
-    private var pos = 0
-                                                         
-    private var dqIdx = LongArray(0)
-    private var dqVal = FloatArray(0)
-    private var dqHead = 0
-    private var dqTail = 0
-    private var dqCap = 0
-    private var dqCount = 0
-    private var n = 0L
-    private var maRing = FloatArray(0)
-    private var maPos = 0
-    private var maSum = 0.0
-    private var rel = 1f                                                               
-                                             
-    private var meanSq = 0f
-    private var lift = 1f
-    private var rmsCoef = 0f
-    private var liftUpCoef = 0f
-    private var liftDownCoef = 0f
+    private var coef = 0f
 
     override fun onConfigure(inputAudioFormat: AudioProcessor.AudioFormat): AudioProcessor.AudioFormat {
         if (inputAudioFormat.encoding != C.ENCODING_PCM_16BIT &&
@@ -92,108 +63,50 @@ internal class UmitBoostProcessor(
     }
 
     override fun onFlush() {
-        val rate = inputAudioFormat.sampleRate.coerceAtLeast(8000)
-        channels = inputAudioFormat.channelCount.coerceAtLeast(1)
-        look = (rate * 8 / 1000).coerceAtLeast(16)
-        dLen = look - 1
-        delay = FloatArray(dLen * channels)
-        totRing = FloatArray(dLen) { 1f }
-        pos = 0
-        dqCap = look + 1
-        dqIdx = LongArray(dqCap); dqVal = FloatArray(dqCap)
-        dqHead = 0; dqTail = 0; dqCount = 0; n = 0L
-        maRing = FloatArray(look) { 1f }; maPos = 0; maSum = look.toDouble()
-        rel = 1f
         boost = UmitBoost.gain()
-        boostCoef = 1f - exp(-1f / (rate * 0.030f))
-        relCoef = 1f - exp(-1f / (rate * 0.180f))
-        meanSq = 0f; lift = 1f
-        rmsCoef = 1f - exp(-1f / (rate * 0.250f))                                    
-        liftUpCoef = 1f - exp(-1f / (rate * 0.800f))                                              
-        liftDownCoef = 1f - exp(-1f / (rate * 0.003f))                                    
+        coef = 1f - exp(-1f / (inputAudioFormat.sampleRate.coerceAtLeast(8000) * 0.030f))
+    }
+
+    // KNEE altinda duz kazanc, ustunde yumusak (tanh) egri: sert kirpma ve citirti olmaz.
+    private fun shape(v: Float): Float {
+        val m = abs(v)
+        if (m <= KNEE) return v
+        val y = KNEE + (CEILING - KNEE) * tanh((m - KNEE) / (CEILING - KNEE))
+        return if (v < 0f) -y else y
     }
 
     override fun queueInput(inputBuffer: ByteBuffer) {
         val isFloat = inputAudioFormat.encoding == C.ENCODING_PCM_FLOAT
+        val channels = inputAudioFormat.channelCount.coerceAtLeast(1)
         val frameBytes = (if (isFloat) 4 else 2) * channels
         val usable = inputBuffer.remaining() - inputBuffer.remaining() % frameBytes
         val out = replaceOutputBuffer(usable).order(inputBuffer.order())
         val target = UmitBoost.gain()
-        val frame = FloatArray(channels)
         repeat(usable / frameBytes) {
-            var peak = 0f
-            for (c in 0 until channels) {
-                val s = if (isFloat) inputBuffer.float else inputBuffer.short / 32768f
-                frame[c] = if (s.isFinite()) s else 0f
-                peak = maxOf(peak, abs(frame[c]))
-            }
-            boost += (target - boost) * boostCoef
+            boost += (target - boost) * coef
             if (abs(target - boost) < 0.001f) boost = target
-
-                                                                                                    
-            var wantedLift = 1f
-            if (loudnessLift && target > 1f) {
-                var sq = 0f
-                for (c in 0 until channels) sq += frame[c] * frame[c]
-                meanSq += (sq / channels - meanSq) * rmsCoef
-                wantedLift = if (meanSq < FLOOR * FLOOR) lift                                                  
-                else {
-                    val frac = ((UmitBoost.percent - 100) / 100f).coerceIn(0f, 1f)
-                    val targetRms = LIFT_RMS_MIN + (LIFT_RMS_MAX - LIFT_RMS_MIN) * frac
-                    val maxLift = 1f + (liftCap - 1f) * frac
-                    (targetRms / (sqrt(meanSq) * boost)).coerceIn(1f, maxLift)
+            val on = boost > 1f
+            for (c in 0 until channels) {
+                if (isFloat) {
+                    val s = inputBuffer.float
+                    out.putFloat(if (on) shape(s * boost) else s)
+                } else {
+                    val s = inputBuffer.short
+                    out.putShort(if (on) (shape(s / 32768f * boost) * 32767f).toInt().toShort() else s)
                 }
             }
-            lift += (wantedLift - lift) * (if (wantedLift < lift) liftDownCoef else liftUpCoef)
-            if (lift < 1.0005f && wantedLift <= 1f) lift = 1f
-            val total = boost * lift
-
-                                                                      
-            val need = if (total * peak > CEILING) CEILING / (total * peak) else 1f
-                                                                    
-            while (dqCount > 0 && dqVal[(dqTail - 1 + dqCap) % dqCap] >= need) {
-                dqTail = (dqTail - 1 + dqCap) % dqCap; dqCount--
-            }
-            dqIdx[dqTail] = n; dqVal[dqTail] = need
-            dqTail = (dqTail + 1) % dqCap; dqCount++
-            while (dqIdx[dqHead] <= n - look) { dqHead = (dqHead + 1) % dqCap; dqCount-- }
-            val m = dqVal[dqHead]
-                                                                                                 
-            maSum += m - maRing[maPos]
-            maRing[maPos] = m
-            maPos = if (maPos + 1 == look) 0 else maPos + 1
-            val g = (maSum / look).toFloat().coerceIn(0f, 1f)
-                                                         
-            rel = if (g < rel) g else rel + (g - rel) * relCoef
-            n++
-
-                                                                                     
-            val tOld = totRing[pos]
-            val k = tOld * rel
-            for (c in 0 until channels) {
-                val i = pos * channels + c
-                var y = delay[i] * k
-                delay[i] = frame[c]
-                if (total > 1f || tOld > 1f) y = y.coerceIn(-CEILING, CEILING)                                             
-                if (isFloat) out.putFloat(y)
-                else out.putShort(Math.round(y * 32768f).coerceIn(-32768, 32767).toShort())
-            }
-            totRing[pos] = total
-            pos = if (pos + 1 == dLen) 0 else pos + 1
         }
         inputBuffer.position(inputBuffer.limit())
         out.flip()
     }
 
     private companion object {
+        const val KNEE = 0.6f
         const val CEILING = 0.98f
-        const val FLOOR = 0.010f                                                                         
-        const val LIFT_RMS_MIN = 0.10f                                               
-        const val LIFT_RMS_MAX = 0.20f                                                                                          
     }
 }
 
-                                                                                                             
+
 @UnstableApi
 open class BoostAudioSink(sink: AudioSink) : ForwardingAudioSink(sink) {
     private fun blocked(format: Format) = UmitBoost.percent > 100 && format.sampleMimeType != MimeTypes.AUDIO_RAW

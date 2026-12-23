@@ -1065,7 +1065,9 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
             try { web.evaluateJavascript("(function(){try{document.querySelectorAll('video,audio').forEach(function(m){m.pause();});}catch(e){}})()", null) } catch (_: Throwable) {}
             try { gv.stopAll() } catch (_: Throwable) {}
             ytOpened = true
-            try { startActivity(Intent(this, YouTubeActivity::class.java).putExtra(YouTubeActivity.EXTRA_TV, onTvDevice).addFlags(Intent.FLAG_ACTIVITY_NO_USER_ACTION)) } catch (_: Throwable) {}
+            val tube = if (onTvDevice) null else packageManager.getLaunchIntentForPackage("com.umitm0d.umittube")
+            val opened = tube != null && runCatching { startActivity(tube) }.isSuccess
+            if (!opened) try { startActivity(Intent(this, YouTubeActivity::class.java).putExtra(YouTubeActivity.EXTRA_TV, onTvDevice).addFlags(Intent.FLAG_ACTIVITY_NO_USER_ACTION)) } catch (_: Throwable) {}
         }
         return true
     }
