@@ -901,6 +901,7 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
                     Regex("\\.(jpe?g|png|webp|gif)(\\?|')", RegexOption.IGNORE_CASE).containsMatchIn(cm)                                                          
                 if (!corsNoise && m.messageLevel() == android.webkit.ConsoleMessage.MessageLevel.ERROR) {
                     val jsLine = hideSite((m.message() ?: "").take(500) + " @" + (m.sourceId() ?: "") + ":" + m.lineNumber())
+                    runCatching { CrashReporter.appendOnvoLog(this@MainActivity, "WEB_CONSOLE_ERROR", jsLine) }
                     synchronized(jsErrors) {
                         jsErrors.add(jsLine.take(400))
                         while (jsErrors.size > 8) jsErrors.removeAt(0)
@@ -1163,6 +1164,7 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
 
                                                                             
     private fun bootPerf(stage: String, detail: String = "") {
+        runCatching { CrashReporter.appendOnvoLog(this, "BOOT_$stage", detail) }
         val elapsed = SystemClock.elapsedRealtime() - launchAt
         runCatching { companionBridge.appendVodLogRaw("BOOT_PERF stage=$stage elapsedMs=$elapsed $detail") }
         runCatching { CrashReporter.event(this, stage, "elapsedMs=$elapsed $detail") }
@@ -1319,6 +1321,7 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
                 finishedGeneration = mainDocGeneration
             }
             bootPerf("page_finished", "url=${url ?: ""}")
+            runCatching { CrashReporter.appendOnvoLog(this@MainActivity, "WEB_PAGE_FINISHED", "generation=$mainDocGeneration") }
             injectEarlyCss()
                                                                                                                      
             runCatching { if (::nv.isInitialized) nv.ensureVideoOutput(2500L) }
@@ -1356,6 +1359,7 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
             if (url != null && url == v.url && url.startsWith(REMOTE_URL)) mainDocGeneration++
             if (!isMainDocument(v, url)) return
             bootPerf("page_started", "url=${url ?: ""}")
+            runCatching { CrashReporter.appendOnvoLog(this@MainActivity, "WEB_PAGE_STARTED", "generation=$mainDocGeneration") }
             injectEarlyCss()
             if (!onTvDevice) v.evaluateJavascript(PIP_SHIM_JS, null)                                                             
             if (NATIVE_MAIN_PLAYER && url != null && url.startsWith(REMOTE_URL)) v.evaluateJavascript(HOOK_JS, null)
@@ -1367,6 +1371,7 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
         }
         @Suppress("DEPRECATION")
         override fun onReceivedError(v: WebView, code: Int, desc: String?, url: String?) {
+            runCatching { CrashReporter.appendOnvoLog(this@MainActivity, "WEB_RESOURCE_ERROR", "code=$code description=${desc.orEmpty()} url=${url.orEmpty()}") }
             if (url != REMOTE_URL || phase == 2) return
             if (phase == 0) {
                 phase = 1
@@ -3417,11 +3422,13 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
 
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)
+        runCatching { CrashReporter.appendOnvoLog(this, "TRIM_MEMORY", "level=$level") }
         if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW) relieveMemoryPressure(level)
     }
 
     override fun onLowMemory() {
         super.onLowMemory()
+        runCatching { CrashReporter.appendOnvoLog(this, "LOW_MEMORY", "Android onLowMemory callback") }
         relieveMemoryPressure(android.content.ComponentCallbacks2.TRIM_MEMORY_COMPLETE)
     }
 
