@@ -824,6 +824,15 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
                                                                                                  
         companionBridge = NativeCompanionBridge(this, { trustedForBridge() }, { onTvDevice })
         web.addJavascriptInterface(companionBridge, "UmitCompanion")
+        if (onTvDevice) web.addJavascriptInterface(object {
+            @JavascriptInterface
+            fun channels(json: String) {
+                if (!trustedForBridge()) return
+                runCatching { TvFastActivity.load(json) }.onSuccess {
+                    if (!tvFastOpened) runOnUiThread { openTvFast() }
+                }
+            }
+        }, "UmitFast")
                                                                                                                      
         web.addJavascriptInterface(object {
             @JavascriptInterface
@@ -1227,7 +1236,8 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
                                                                                                           
         // JS hatasının yığın izini tanı penceresine yazar (satır:sütun ile yerini bulmak için)
         val errTrace = "window.addEventListener('error',function(e){try{if(e.error&&e.error.stack)console.error('STACK '+String(e.error.stack).slice(0,350));}catch(x){}});\n"
-        val shim = errTrace + speechShim + "\n;" + lowEndTvBootstrap() + extraHeadScript()
+        val tvFast = if (onTvDevice) runCatching { assets.open("umit_tv_fast.js").bufferedReader().use { it.readText() } }.getOrDefault("") else ""
+        val shim = errTrace + speechShim + "\n;" + tvFast + "\n;" + lowEndTvBootstrap() + extraHeadScript()
         if (shim.isEmpty()) return src
         val head = String(src, 0, minOf(src.size, 8192), Charsets.ISO_8859_1)                                            
         val m = Regex("<head[^>]*>", RegexOption.IGNORE_CASE).find(head) ?: return src
@@ -2889,6 +2899,19 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
         return false
     }
 
+    private var tvFastOpened = false
+    private fun openTvFast() {
+        if (isFinishing || isDestroyed || inPip()) return
+        tvFastOpened = true
+        TvFastActivity.handOff = { kind, key ->
+            web.postDelayed({
+                if (!isDestroyed) web.evaluateJavascript(
+                    "window.__umitTvPlay&&window.__umitTvPlay($kind,${org.json.JSONObject.quote(key)})", null)
+            }, 400)
+        }
+        startActivity(Intent(this, TvFastActivity::class.java))
+    }
+
     private val backTimes = LongArray(3)
     override fun dispatchKeyEvent(e: KeyEvent): Boolean {
                                                                                                               
@@ -2897,6 +2920,11 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
             return dispatchKeyEvent(KeyEvent(e.downTime, e.eventTime, e.action, navFix, e.repeatCount, e.metaState))
         }
         diagKey(e)
+        if (onTvDevice && (e.keyCode == KeyEvent.KEYCODE_GUIDE || e.keyCode == KeyEvent.KEYCODE_PROG_GREEN) &&
+            TvFastActivity.channels.isNotEmpty()) {
+            if (e.action == KeyEvent.ACTION_UP) openTvFast()
+            return true
+        }
                                                                                                                                      
         if (e.action == KeyEvent.ACTION_DOWN && isZapNavKey(e.keyCode)) {
             runCatching { nv.noteUserActivity() }
