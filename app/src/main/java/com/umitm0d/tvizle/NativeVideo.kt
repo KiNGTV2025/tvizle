@@ -1377,7 +1377,8 @@ class NativeVideo(
     private var rebinding = false
     private var rebindGen = 0
                                                                      
-    fun onSurfaceLost() { if (loaded) videoLost = true }
+    private var lostAt = 0L
+    fun onSurfaceLost() { if (loaded) { videoLost = true; lostAt = android.os.SystemClock.elapsedRealtime() } }
 
                                                                                                                 
                                                                    
@@ -1452,11 +1453,26 @@ class NativeVideo(
         }, 500L)
     }
 
+    private fun reloadAfterBackground() {
+        val p = player ?: return
+        val pos = if (p.isCurrentMediaItemLive) 0L else p.currentPosition.coerceAtLeast(0L)
+        val play = p.playWhenReady
+        send(JSONObject().put("t", "dbg").put("m", "Arka plandan dönüş: oynatıcı yeniden kuruluyor"))
+        loadFresh(lastReqUrl, lastUa, lastRef, pos, play, lastKind, lastCsMeta)
+        ensureVideoOutput(2500L)
+    }
     fun onHostStart() {
         hostStartAt = android.os.SystemClock.uptimeMillis()
         if (videoLost) {
             videoLost = false
-            handler.postDelayed({ if (loaded && !hostPaused) rebindVideo() }, 150)
+            val away = android.os.SystemClock.elapsedRealtime() - lostAt
+            handler.postDelayed({
+                if (loaded && !hostPaused) {
+                    // Uzun süre arka planda: çözücü/yüzey bayatlamış olabilir, oynatıcıyı baştan kur
+                    if (away > 20_000L && !externalPauseActive && lastReqUrl.isNotBlank()) reloadAfterBackground()
+                    else rebindVideo()
+                }
+            }, 300)
         } else if (loaded) ensureVideoOutput(700L)                                                                                                                 
         if (resumeOnStart) { player?.playWhenReady = true; resumeOnStart = false }
     }
