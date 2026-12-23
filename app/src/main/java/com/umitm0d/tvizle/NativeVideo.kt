@@ -150,7 +150,7 @@ class NativeVideo(
                                                                                        
                                                                   
     private fun tex4kAllowed(): Boolean = runCatching {
-        "on".equals(act.getSharedPreferences("umittv", android.content.Context.MODE_PRIVATE).getString("tex4k", "off"), ignoreCase = true)
+        !"off".equals(act.getSharedPreferences("umittv", android.content.Context.MODE_PRIVATE).getString("tex4k", "on"), ignoreCase = true)
     }.getOrDefault(true)
     private var droppedAt4k = 0
     private var capped4k = false

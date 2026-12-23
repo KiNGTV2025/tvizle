@@ -191,42 +191,6 @@ object CrashReporter {
         }
     }
 
-
-    /** Writes a plain-text diagnostic trail to Downloads/Ümittv/Ümittvlog.txt and app-private storage. */
-    fun appendOnvoLog(ctx: Context, tag: String, detail: String = "") {
-        val line = "${java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss.SSS", java.util.Locale.US).format(java.util.Date())} [$tag] ${cleanMember(detail, 1200)}\n"
-        synchronized(lock) {
-            runCatching {
-                val local = file(ctx, "Ümittvlog.txt")
-                if (local.exists() && local.length() > 1024L * 1024L) {
-                    val old = File(ctx.filesDir, "Ümittvlog.old.txt")
-                    local.copyTo(old, overwrite = true); local.writeText("-- log rotated --\n")
-                }
-                local.appendText(line, Charsets.UTF_8)
-            }
-            if (Build.VERSION.SDK_INT >= 29) runCatching {
-                val resolver = ctx.contentResolver
-                val relative = Environment.DIRECTORY_DOWNLOADS + "/Ümittv/"
-                val collection = MediaStore.Downloads.EXTERNAL_CONTENT_URI
-                val projection = arrayOf(android.provider.MediaStore.MediaColumns._ID)
-                val selection = "${MediaStore.MediaColumns.DISPLAY_NAME}=? AND ${MediaStore.MediaColumns.RELATIVE_PATH}=?"
-                var uri: android.net.Uri? = null
-                resolver.query(collection, projection, selection, arrayOf("Ümittvlog.txt", relative), null)?.use { c ->
-                    if (c.moveToFirst()) uri = android.content.ContentUris.withAppendedId(collection, c.getLong(0))
-                }
-                if (uri == null) {
-                    val values = ContentValues().apply {
-                        put(MediaStore.MediaColumns.DISPLAY_NAME, "Ümittvlog.txt")
-                        put(MediaStore.MediaColumns.MIME_TYPE, "text/plain")
-                        put(MediaStore.MediaColumns.RELATIVE_PATH, relative)
-                    }
-                    uri = resolver.insert(collection, values)
-                }
-                uri?.let { resolver.openOutputStream(it, "wa")?.bufferedWriter(Charsets.UTF_8)?.use { w -> w.append(line) } }
-            }
-        }
-    }
-
     fun begin(ctx: Context) {
         synchronized(lock) {
                                                                                                        
@@ -250,12 +214,10 @@ object CrashReporter {
                 writeJson(ctx, SESSION, session)
             }
         }
-        appendOnvoLog(ctx, "APP_START", "model=${Build.MANUFACTURER} ${Build.MODEL}; android=${Build.VERSION.RELEASE}; sdk=${Build.VERSION.SDK_INT}; app=${runCatching { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName }.getOrNull()}")
         uploadPending(ctx)
     }
 
     fun event(ctx: Context, stage: String, detail: String = "") {
-        appendOnvoLog(ctx, stage, detail)
         synchronized(lock) {
             runCatching {
                 val f = file(ctx, SESSION)

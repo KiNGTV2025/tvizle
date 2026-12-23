@@ -82,18 +82,18 @@ object ExoConfig {
 
     fun loadControl(context: Context? = null): DefaultLoadControl {
         val low = context?.let { DevicePerformance.isLowEnd(it) } == true
-        // Live playback: keep enough forward data to absorb short Vavoo/CDN
-        // throughput dips, but avoid large retained buffers on TV boxes.
         return DefaultLoadControl.Builder()
+                                                                                                 
+                                                                                             
             .setBufferDurationsMs(
-                if (low) 20000 else 26000,  // min buffer
-                if (low) 65000 else 85000,  // max buffer
-                1500,                        // initial startup buffer
-                3200                         // rebuffer threshold
+                if (low) 18000 else 24000,
+                if (low) 60000 else 80000,
+                if (low) 1500 else 1000,
+                if (low) 6000 else 7000
             )
-            .setTargetBufferBytes(if (low) 32 * 1024 * 1024 else 64 * 1024 * 1024)
-            .setPrioritizeTimeOverSizeThresholds(true)
-            .setBackBuffer(if (low) 0 else 5000, false)
+            .setTargetBufferBytes(if (low) 32 * 1024 * 1024 else 96 * 1024 * 1024)
+            .setPrioritizeTimeOverSizeThresholds(!low)
+            .setBackBuffer(if (low) 2000 else 30000, true)
             .build()
     }
 

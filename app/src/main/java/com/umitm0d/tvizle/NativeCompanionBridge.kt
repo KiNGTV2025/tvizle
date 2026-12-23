@@ -140,11 +140,11 @@ class NativeCompanionBridge(
                 val resolver = context.contentResolver
                 val collection = MediaStore.Downloads.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
                 val selection = "${MediaStore.MediaColumns.DISPLAY_NAME}=? AND ${MediaStore.MediaColumns.RELATIVE_PATH}=?"
-                val args = arrayOf("Ümittvlog.txt", Environment.DIRECTORY_DOWNLOADS + "/")
+                val args = arrayOf("onvolog.txt", Environment.DIRECTORY_DOWNLOADS + "/")
                 val uri = resolver.query(collection, arrayOf(MediaStore.MediaColumns._ID), selection, args, null)?.use { c ->
                     if (c.moveToFirst()) Uri.withAppendedPath(collection, c.getLong(0).toString()) else null
                 } ?: resolver.insert(collection, ContentValues().apply {
-                    put(MediaStore.MediaColumns.DISPLAY_NAME, "Ümittvlog.txt")
+                    put(MediaStore.MediaColumns.DISPLAY_NAME, "onvolog.txt")
                     put(MediaStore.MediaColumns.MIME_TYPE, "text/plain")
                     put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/")
                 }) ?: return false
@@ -155,7 +155,7 @@ class NativeCompanionBridge(
             } else {
                 val dir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
                 if (!dir.exists()) dir.mkdirs()
-                File(dir, "Ümittvlog.txt").appendText(entry, Charsets.UTF_8)
+                File(dir, "onvolog.txt").appendText(entry, Charsets.UTF_8)
                 true
             }
         }.getOrDefault(false)
