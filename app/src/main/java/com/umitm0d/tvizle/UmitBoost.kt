@@ -55,6 +55,11 @@ object UmitBoost {
 internal class UmitBoostProcessor : BaseAudioProcessor() {
     private var boost = 1f
     private var coef = 0f
+    private var relCoef = 0f
+    private var limit = 1f
+    private var delay = FloatArray(0)
+    private var peaks = FloatArray(0)
+    private var pos = 0
 
     override fun onConfigure(inputAudioFormat: AudioProcessor.AudioFormat): AudioProcessor.AudioFormat {
         if (inputAudioFormat.encoding != C.ENCODING_PCM_16BIT &&
@@ -65,6 +70,13 @@ internal class UmitBoostProcessor : BaseAudioProcessor() {
     override fun onFlush() {
         boost = UmitBoost.gain()
         coef = 1f - exp(-1f / (inputAudioFormat.sampleRate.coerceAtLeast(8000) * 0.030f))
+        val rate = inputAudioFormat.sampleRate.coerceAtLeast(8000)
+        relCoef = 1f - exp(-1f / (rate * 0.080f))
+        val look = rate * 6 / 1000
+        delay = FloatArray(look * inputAudioFormat.channelCount.coerceAtLeast(1))
+        peaks = FloatArray(look)
+        limit = 1f
+        pos = 0
     }
 
     // KNEE altinda duz kazanc, ustunde yumusak (tanh) egri: sert kirpma ve citirti olmaz.
@@ -82,18 +94,30 @@ internal class UmitBoostProcessor : BaseAudioProcessor() {
         val usable = inputBuffer.remaining() - inputBuffer.remaining() % frameBytes
         val out = replaceOutputBuffer(usable).order(inputBuffer.order())
         val target = UmitBoost.gain()
+        val old = FloatArray(channels)
         repeat(usable / frameBytes) {
             boost += (target - boost) * coef
             if (abs(target - boost) < 0.001f) boost = target
             val on = boost > 1f
+            var peak = 0f
+            val base = pos * channels
             for (c in 0 until channels) {
-                if (isFloat) {
-                    val s = inputBuffer.float
-                    out.putFloat(if (on) shape(s * boost) else s)
-                } else {
-                    val s = inputBuffer.short
-                    out.putShort(if (on) (shape(s / 32768f * boost) * 32767f).toInt().toShort() else s)
-                }
+                val x = if (isFloat) inputBuffer.float else inputBuffer.short / 32768f
+                old[c] = delay[base + c]
+                delay[base + c] = x
+                peak = maxOf(peak, abs(x))
+            }
+            peaks[pos] = peak
+            pos = (pos + 1) % peaks.size
+            var top = 0f
+            for (p in peaks) top = maxOf(top, p)
+            for (o in old) top = maxOf(top, abs(o))
+            val need = if (top * boost > DRIVE) DRIVE / (top * boost) else 1f
+            limit = if (need < limit) limit + (need - limit) * 0.25f else limit + (need - limit) * relCoef
+            for (c in 0 until channels) {
+                val y = if (on) shape(old[c] * boost * limit) else old[c]
+                if (isFloat) out.putFloat(y)
+                else out.putShort(Math.round(y * 32768f).coerceIn(-32768, 32767).toShort())
             }
         }
         inputBuffer.position(inputBuffer.limit())
@@ -101,7 +125,8 @@ internal class UmitBoostProcessor : BaseAudioProcessor() {
     }
 
     private companion object {
-        const val KNEE = 0.6f
+        const val KNEE = 0.75f
+        const val DRIVE = 1.2f
         const val CEILING = 0.98f
     }
 }

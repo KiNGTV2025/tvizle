@@ -164,8 +164,8 @@ object DecoderTweaks {
                         .setEnableAudioOutputPlaybackParameters(enableAudioOutputPlaybackParameters)
                         .setAudioTrackBufferSizeProvider(bigAudioBuffer())
                         .setAudioProcessors(
-                            if (isTablet(context)) arrayOf(StereoDownmixProcessor(), UmitAudioFxProcessor(), AutoGainProcessor(14f, 0.30f, 1.6f), UmitBoostProcessor())
-                            else arrayOf(StereoDownmixProcessor(), UmitAudioFxProcessor(), AutoGainProcessor(10f, 0.26f), UmitBoostProcessor()))
+                            if (isTablet(context)) arrayOf(StereoDownmixProcessor(), UmitAudioFxProcessor(), AutoGainProcessor(14f, 0.20f, 1.2f), UmitBoostProcessor())
+                            else arrayOf(StereoDownmixProcessor(), UmitAudioFxProcessor(), AutoGainProcessor(10f, 0.18f), UmitBoostProcessor()))
                         .build())
                                                                                                                
                                                                                           
@@ -181,7 +181,7 @@ object DecoderTweaks {
                     .setEnableFloatOutput(enableFloatOutput)
                     .setEnableAudioOutputPlaybackParameters(enableAudioOutputPlaybackParameters)
                     .setAudioTrackBufferSizeProvider(bigAudioBuffer())
-                    .setAudioProcessors(arrayOf(StereoDownmixProcessor(), UmitAudioFxProcessor(), AutoGainProcessor(14f, 0.30f, 1.6f), UmitBoostProcessor()))
+                    .setAudioProcessors(arrayOf(StereoDownmixProcessor(), UmitAudioFxProcessor(), AutoGainProcessor(14f, 0.20f, 1.2f), UmitBoostProcessor()))
                     .build()))
                 if (ctx !is CarMainActivity && isHandheld(context)) {
                                                              
