@@ -16,6 +16,11 @@ import java.util.concurrent.ConcurrentHashMap
                                                                                                   
    
 class UmitApp : Application() {
+    override fun onCreate() {
+        super.onCreate()
+        UmitBoost.load(this)
+    }
+
     private val safe = ConcurrentHashMap<Application.ActivityLifecycleCallbacks, Application.ActivityLifecycleCallbacks>()
 
     override fun registerActivityLifecycleCallbacks(callback: Application.ActivityLifecycleCallbacks?) {

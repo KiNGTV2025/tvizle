@@ -1816,6 +1816,9 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
         @JavascriptInterface fun setAvDelay(ms: Int) { AvSync.set(this@MainActivity, ms) }
         @JavascriptInterface fun getAvDelay(): Int = AvSync.get(this@MainActivity)
                                                                                                                                  
+        @JavascriptInterface fun boostSupported(): Boolean = true
+        @JavascriptInterface fun getBoost(): Int = UmitBoost.percent
+        @JavascriptInterface fun setBoost(p: Int) { UmitBoost.save(this@MainActivity, p) }
         @JavascriptInterface fun fxSupported(): Boolean = true
         @JavascriptInterface fun fxSetEq(band: Int, db: Double) { UmitAudioFx.setEq(band, db.toFloat()) }
         @JavascriptInterface fun fxSetTrim(g: Double) { UmitAudioFx.setTrim(g.toFloat()) }

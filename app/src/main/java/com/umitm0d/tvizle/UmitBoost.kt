@@ -20,6 +20,17 @@ object UmitBoost {
     private const val MAX_DB = 12f                        
 
     fun set(p: Int) { percent = p.coerceIn(100, 200) }
+
+    fun load(c: android.content.Context) { set(prefs(c).getInt("boost", 100)) }
+
+    fun save(c: android.content.Context, p: Int) {
+        set(p)
+        prefs(c).edit().putInt("boost", percent).apply()
+    }
+
+    private fun prefs(c: android.content.Context) =
+        c.applicationContext.getSharedPreferences("umittv", android.content.Context.MODE_PRIVATE)
+
     fun gain(): Float = 10f.pow((percent - 100) / 100f * MAX_DB / 20f)
 }
 

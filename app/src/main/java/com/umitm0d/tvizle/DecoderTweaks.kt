@@ -129,7 +129,7 @@ object DecoderTweaks {
                                                                                                                                
     @OptIn(UnstableApi::class)
     private fun fxChain(gain: AutoGainProcessor): Array<androidx.media3.common.audio.AudioProcessor> =
-        arrayOf(UmitAudioFxProcessor(), gain)
+        arrayOf(UmitAudioFxProcessor(), gain, UmitBoostProcessor())
 
                                                                                    
                                                                                                                        
@@ -158,15 +158,15 @@ object DecoderTweaks {
                                                                                                                        
                                                                                                                          
                 if (ctx !is CarMainActivity && !isTv(context))
-                    return DefaultAudioSink.Builder(context)
+                    return BoostAudioSink(DefaultAudioSink.Builder(context)
                         .setAudioCapabilities(androidx.media3.exoplayer.audio.AudioCapabilities.DEFAULT_AUDIO_CAPABILITIES)
                         .setEnableFloatOutput(enableFloatOutput)
                         .setEnableAudioOutputPlaybackParameters(enableAudioOutputPlaybackParameters)
                         .setAudioTrackBufferSizeProvider(bigAudioBuffer())
                         .setAudioProcessors(
-                            if (isTablet(context)) arrayOf(StereoDownmixProcessor(), UmitAudioFxProcessor(), AutoGainProcessor(14f, 0.30f, 1.6f))
-                            else arrayOf(StereoDownmixProcessor(), UmitAudioFxProcessor(), AutoGainProcessor(10f, 0.26f)))
-                        .build()
+                            if (isTablet(context)) arrayOf(StereoDownmixProcessor(), UmitAudioFxProcessor(), AutoGainProcessor(14f, 0.30f, 1.6f), UmitBoostProcessor())
+                            else arrayOf(StereoDownmixProcessor(), UmitAudioFxProcessor(), AutoGainProcessor(10f, 0.26f), UmitBoostProcessor()))
+                        .build())
                                                                                                                
                                                                                           
                                                                                                   
@@ -176,13 +176,13 @@ object DecoderTweaks {
                                                                                                                                      
                                                                                                                                       
                                                                                                                   
-                if (ctx !is CarMainActivity && isTablet(context)) return AvSyncAudioSink(ctx, DefaultAudioSink.Builder(context)
+                if (ctx !is CarMainActivity && isTablet(context)) return AvSyncAudioSink(ctx, BoostAudioSink(DefaultAudioSink.Builder(context)
                     .setAudioCapabilities(androidx.media3.exoplayer.audio.AudioCapabilities.DEFAULT_AUDIO_CAPABILITIES)
                     .setEnableFloatOutput(enableFloatOutput)
                     .setEnableAudioOutputPlaybackParameters(enableAudioOutputPlaybackParameters)
                     .setAudioTrackBufferSizeProvider(bigAudioBuffer())
-                    .setAudioProcessors(arrayOf(StereoDownmixProcessor(), UmitAudioFxProcessor(), AutoGainProcessor(14f, 0.30f, 1.6f)))
-                    .build())
+                    .setAudioProcessors(arrayOf(StereoDownmixProcessor(), UmitAudioFxProcessor(), AutoGainProcessor(14f, 0.30f, 1.6f), UmitBoostProcessor()))
+                    .build()))
                 if (ctx !is CarMainActivity && isHandheld(context)) {
                                                              
                                                                                           
@@ -190,12 +190,13 @@ object DecoderTweaks {
                                                                                     
                                                                                           
                                                                                              
-                    return DefaultAudioSink.Builder(context)
+                    return BoostAudioSink(DefaultAudioSink.Builder(context)
                         .setAudioCapabilities(androidx.media3.exoplayer.audio.AudioCapabilities.DEFAULT_AUDIO_CAPABILITIES)
                         .setEnableFloatOutput(false)
                         .setEnableAudioOutputPlaybackParameters(false)
                         .setAudioTrackBufferSizeProvider(bigAudioBuffer())
-                        .build()
+                        .setAudioProcessors(arrayOf(UmitBoostProcessor()))
+                        .build())
                 }
                 if (isTv(context)) {
                                                       
@@ -204,26 +205,27 @@ object DecoderTweaks {
                                                                                                  
                                                                                                   
                                                                                                       
-                    val tvSink = DefaultAudioSink.Builder(context)
+                    val tvSink = BoostAudioSink(DefaultAudioSink.Builder(context)
                         .setEnableFloatOutput(false)
                         .setEnableAudioOutputPlaybackParameters(false)
                         .setAudioTrackBufferSizeProvider(bigAudioBuffer())
-                        .build()
+                        .setAudioProcessors(arrayOf(UmitBoostProcessor()))
+                        .build())
                     return AvSyncAudioSink(ctx, tvSink)
                 }
                                                                                              
-                if (ctx is CarMainActivity) return AvSyncAudioSink(ctx, DefaultAudioSink.Builder(context)
+                if (ctx is CarMainActivity) return AvSyncAudioSink(ctx, BoostAudioSink(DefaultAudioSink.Builder(context)
                     .setEnableFloatOutput(false)
                     .setEnableAudioOutputPlaybackParameters(false)
                     .setAudioTrackBufferSizeProvider(bigAudioBuffer())
                     .setAudioProcessors(fxChain(AutoGainProcessor(5f)))
-                    .build())
-                return AvSyncAudioSink(ctx, DefaultAudioSink.Builder(context)
+                    .build()))
+                return AvSyncAudioSink(ctx, BoostAudioSink(DefaultAudioSink.Builder(context)
                     .setEnableFloatOutput(enableFloatOutput)
                     .setEnableAudioOutputPlaybackParameters(enableAudioOutputPlaybackParameters)
                     .setAudioTrackBufferSizeProvider(bigAudioBuffer())
                     .setAudioProcessors(fxChain(AutoGainProcessor(6f)))
-                    .build())
+                    .build()))
             }
         }
                                                                                          
