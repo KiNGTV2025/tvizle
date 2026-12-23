@@ -82,6 +82,17 @@ object ExoConfig {
 
     fun loadControl(context: Context? = null): DefaultLoadControl {
         val low = context?.let { DevicePerformance.isLowEnd(it) } == true
+        // 1 GB cihazlar: daha küçük tampon, geri tampon yok
+        val mi = android.app.ActivityManager.MemoryInfo()
+        (context?.getSystemService(Context.ACTIVITY_SERVICE) as? android.app.ActivityManager)?.getMemoryInfo(mi)
+        if (mi.totalMem in 1L until 1_600L * 1024L * 1024L) {
+            return DefaultLoadControl.Builder()
+                .setBufferDurationsMs(15000, 30000, 1000, 2500)
+                .setTargetBufferBytes(32 * 1024 * 1024)
+                .setPrioritizeTimeOverSizeThresholds(false)
+                .setBackBuffer(0, false)
+                .build()
+        }
         return DefaultLoadControl.Builder()
                                                                                                  
                                                                                              

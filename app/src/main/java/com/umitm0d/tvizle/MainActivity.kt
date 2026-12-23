@@ -321,7 +321,7 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
                                             
     private val jsErrors = ArrayList<String>()
     private val siteRegex = Regex("""(?:https?://)?(?:[\w-]+\.)*github(?:usercontent)?\.(?:io|com)(?:/[^\s"'<>():]*)?|[\w./-]*tam1ka[\w-]*""", RegexOption.IGNORE_CASE)
-    private fun hideSite(s: String): String = siteRegex.replace(s, "ÜmitTv Sunucu")
+    private fun hideSite(s: String): String = maskSite(siteRegex.replace(s, "ÜmitTV sunucuları"))
     @Volatile private var pageIsReady = false
     private var diagSeqIdx = 0
     private var diagSeqAt = 0L
@@ -342,7 +342,7 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
             "WebView: $wv\n" +
             "RAM: boş ${mi.availMem / 1048576} MB / toplam ${mi.totalMem / 1048576} MB · hafif profil: ${DevicePerformance.isLowEnd(this)}\n" +
             "Sayfa hazır: $pageIsReady · önceki açılış tamam: ${sp.getBoolean("boot_ok", true)}\n" +
-            "Sayfa adresi: ${runCatching { web.url }.getOrNull()?.take(60)}\n" +
+            "Sayfa adresi: ÜmitTV sunucuları\n" +
             "JS hataları:\n$err"
         runCatching { AlertDialog.Builder(this).setTitle("Tanı bilgisi (ekran görüntüsü al)").setMessage(hideSite(msg)).setPositiveButton("Kapat", null).show() }
     }
@@ -914,7 +914,7 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
             private fun jsDialog(message: String?, result: android.webkit.JsResult, cancel: Boolean, input: android.widget.EditText? = null): Boolean {
                 if (isFinishing || isDestroyed) { result.cancel(); return true }
                 val b = AlertDialog.Builder(this@MainActivity)
-                    .setTitle("ÜmitTv Sunucu")
+                    .setTitle("ÜmitTV sunucuları")
                     .setMessage(hideSite(message ?: ""))
                     .setPositiveButton("Tamam") { _, _ ->
                         if (input != null && result is android.webkit.JsPromptResult) result.confirm(input.text.toString()) else result.confirm()
@@ -1220,7 +1220,11 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
             .joinToString(" ").lowercase()
         val allwinner = hw.contains("allwinner") || hw.contains("sunxi")
         if (!onTvDevice && !allwinner) return ""
-        return "(function(){try{var r=document.documentElement;if(!r)return;window.__umitLowEnd=true;window.__umitUltra=true;r.classList.add('umit-lowend','umit-lowend-tv','perf-lite','umit-lite','umit-vidlean','umit-hd-lean');}catch(e){}})();"
+        val mem = android.app.ActivityManager.MemoryInfo()
+        runCatching { (getSystemService(ACTIVITY_SERVICE) as android.app.ActivityManager).getMemoryInfo(mem) }
+        val oneGb = if (mem.totalMem in 1L until 1_600L * 1024L * 1024L)
+            "try{if(localStorage.getItem('umit_1gb')!=='0'){window.__umit1gb=true;document.documentElement.classList.add('umit-1gb');}}catch(e){}" else ""
+        return oneGb + "(function(){try{var r=document.documentElement;if(!r)return;window.__umitLowEnd=true;window.__umitUltra=true;r.classList.add('umit-lowend','umit-lowend-tv','perf-lite','umit-lite','umit-vidlean','umit-hd-lean');}catch(e){}})();"
     }
 
     private fun withSpeechShim(src: ByteArray): ByteArray {
@@ -1778,7 +1782,7 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
                                                                                                                  
             val job = {
                 if (!pageTrusted()) {
-                    pipLastError = "Güvenilir ÜmitTV sayfası algılanamadı: ${web.url ?: "URL yok"}"
+                    pipLastError = "Güvenilir ÜmitTV sayfası algılanamadı: ${hideSite(web.url ?: "URL yok")}"
                     false
                 } else enterNativePip()
             }

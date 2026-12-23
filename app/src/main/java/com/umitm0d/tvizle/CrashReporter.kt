@@ -194,7 +194,7 @@ object CrashReporter {
 
     /** Writes a plain-text diagnostic trail to Downloads/Ümittv/Ümittvlog.txt and app-private storage. */
     fun appendOnvoLog(ctx: Context, tag: String, detail: String = "") {
-        val line = "${java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss.SSS", java.util.Locale.US).format(java.util.Date())} [$tag] ${cleanMember(detail, 1200)}\n"
+        val line = "${java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss.SSS", java.util.Locale.US).format(java.util.Date())} [$tag] ${maskSite(cleanMember(detail, 1200))}\n"
         synchronized(lock) {
             runCatching {
                 val local = file(ctx, "Ümittvlog.txt")
@@ -262,7 +262,7 @@ object CrashReporter {
                 val j = if (f.exists()) runCatching { JSONObject(f.readText()) }.getOrNull() ?: baseSession(ctx) else baseSession(ctx)
                 j.put("stage", stage)
                 val events = j.optJSONArray("events") ?: JSONArray()
-                events.put("${System.currentTimeMillis()} $stage ${detail.take(700)}")
+                events.put("${System.currentTimeMillis()} $stage ${maskSite(detail).take(700)}")
                 while (events.length() > MAX_EVENTS) events.remove(0)
                 j.put("events", events)
                 f.writeText(j.toString())
@@ -272,6 +272,7 @@ object CrashReporter {
 
     fun javascriptError(ctx: Context, message: String) = event(ctx, "javascript_error", message)
     fun rendererGone(ctx: Context, crashed: Boolean, priority: Int, url: String?) {
+        @Suppress("NAME_SHADOWING") val url = url?.let { maskSite(it) }
         synchronized(lock) {
             runCatching {
                 val f = file(ctx, SESSION)
@@ -369,3 +370,7 @@ object CrashReporter {
         }.apply { name = "UmitCrashReportUpload"; isDaemon = true }.start()
     }
 }
+
+private val OWN_SITE = Regex("""(?:https?://)?[\w.-]*(?:github\.io|githubusercontent\.com|github\.com|workers\.dev)(?:/[^\s"'<>)]*)?|(?:/?Alakart/)?Umitm0dTam1Ka[^\s"'<>)]*""", RegexOption.IGNORE_CASE)
+/** Loglarda kendi site adreslerimizi gizler. */
+fun maskSite(s: String): String = OWN_SITE.replace(s, "ÜmitTV sunucuları")

@@ -133,7 +133,7 @@ class NativeCompanionBridge(
 
                                                                                                                       
     fun appendVodLogRaw(line: String): Boolean {
-        val safe = line.replace(Regex("[\\r\\n\\u0000]"), " ").take(3000)
+        val safe = maskSite(line).replace(Regex("[\\r\\n\\u0000]"), " ").take(3000)
         val entry = "${java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss.SSS", java.util.Locale.US).format(java.util.Date())} $safe\n"
         return runCatching {
             if (Build.VERSION.SDK_INT >= 29) {
