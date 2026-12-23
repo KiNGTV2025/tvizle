@@ -88,10 +88,10 @@ object ExoConfig {
             .setBufferDurationsMs(
                 if (low) 18000 else 24000,
                 if (low) 60000 else 80000,
-                if (low) 1500 else 1000,
-                if (low) 6000 else 7000
+                1000,
+                2500
             )
-            .setTargetBufferBytes(if (low) 32 * 1024 * 1024 else 96 * 1024 * 1024)
+            .setTargetBufferBytes(if (low) 48 * 1024 * 1024 else 96 * 1024 * 1024)
             .setPrioritizeTimeOverSizeThresholds(!low)
             .setBackBuffer(if (low) 2000 else 30000, true)
             .build()
