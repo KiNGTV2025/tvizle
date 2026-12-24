@@ -1459,6 +1459,7 @@ class NativeVideo(
         rebinding = true
         try {
             p.stop()
+            recreateVideoView(p)
             reattachSurface()
             if (live) p.seekToDefaultPosition()
             p.prepare()
@@ -1467,14 +1468,35 @@ class NativeVideo(
     }
 
                                                                                                               
+    // Arka plandan dönüşte eski görüntü yüzeyi siyah kalabiliyor (ses gelir, görüntü gelmez): yüzeyi yenile
+    private fun recreateVideoView(p: ExoPlayer) {
+        runCatching {
+            val old = tex
+            if (useTex && old != null) {
+                p.clearVideoTextureView(old)
+                holder.removeView(old)
+                tex = null
+                p.setVideoTextureView(prepareTextureView())
+                applyFit()
+                applyFx()
+            } else {
+                surface.visibility = View.GONE
+                surface.visibility = View.VISIBLE
+            }
+        }
+    }
     private fun verifyFrame(gen: Int, stamp: Int, waits: Int) {
         handler.postDelayed({
             val p = player
             if (p == null || gen != rebindGen || !loaded || hostPaused || frameStamp != stamp) return@postDelayed
             if (p.playbackState == Player.STATE_BUFFERING && waits < 5) { verifyFrame(gen, stamp, waits + 1); return@postDelayed }
-            if (p.playbackState == Player.STATE_READY && !useTex && holder.visibility == View.VISIBLE) {
-                forceTex = true; setTexture(true)
-                p.seekTo(p.currentPosition)
+            if (p.playbackState == Player.STATE_READY && holder.visibility == View.VISIBLE) {
+                if (!useTex) {
+                    forceTex = true; setTexture(true)
+                    p.seekTo(p.currentPosition)
+                } else if (lastReqUrl.isNotBlank() && !externalPauseActive) {
+                    reloadAfterBackground()
+                }
             }
         }, 3000L)
     }
