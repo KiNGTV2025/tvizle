@@ -406,15 +406,81 @@ class NativeVideo(
                                                                                     
                                                                        
        
+    // Film/dizide kare hızı eşleme: 24/25 fps içerik 60 Hz ekranda düzensiz kare basar (hafif takılma).
     private var vodFrameRateHint = 0f
-    private fun applyVodFrameRateHint() {
-        if (act is CarMainActivity || useTex) return
-        val p = player ?: return
-        val fps = p.videoFormat?.frameRate ?: return
-        val applied = VideoFrameRateHint.apply(surface.holder.surface, fps, p.isCurrentMediaItemLive)
-        if (applied > 0f) vodFrameRateHint = applied
+    private var afrModeSet = false
+    @Volatile private var afrCollect = false
+    private val afrDeltas = LongArray(48)
+    private var afrCount = 0
+    private var afrLastPtsUs = -1L
+
+    private val afrListener = androidx.media3.exoplayer.video.VideoFrameMetadataListener { ptsUs, _, _, _ ->
+        if (afrCollect) {
+            val d = ptsUs - afrLastPtsUs
+            // 15-61 fps dışındaki farklar (sarma, atlanan kare) sayılmaz
+            if (afrLastPtsUs >= 0L && d in 16_000L..66_000L) afrDeltas[afrCount++] = d
+            afrLastPtsUs = ptsUs
+            if (afrCount >= afrDeltas.size) {
+                afrCollect = false
+                val sorted = afrDeltas.sortedArray()
+                val mid = sorted[sorted.size / 2]
+                val avg = sorted.filter { kotlin.math.abs(it - mid) <= mid / 20 }.average()
+                if (avg > 0.0) handler.post { runCatching { matchRefreshRate((1_000_000.0 / avg).toFloat()) } }
+            }
+        }
     }
+
+    private fun applyVodFrameRateHint() {
+        val p = player ?: return
+        if (act is CarMainActivity || p.isCurrentMediaItemLive || !DecoderTweaks.isTv(act)) return
+        afrCollect = false
+        afrCount = 0
+        afrLastPtsUs = -1L
+        afrCollect = true
+    }
+
+    private fun matchRefreshRate(fps: Float) {
+        val p = player ?: return
+        if (!loaded || p.isCurrentMediaItemLive || fps < 20f || fps > 61f) return
+        if (!useTex) {
+            val applied = VideoFrameRateHint.apply(surface.holder.surface, fps, false)
+            if (applied > 0f) vodFrameRateHint = applied
+        }
+        @Suppress("DEPRECATION")
+        val d = act.windowManager.defaultDisplay
+        val cur = d.mode
+        // Ekran hızı içeriğin tam katıysa (30 fps / 60 Hz gibi) dokunma
+        fun err(rate: Float): Float {
+            val n = Math.round(rate / fps)
+            return if (n < 1) Float.MAX_VALUE else kotlin.math.abs(rate / n - fps)
+        }
+        if (err(cur.refreshRate) < 0.01f) return
+        val best = d.supportedModes
+            .filter { it.physicalWidth == cur.physicalWidth && it.physicalHeight == cur.physicalHeight && err(it.refreshRate) < 0.06f }
+            .minWithOrNull(compareBy<android.view.Display.Mode>({ err(it.refreshRate) }, { it.refreshRate }))
+        if (best == null || best.modeId == cur.modeId) {
+            send(JSONObject().put("t", "dbg").put("m", "Kare hızı $fps: ekran ${cur.refreshRate} Hz, daha uygun mod yok"))
+            return
+        }
+        val w = act.window
+        val lp = w.attributes
+        lp.preferredDisplayModeId = best.modeId
+        w.attributes = lp
+        afrModeSet = true
+        send(JSONObject().put("t", "dbg").put("m", "Kare hızı $fps: ekran ${best.refreshRate} Hz yapıldı"))
+    }
+
     private fun clearVodFrameRateHint() {
+        afrCollect = false
+        if (afrModeSet) {
+            afrModeSet = false
+            runCatching {
+                val w = act.window
+                val lp = w.attributes
+                lp.preferredDisplayModeId = 0
+                w.attributes = lp
+            }
+        }
         if (vodFrameRateHint <= 0f) return
         VideoFrameRateHint.clear(surface.holder.surface)
         vodFrameRateHint = 0f
@@ -463,6 +529,7 @@ class NativeVideo(
             .build()
                                                                                                                         
         p.setSeekParameters(SeekParameters.CLOSEST_SYNC)
+        p.setVideoFrameMetadataListener(afrListener)
         p.addListener(object : Player.Listener {
             override fun onPlaybackStateChanged(state: Int) {
                 adaptiveEngine.onPlaybackState(state)
@@ -516,6 +583,7 @@ class NativeVideo(
             override fun onRenderedFirstFrame() {
                 frameStamp++
                 applyCarFrameRateHint()
+                applyVodFrameRateHint()
                 firstFrame = true
                 anyFrameEver = true
                 updateShield()
