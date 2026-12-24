@@ -1560,6 +1560,32 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
         @JavascriptInterface
         fun appVersion(): String = currentVersionName()
 
+        /* Uyku zamanlayıcısı: cihazın ekranını kapatıp uykuya alır (Cihaz Yöneticisi izni ister) */
+        @JavascriptInterface
+        fun canDeviceSleep(): Boolean = runCatching {
+            val dpm = getSystemService(android.content.Context.DEVICE_POLICY_SERVICE) as android.app.admin.DevicePolicyManager
+            dpm.isAdminActive(android.content.ComponentName(this@MainActivity, UmitAdminReceiver::class.java))
+        }.getOrDefault(false)
+
+        @JavascriptInterface
+        fun requestDeviceSleep() {
+            runOnUiThread {
+                runCatching {
+                    startActivity(android.content.Intent(android.app.admin.DevicePolicyManager.ACTION_ADD_DEVICE_ADMIN)
+                        .putExtra(android.app.admin.DevicePolicyManager.EXTRA_DEVICE_ADMIN,
+                            android.content.ComponentName(this@MainActivity, UmitAdminReceiver::class.java))
+                        .putExtra(android.app.admin.DevicePolicyManager.EXTRA_ADD_EXPLANATION,
+                            "Uyku zamanlayıcısı süre dolunca ekranı kapatabilsin."))
+                }
+            }
+        }
+
+        @JavascriptInterface
+        fun deviceSleep(): Boolean = runCatching {
+            (getSystemService(android.content.Context.DEVICE_POLICY_SERVICE) as android.app.admin.DevicePolicyManager).lockNow()
+            true
+        }.getOrDefault(false)
+
                                                                                        
         @JavascriptInterface
         fun streamMbps(): Double = try { nv.measuredMbps() } catch (e: Throwable) { -1.0 }
