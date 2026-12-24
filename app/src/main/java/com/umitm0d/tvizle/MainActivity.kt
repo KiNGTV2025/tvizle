@@ -369,6 +369,8 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
     private var earlyFirstFrame = false                                                                                           
     private var earlySafetyPosted = false
     private var earlyUrl = ""
+    /* false: aslan logo ve ÜmitTV yazısı bitmeden son yayın gösterilmez */
+    private val EARLY_PLAYBACK = false
     private fun earlyStart() {
                                                                                       
                                                                                          
@@ -377,7 +379,7 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
             if (extractExternalQuery(intent) != null) return
             val sp = getSharedPreferences("umittv", MODE_PRIVATE)
             val url = sp.getString("el_url", "") ?: ""
-            if (!(url.startsWith("http://") || url.startsWith("https://"))) {
+            if (!EARLY_PLAYBACK || !(url.startsWith("http://") || url.startsWith("https://"))) {
                 earlyActive = false
                 earlyRevealed = true
                 runCatching { web.alpha = 1f }
