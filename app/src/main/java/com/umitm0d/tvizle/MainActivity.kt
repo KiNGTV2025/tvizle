@@ -3333,10 +3333,35 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
         super.onStop()
     }
 
+    /* TVBox: ses tuşunu sistem tüketirse de kendi ses penceremiz çıksın */
+    private var volRecvOn = false
+    private val volReceiver = object : android.content.BroadcastReceiver() {
+        override fun onReceive(c: android.content.Context?, i: Intent?) {
+            if (i?.getIntExtra("android.media.EXTRA_VOLUME_STREAM_TYPE", -1) != android.media.AudioManager.STREAM_MUSIC) return
+            val am = getSystemService(AUDIO_SERVICE) as android.media.AudioManager
+            val max = am.getStreamMaxVolume(android.media.AudioManager.STREAM_MUSIC).coerceAtLeast(1)
+            val cur = am.getStreamVolume(android.media.AudioManager.STREAM_MUSIC)
+            val js = "window.__umitShowVolumeModal&&window.__umitShowVolumeModal(${cur * 100 / max},${cur == 0})"
+            runCatching { web.evaluateJavascript(js, null) }
+        }
+    }
+    private fun volReceiverSet(on: Boolean) {
+        if (!onTvDevice || on == volRecvOn) return
+        runCatching {
+            if (on) {
+                val f = IntentFilter("android.media.VOLUME_CHANGED_ACTION")
+                if (Build.VERSION.SDK_INT >= 33) registerReceiver(volReceiver, f, android.content.Context.RECEIVER_EXPORTED)
+                else registerReceiver(volReceiver, f)
+            } else unregisterReceiver(volReceiver)
+            volRecvOn = on
+        }
+    }
+
     override fun onResume() {
         super.onResume()
                                                                                     
         playerLaunchPending = false
+        volReceiverSet(true)
         setVolumeControlStream(android.media.AudioManager.STREAM_MUSIC)
         if (::nv.isInitialized) nv.hostPaused = false
         web.onResume(); immersive(); nv.onHostStart(); gv.onHostStart()
@@ -3375,6 +3400,7 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
         if (carHosted) { super.onPause(); return }                                                                   
         uiHandler.removeCallbacks(resumePositionSaver)
         saveVodResumePosition()
+        volReceiverSet(false)
         if (::nv.isInitialized) nv.hostPaused = true
         stopUpdateWatch()
         mediaSession?.isActive = false                                                                            
