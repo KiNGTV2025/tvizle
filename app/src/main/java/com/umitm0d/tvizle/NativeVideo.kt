@@ -748,11 +748,11 @@ class NativeVideo(
         }
         if (isHls || isDash) {
             item.setLiveConfiguration(MediaItem.LiveConfiguration.Builder()
-                .setTargetOffsetMs(12_000)
-                .setMinOffsetMs(8_000)
-                .setMaxOffsetMs(30_000)
-                .setMinPlaybackSpeed(1.0f)
-                .setMaxPlaybackSpeed(1.0f)
+                .setTargetOffsetMs(6_000)
+                .setMinOffsetMs(5_000)
+                .setMaxOffsetMs(10_000)
+                .setMinPlaybackSpeed(0.97f)
+                .setMaxPlaybackSpeed(1.04f)
                 .build())
         }
         val policy = ExoConfig.loadErrorPolicy()

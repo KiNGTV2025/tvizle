@@ -249,8 +249,8 @@ class GridVideo(
         }
         if (kind == "hls" || low.contains(".m3u8") || low.contains(".mpd")) {
             item.setLiveConfiguration(MediaItem.LiveConfiguration.Builder()
-                .setTargetOffsetMs(12000).setMinOffsetMs(8000).setMaxOffsetMs(30000)
-                .setMinPlaybackSpeed(0.97f).setMaxPlaybackSpeed(1.03f).build())
+                .setTargetOffsetMs(6_000).setMinOffsetMs(5_000).setMaxOffsetMs(10_000)
+                .setMinPlaybackSpeed(0.97f).setMaxPlaybackSpeed(1.04f).build())
         }
         return DefaultMediaSourceFactory(DefaultDataSource.Factory(act, http), extractors)
             .setLoadErrorHandlingPolicy(ExoConfig.loadErrorPolicy())
