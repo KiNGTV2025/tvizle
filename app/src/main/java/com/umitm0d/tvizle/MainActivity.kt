@@ -1470,7 +1470,14 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
                 }
                 pendingPermReq = null
             }
-            REQ_STORAGE -> showDirDialog(Environment.getExternalStorageDirectory())
+            REQ_STORAGE -> {
+                if (!ok && pickImagesOnly) {
+                    logoEvent(JSONObject().put("t", "error").put("stage", "depolama izni")
+                        .put("msg", "Depolama izni verilmedi. Ayarlar > Uygulamalar > ÜmitTV > İzinler")
+                        .put("detail", "READ_EXTERNAL_STORAGE reddedildi. Android SDK ${Build.VERSION.SDK_INT}"))
+                    finishFile(null)
+                } else showDirDialog(Environment.getExternalStorageDirectory())
+            }
         }
     }
 
@@ -2645,6 +2652,106 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
         showDirDialog(Environment.getExternalStorageDirectory())
     }
 
+    // ── Logo yükleme: dosyayı WebView yerine uygulama okur, ilerleme ve hata sayfaya bildirilir ──
+    private fun logoEvent(o: JSONObject) {
+        runOnUiThread {
+            if (isFinishing || isDestroyed || !::web.isInitialized || !pageTrusted()) return@runOnUiThread
+            web.evaluateJavascript("window.__umitLogo&&window.__umitLogo($o)", null)
+        }
+    }
+
+    private fun cancelFilePick() {
+        if (pickImagesOnly) logoEvent(JSONObject().put("t", "cancel"))
+        finishFile(null)
+    }
+
+    private fun pickLogoFile(f: File) {
+        // Sayfa eski sürümse (__umitLogo yoksa) önceki yöntem aynen çalışır.
+        web.evaluateJavascript("typeof window.__umitLogo") { r ->
+            if (r?.trim('"') == "function" && pageTrusted()) {
+                finishFile(null)
+                Thread({ readLogo(f) }, "UmitLogoRead").start()
+            } else finishFile(arrayOf(Uri.fromFile(f)))
+        }
+    }
+
+    private fun readLogo(f: File) {
+        var stage = "dosya kontrolü"
+        fun progress(pct: Int, text: String) =
+            logoEvent(JSONObject().put("t", "progress").put("pct", pct).put("text", text))
+        fun info(): String =
+            "Dosya: ${f.absolutePath}\nBoyut: ${f.length()} bayt\nVar: ${f.exists()}  Okunabilir: ${f.canRead()}\n" +
+                "Depolama izni: ${Build.VERSION.SDK_INT < 23 || checkSelfPermission(Manifest.permission.READ_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED}\n" +
+                "Cihaz: ${Build.MANUFACTURER} ${Build.MODEL}  Android ${Build.VERSION.RELEASE} (SDK ${Build.VERSION.SDK_INT})"
+        try {
+            progress(0, "Dosya açılıyor: ${f.name}")
+            val size = f.length()
+            if (!f.isFile || size <= 0L) throw java.io.IOException("Dosya boş ya da bulunamadı")
+            if (size > 25L * 1024 * 1024) throw java.io.IOException("Dosya çok büyük (en fazla 25 MB)")
+
+            stage = "dosya okuma"
+            val out = java.io.ByteArrayOutputStream(size.toInt())
+            f.inputStream().use { input ->
+                val buf = ByteArray(32 * 1024)
+                var done = 0L
+                var last = -1
+                while (true) {
+                    val n = input.read(buf)
+                    if (n < 0) break
+                    out.write(buf, 0, n)
+                    done += n
+                    if (done > 25L * 1024 * 1024) throw java.io.IOException("Dosya çok büyük (en fazla 25 MB)")
+                    val pct = (done * 60 / size).toInt().coerceAtMost(60)
+                    if (pct >= last + 5 || pct == 60) { last = pct; progress(pct, "Okunuyor: ${done / 1024} / ${size / 1024} KB") }
+                }
+            }
+            val bytes = out.toByteArray()
+
+            stage = "resim çözme"
+            progress(70, "Resim çözülüyor…")
+            val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+            if (bounds.outWidth <= 0 || bounds.outHeight <= 0)
+                throw java.io.IOException("Bu dosya resim olarak açılamadı (bozuk ya da desteklenmeyen biçim)")
+            var sample = 1
+            while (maxOf(bounds.outWidth, bounds.outHeight) / (sample * 2) >= 384) sample *= 2
+            val opts = android.graphics.BitmapFactory.Options().apply { inSampleSize = sample }
+            var bmp = android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts)
+                ?: throw java.io.IOException("Resim çözülemedi (${bounds.outWidth}x${bounds.outHeight}, ${bounds.outMimeType})")
+
+            stage = "küçültme"
+            progress(85, "Küçültülüyor: ${bounds.outWidth}x${bounds.outHeight}")
+            val k = minOf(1f, 384f / maxOf(bmp.width, bmp.height))
+            val m = android.graphics.Matrix()
+            m.postScale(k, k)
+            // Telefon fotoğraflarındaki yön bilgisi
+            val turn = runCatching {
+                when (android.media.ExifInterface(java.io.ByteArrayInputStream(bytes))
+                    .getAttributeInt(android.media.ExifInterface.TAG_ORIENTATION, 1)) {
+                    3 -> 180f
+                    6 -> 90f
+                    8 -> 270f
+                    else -> 0f
+                }
+            }.getOrDefault(0f)
+            m.postRotate(turn)
+            bmp = android.graphics.Bitmap.createBitmap(bmp, 0, 0, bmp.width, bmp.height, m, true)
+
+            stage = "sayfaya aktarma"
+            progress(95, "Uygulamaya aktarılıyor…")
+            val png = java.io.ByteArrayOutputStream()
+            if (!bmp.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, png))
+                throw java.io.IOException("PNG'ye dönüştürülemedi")
+            val url = "data:image/png;base64," + android.util.Base64.encodeToString(png.toByteArray(), android.util.Base64.NO_WRAP)
+            logoEvent(JSONObject().put("t", "data").put("url", url).put("info", info()))
+        } catch (e: Throwable) {
+            slog("logo yükleme hatası ($stage): $e")
+            logoEvent(JSONObject().put("t", "error").put("stage", stage)
+                .put("msg", e.message ?: e.javaClass.simpleName)
+                .put("detail", "${e.javaClass.name}: ${e.message}\n${info()}"))
+        }
+    }
+
     private fun showDirDialog(dir: File) {
         val items = ArrayList<Pair<String, File>>()
         dir.parentFile?.let { items.add(Pair("⬆  ..  (üst klasör)", it)) }
@@ -2657,7 +2764,7 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
         }
         val kids = (dir.listFiles() ?: emptyArray<File>())
             .filter { !it.name.startsWith(".") && it.canRead() }
-            .filter { !pickImagesOnly || it.isDirectory || it.extension.lowercase() in listOf("png", "jpg", "jpeg", "webp", "webm") }
+            .filter { !pickImagesOnly || it.isDirectory || it.extension.lowercase() in listOf("png", "jpg", "jpeg", "webp", "gif", "bmp") }
             .sortedWith(compareBy<File>({ !it.isDirectory }, { it.name.lowercase() }))
         for (k in kids) items.add(Pair((if (k.isDirectory) "📁  " else "📄  ") + k.name, k))
 
@@ -2666,10 +2773,10 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
             .setItems(items.map { it.first }.toTypedArray()) { d, which ->
                 val f = items[which].second
                 d.dismiss()
-                if (f.isDirectory) showDirDialog(f) else finishFile(arrayOf(Uri.fromFile(f)))
+                if (f.isDirectory) showDirDialog(f) else if (pickImagesOnly) pickLogoFile(f) else finishFile(arrayOf(Uri.fromFile(f)))
             }
-            .setNegativeButton("İptal") { _, _ -> finishFile(null) }
-            .setOnCancelListener { finishFile(null) }
+            .setNegativeButton("İptal") { _, _ -> cancelFilePick() }
+            .setOnCancelListener { cancelFilePick() }
             .show()
     }
 
