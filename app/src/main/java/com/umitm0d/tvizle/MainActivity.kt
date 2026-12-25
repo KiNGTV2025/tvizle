@@ -991,10 +991,13 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
                     if (params.mode == FileChooserParams.MODE_OPEN_MULTIPLE)
                         putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
                 }
-                try {
+                // TV box'larda sistem seçici çoğu zaman yok ya da boş bir "stub": istek hata vermeden sessizce düşer.
+                val picker = runCatching { i.resolveActivity(packageManager) }.getOrNull()
+                if (onTvDevice || picker == null || picker.packageName.contains("packagestubs")) {
+                    pickFileFallback()
+                } else try {
                     startActivityForResult(i, REQ_FILE)
                 } catch (e: Exception) {
-                                                                                                  
                     pickFileFallback()
                 }
                 return true
@@ -2642,6 +2645,13 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
     private fun showDirDialog(dir: File) {
         val items = ArrayList<Pair<String, File>>()
         dir.parentFile?.let { items.add(Pair("⬆  ..  (üst klasör)", it)) }
+        // Dahili hafızanın kökünde takılı USB / SD kartları da listele
+        if (dir == Environment.getExternalStorageDirectory()) {
+            getExternalFilesDirs(null).filterNotNull()
+                .map { File(it.absolutePath.substringBefore("/Android/")) }
+                .filter { it != dir }
+                .forEach { items.add(Pair("💾  USB / SD: " + it.name, it)) }
+        }
         val kids = (dir.listFiles() ?: emptyArray<File>())
             .filter { !it.name.startsWith(".") && it.canRead() }
             .sortedWith(compareBy<File>({ !it.isDirectory }, { it.name.lowercase() }))
