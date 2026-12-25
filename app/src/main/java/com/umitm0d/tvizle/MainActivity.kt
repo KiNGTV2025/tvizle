@@ -618,6 +618,7 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
 
                    
     private var fileCb: ValueCallback<Array<Uri>>? = null
+    private var pickImagesOnly = false
 
                
     private var pendingPermReq: PermissionRequest? = null
@@ -985,6 +986,8 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
             ): Boolean {
                 fileCb?.onReceiveValue(null)
                 fileCb = cb
+                // Logo seçimi (resim) için uygulama içi listede yalnızca desteklenen türler görünsün
+                pickImagesOnly = params.acceptTypes.any { it.contains("image", ignoreCase = true) }
                 val i = Intent(Intent.ACTION_GET_CONTENT).apply {
                     addCategory(Intent.CATEGORY_OPENABLE)
                     type = "*/*"
@@ -2654,6 +2657,7 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
         }
         val kids = (dir.listFiles() ?: emptyArray<File>())
             .filter { !it.name.startsWith(".") && it.canRead() }
+            .filter { !pickImagesOnly || it.isDirectory || it.extension.lowercase() in listOf("png", "jpg", "jpeg", "webp", "webm") }
             .sortedWith(compareBy<File>({ !it.isDirectory }, { it.name.lowercase() }))
         for (k in kids) items.add(Pair((if (k.isDirectory) "📁  " else "📄  ") + k.name, k))
 
