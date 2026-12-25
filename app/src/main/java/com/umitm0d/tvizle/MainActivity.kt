@@ -3838,7 +3838,10 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
     private var updStatusTv: android.widget.TextView? = null
     private var updPctTv: android.widget.TextView? = null
     private var updDetailTv: android.widget.TextView? = null
-    private var updProgView: UpdProgressView? = null
+    private var updProgView: UpdFillDrawable? = null
+    private var updTitleTv: android.widget.TextView? = null
+    private var updTitle = ""
+    private var updWaiting = false
     private var updProgBox: View? = null
     private var updInfoBtn: View? = null
                                                                                                   
@@ -3961,7 +3964,7 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
     private fun removeUpdModalViews() {
         val ov = updBanner
         updBanner = null; updCard = null; updBtn = null; updSecBtn = null
-        updStatusTv = null; updPctTv = null; updDetailTv = null; updProgView = null; updProgBox = null; updInfoBtn = null; updThemeApply = null
+        updStatusTv = null; updTitleTv = null; updPctTv = null; updDetailTv = null; updProgView = null; updProgBox = null; updInfoBtn = null; updThemeApply = null
         updFocusables = emptyList()
         if (ov == null) return
         ov.animate().translationY(-(ov.height + dp(40)).toFloat()).alpha(0f).setDuration(280)
@@ -4080,13 +4083,15 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
         val verLabel = if (ver.firstOrNull()?.isDigit() == true) "v$ver" else ver
         val sizeTxt = if (sizeBytes > 0) Math.max(1L, Math.round(sizeBytes / 1048576.0)).toString() + " MB" else ""
         val title = "ÜmitTV " + verLabel.removePrefix("v")
-        updIdleText = if (sizeTxt.isNotEmpty()) "Güncellemek için dokun  •  $sizeTxt" else "Güncellemek için dokun"
+        updIdleText = if (sizeTxt.isNotEmpty()) "Yeni sürüm  •  $sizeTxt" else "Yeni sürüm"
         val sbH = resources.getIdentifier("status_bar_height", "dimen", "android").let { if (it > 0) resources.getDimensionPixelSize(it) else 0 }
 
                                                                                                                                
         // Aslan kapsülü: halkalı logo + başlık + yuvarlak indirme düğmesi (inerken yüzde)
+        val prog = UpdFillDrawable(resources.displayMetrics.density)
         val card = FrameLayout(this).apply {
-            elevation = dp(18).toFloat(); clipToOutline = true
+            background = prog; clipToOutline = true
+            elevation = if (onTvDevice) 0f else dp(8).toFloat()
         }
         noSysHighlight(card)
         val row = android.widget.LinearLayout(this).apply {
@@ -4106,17 +4111,15 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
             }
         }
         noSysHighlight(infoBtn)
-        val prog = UpdProgressView(this)
-        infoBtn.addView(prog, FrameLayout.LayoutParams(dp(68), dp(68)))
         val lionBox = FrameLayout(this).apply {
             background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(Color.parseColor("#FF111111")) }
             clipToOutline = true
         }
         val lion = android.widget.ImageView(this).apply {
-            setImageResource(R.drawable.ic_launcher_fg); scaleX = 1.5f; scaleY = 1.5f   // görselin kenar boşluğunu kırp
+            setImageResource(R.drawable.ic_launcher_fg); scaleX = 432f / 323f; scaleY = 432f / 323f   // saydam payı kırp; halka tam görünsün
         }
         lionBox.addView(lion, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
-        infoBtn.addView(lionBox, FrameLayout.LayoutParams(dp(58), dp(58), Gravity.CENTER))
+        infoBtn.addView(lionBox, FrameLayout.LayoutParams(dp(68), dp(68), Gravity.CENTER))
         row.addView(infoBtn, android.widget.LinearLayout.LayoutParams(dp(68), dp(68)))
 
         val texts = android.widget.LinearLayout(this).apply { orientation = android.widget.LinearLayout.VERTICAL }
@@ -4132,17 +4135,18 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
         row.addView(texts, android.widget.LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { leftMargin = dp(14); rightMargin = dp(8) })
 
         val pctTv = android.widget.TextView(this).apply {
-            textSize = 21f; gravity = Gravity.CENTER; visibility = View.GONE
+            textSize = 24f; gravity = Gravity.CENTER; visibility = View.GONE
             setTypeface(typeface, android.graphics.Typeface.BOLD)
         }
         row.addView(pctTv, android.widget.LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { rightMargin = dp(14) })
         val priBtn = android.widget.TextView(this).apply {
-            text = "↓"; gravity = Gravity.CENTER; includeFontPadding = false
+            text = "İndir"; textSize = 16f; gravity = Gravity.CENTER; includeFontPadding = false
+            minWidth = dp(84); setPadding(dp(20), 0, dp(20), 0)
             setTypeface(typeface, android.graphics.Typeface.BOLD); isFocusable = true; isClickable = true
             setOnClickListener { onUpdPrimaryClick() }
         }
         noSysHighlight(priBtn)
-        row.addView(priBtn, android.widget.LinearLayout.LayoutParams(dp(60), dp(60)).apply { rightMargin = dp(4) })
+        row.addView(priBtn, android.widget.LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(48)).apply { rightMargin = dp(10) })
         // "Sonra": kapsülü yukarı kaydır ya da geri tuşu. Bu görünmez düğme yalnızca durum kodu için tutulur.
         val xBtn = android.widget.TextView(this)
 
@@ -4161,28 +4165,31 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
             true
         }
 
-        fun roundBtn(focused: Boolean) = GradientDrawable(GradientDrawable.Orientation.TL_BR,
-            intArrayOf(blendColor(thAcc, Color.WHITE, 0.22f), thAcc)).apply {
-            shape = GradientDrawable.OVAL
-            if (focused) setStroke(dp(3), thText)
+        val errRed = 0xFFFF5A5A.toInt()
+        fun roundBtn(focused: Boolean) = GradientDrawable().apply {
+            setColor(if (updState == UPD_ERR) Color.WHITE else thAcc)
+            cornerRadius = dp(24).toFloat()
+            if (focused) setStroke(dp(3), if (updState == UPD_ERR) errRed else thText)
         }
         priBtn.setOnFocusChangeListener { v, f ->
             v.background = roundBtn(f)
             v.animate().scaleX(if (f) 1.1f else 1f).scaleY(if (f) 1.1f else 1f).setDuration(120).start()
         }
 
-        // Renkler seçili temadan
+        // Renkler seçili temadan; hata kırmızı, bağlantı beklerken gri
         updThemeApply = {
-            card.background = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
-                intArrayOf(blendColor(thBg, thAcc, 0.20f), thBg)).apply {
-                cornerRadius = dp(44).toFloat(); setStroke(dp(1), withAlpha(thAcc, 0.45f))
+            val err = updState == UPD_ERR
+            val grey = blendColor(thBg, thText, 0.22f)
+            when {
+                err -> prog.setColors(thBg, blendColor(thBg, errRed, 0.34f), blendColor(thBg, errRed, 0.34f), errRed)
+                updWaiting -> prog.setColors(thBg, grey, grey, withAlpha(thText, 0.50f))
+                updState == UPD_READY -> prog.setColors(thBg, blendColor(thBg, thAcc, 0.40f), blendColor(thBg, thAcc, 0.55f), thAcc)
+                else -> prog.setColors(thBg, blendColor(thBg, thAcc, 0.28f), blendColor(thBg, thAcc, 0.46f), thAcc)
             }
-            if (Build.VERSION.SDK_INT >= 28) { card.outlineSpotShadowColor = thAcc; card.outlineAmbientShadowColor = thAcc }
-            prog.setColors(thAcc, blendColor(thAcc, Color.WHITE, 0.45f), withAlpha(thText, 0.11f))
             titleTv.setTextColor(thText)
-            subTv.setTextColor(if (updState == UPD_ERR) Color.parseColor("#FFF87171") else withAlpha(thText, 0.70f))
-            pctTv.setTextColor(thAcc)
-            priBtn.setTextColor(thOn)
+            subTv.setTextColor(withAlpha(thText, if (err) 0.94f else 0.76f))
+            pctTv.setTextColor(thText)
+            priBtn.setTextColor(if (err) 0xFF7A0C08.toInt() else thOn)
             priBtn.background = roundBtn(priBtn.isFocused)
         }
         updThemeApply?.invoke()
@@ -4190,7 +4197,7 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
         uiHandler.postDelayed({ if (updBanner === card) readPageTheme() }, 1500)                                                                       
 
         updBanner = card; updCard = card; updBtn = priBtn; updSecBtn = xBtn; updInfoBtn = infoBtn
-        updStatusTv = subTv; updPctTv = pctTv; updDetailTv = android.widget.TextView(this)
+        updStatusTv = subTv; updTitleTv = titleTv; updTitle = title; updPctTv = pctTv; updDetailTv = android.widget.TextView(this)
         updProgView = prog; updProgBox = card
 
                                                                                                               
@@ -4241,25 +4248,31 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
         val pri = updBtn ?: return
         val x = updSecBtn ?: return
         val sub = updStatusTv; val pv = updProgView
-        sub?.setTextColor(withAlpha(thText, 0.70f))
+        updWaiting = false
+        updTitleTv?.text = updTitle
+        sub?.maxLines = if (st == UPD_ERR) 10 else 2   // uzun hata mesajı kesilmesin, kapsül uzasın
         if (st != UPD_DL) { updPctTv?.text = ""; updPctTv?.visibility = View.GONE }
         fun buttons(showPri: Boolean, showX: Boolean) {
             pri.visibility = if (showPri) View.VISIBLE else View.GONE
             x.visibility = if (showX) View.VISIBLE else View.GONE
         }
         when (st) {
-            UPD_IDLE -> { buttons(true, true); pri.text = "↓"; pri.textSize = 28f; sub?.text = updIdleText; pv?.indeterminate = false; pv?.setTarget(0f) }
-            UPD_PREP -> { buttons(false, false); sub?.text = "Hazırlanıyor…"; pv?.indeterminate = true }
+            UPD_IDLE -> { buttons(true, true); pri.text = "İndir"; sub?.text = updIdleText; pv?.indeterminate = false; pv?.setTarget(0f) }
+            UPD_PREP -> { buttons(false, false); sub?.text = "Hazırlanıyor…"; pv?.indeterminate = true; pv?.setTarget(0f) }
             UPD_PERM -> { buttons(false, false); sub?.text = "İzin bekleniyor… (açılan ekranda izni aç, sonra geri dön)"; pv?.indeterminate = true }
             UPD_DL -> { buttons(false, false); sub?.text = "İndiriliyor…"; if (pv != null && pv.target <= 0f) pv.indeterminate = true }
-            UPD_INSTALLING -> { buttons(false, false); sub?.text = "Kuruluma geçiliyor…"; pv?.indeterminate = false; pv?.setTarget(0f) }
-            UPD_READY -> { buttons(true, true); pri.text = "Kur"; pri.textSize = 16f; sub?.text = "Yeni sürüm kurulmaya hazır."; pv?.indeterminate = false; pv?.setTarget(0f) }
+            UPD_INSTALLING -> { buttons(false, false); sub?.text = "Kuruluma geçiliyor…"; pv?.indeterminate = false; pv?.setTarget(1f) }
+            UPD_READY -> { buttons(true, true); pri.text = "Kur"; sub?.text = "Kurulmaya hazır"; pv?.indeterminate = false; pv?.setTarget(1f) }
             UPD_ERR -> {
-                buttons(true, true); pri.text = "↻"; pri.textSize = 28f
-                sub?.text = msg.ifBlank { "Bir sorun oluştu" }; sub?.setTextColor(Color.parseColor("#FFF87171"))
-                pv?.indeterminate = false; pv?.setTarget(0f)
+                buttons(true, true); pri.text = "Tekrar"
+                val pct = ((pv?.target ?: 0f) * 100).toInt()
+                val why = msg.ifBlank { "Bir sorun oluştu" }
+                updTitleTv?.text = if (why.startsWith("İndir")) "İndirilemedi" else "Güncellenemedi"
+                sub?.text = if (pct in 1..99) "Durduğu yer: %$pct\n$why" else why
+                pv?.indeterminate = false   // dolgu kaldığı yerde kalır
             }
         }
+        updThemeApply?.invoke()
         val info = updInfoBtn
         updFocusables = listOfNotNull(info, pri.takeIf { it.visibility == View.VISIBLE })
         if (pri.visibility == View.VISIBLE) pri.requestFocus() else (updCard ?: info)?.requestFocus()                                 
@@ -4274,7 +4287,7 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
         override fun run() {
             if (!updPollOn || pendingDownloadId == -1L) { updPollOn = false; return }
             pollDownloadOnce()
-            uiHandler.postDelayed(this, 250)
+            uiHandler.postDelayed(this, 500)
         }
     }
 
@@ -4285,6 +4298,21 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
     }
 
     private fun stopUpdPoll() { updPollOn = false; uiHandler.removeCallbacks(updPoll) }
+
+    private fun measureSpeed(got: Long) {
+        val now = SystemClock.uptimeMillis()
+        val dt = now - updLastT
+        if (dt < 400L) return
+        val inst = maxOf(0L, got - updLastBytes) * 1000f / dt
+        updSpeed = if (updSpeed <= 0f) inst else updSpeed * 0.7f + inst * 0.3f
+        updLastBytes = got; updLastT = now
+    }
+
+    private fun speedLine(got: Long, total: Long): String {
+        if (updSpeed <= 20_000f) return fmtMb(got) + " / " + fmtMb(total) + " MB"
+        val left = ((total - got) / updSpeed).toInt()
+        return fmtSpeed(updSpeed) + "  •  " + (if (left < 60) "$left sn" else "${(left + 30) / 60} dk") + " kaldı"
+    }
 
     private fun pollDownloadOnce() {
         val id = pendingDownloadId
@@ -4307,29 +4335,19 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
                 updStatusTv?.text = "Sıraya alındı…"; pv?.indeterminate = true; return
             }
             if (st == DownloadManager.STATUS_PAUSED) {
-                updStatusTv?.text = "Bağlantı bekleniyor…"; updDetailTv?.text = "İnternet geri gelince devam eder"; return
+                updStatusTv?.text = "İnternet bekleniyor…"
+                if (!updWaiting) { updWaiting = true; updThemeApply?.invoke() }
+                return
             }
                                                
-            val now = SystemClock.uptimeMillis()
-            val dt = now - updLastT
-            if (dt >= 400L) {
-                val inst = (got - updLastBytes) * 1000f / dt
-                updSpeed = if (updSpeed <= 0f) inst else updSpeed * 0.7f + inst * 0.3f
-                updLastBytes = got; updLastT = now
-            }
+            if (updWaiting) { updWaiting = false; updThemeApply?.invoke(); updLastT = SystemClock.uptimeMillis(); updLastBytes = got }
+            measureSpeed(got)
             updStatusTv?.text = "İndiriliyor…"
             if (total > 0L) {
                 val p = (got.toFloat() / total).coerceIn(0f, 1f)
                 pv?.indeterminate = false; pv?.setTarget(p)
                 updPctTv?.text = "%" + (p * 100).toInt(); updPctTv?.visibility = View.VISIBLE
-                updStatusTv?.text = fmtMb(got) + " / " + fmtMb(total) + " MB"
-                val sb = StringBuilder(fmtMb(got)).append(" / ").append(fmtMb(total)).append(" MB")
-                if (updSpeed > 20_000f) {
-                    sb.append("  •  ").append(fmtSpeed(updSpeed))
-                    val left = ((total - got) / updSpeed).toInt()
-                    sb.append("  •  ").append(if (left < 60) "~$left sn" else "~${(left + 30) / 60} dk")
-                }
-                updDetailTv?.text = sb.toString()
+                updStatusTv?.text = speedLine(got, total)
             } else {
                 pv?.indeterminate = true
                 updPctTv?.text = ""
@@ -4605,8 +4623,8 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
             val p = (got.toFloat() / total).coerceIn(0f, 1f)
             pv?.indeterminate = false; pv?.setTarget(p)
             updPctTv?.text = "%" + (p * 100).toInt(); updPctTv?.visibility = View.VISIBLE
-            updStatusTv?.text = fmtMb(got) + " / " + fmtMb(total) + " MB"
-            updDetailTv?.text = fmtMb(got) + " / " + fmtMb(total) + " MB"
+            measureSpeed(got)
+            updStatusTv?.text = speedLine(got, total)
         } else {
             pv?.indeterminate = true
             updDetailTv?.text = fmtMb(got) + " MB indirildi"
@@ -4617,6 +4635,7 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
         if (ownDlActive) return
         if (url.isBlank()) { setUpdState(UPD_ERR, "Güncelleme adresi yok"); return }
         ownDlTried = true; ownDlActive = true
+        updLastBytes = 0L; updLastT = SystemClock.uptimeMillis(); updSpeed = 0f
         val dir = getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS) ?: cacheDir
         runCatching {
             dir.mkdirs()
@@ -4791,55 +4810,53 @@ private const val UPD_READY = 5
 private const val UPD_ERR = 6
 
                                                                                           
-private class UpdProgressView(ctx: Context) : View(ctx) {
-    private val d = resources.displayMetrics.density
-    private val track = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 4f * d; color = 0x1CFFFFFF }
-    private val arc = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 4f * d; strokeCap = Paint.Cap.ROUND }
-    private val oval = android.graphics.RectF()
-    private var shown = 0f
+// Dolan kapsül: kartın içi indirme oranında dolar. Sürekli animasyon yok; yalnızca yüzde değişince çizilir.
+private class UpdFillDrawable(private val d: Float) : android.graphics.drawable.Drawable() {
+    private val bg = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 2f * d }
+    private val rect = android.graphics.RectF()
     var target = 0f
         private set
-    private var phase = 0f
     var indeterminate = false
-        set(v) { field = v; invalidate() }
 
-    private val anim = ValueAnimator.ofFloat(0f, 1f).apply {
-        duration = 1400; repeatCount = ValueAnimator.INFINITE
-        interpolator = android.view.animation.LinearInterpolator()
-        addUpdateListener {
-            phase = it.animatedValue as Float
-            shown += (target - shown) * 0.18f
-            invalidate()
-        }
+    fun setTarget(p: Float) {
+        val v = (p.coerceIn(0f, 1f) * 100).toInt() / 100f
+        if (v != target) { target = v; invalidateSelf() }
     }
 
-    fun setTarget(p: Float) { target = p.coerceIn(0f, 1f) }
-
-    override fun onAttachedToWindow() { super.onAttachedToWindow(); anim.start() }
-    override fun onDetachedFromWindow() { anim.cancel(); super.onDetachedFromWindow() }
-
-    private var c1 = Color.parseColor("#FFF97316")
+    private var c1 = 0xFF5A2A0E.toInt()
     private var c2 = c1
-    fun setColors(main: Int, light: Int, back: Int) { c1 = main; c2 = light; track.color = back; applyShader(); invalidate() }
-    private fun applyShader() {
-        if (width > 0 && height > 0) arc.shader = LinearGradient(0f, 0f, width.toFloat(), height.toFloat(), c2, c1, Shader.TileMode.CLAMP)
-    }
-    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
-        super.onSizeChanged(w, h, oldw, oldh)
-        applyShader()
+
+    fun setColors(back: Int, from: Int, to: Int, edge: Int) {
+        bg.color = back; c1 = from; c2 = to; line.color = edge
+        applyShader(); invalidateSelf()
     }
 
-    override fun onDraw(c: Canvas) {
-        val pad = track.strokeWidth / 2f
-        if (width <= 0 || height <= 0) return
-        oval.set(pad, pad, width - pad, height - pad)
-        c.drawOval(oval, track)
-        when {
-            indeterminate -> c.drawArc(oval, -90f + 360f * phase, 90f, false, arc)
-            target > 0f -> c.drawArc(oval, -90f, 360f * shown, false, arc)
-            else -> c.drawOval(oval, arc)
-        }
+    private fun applyShader() {
+        fill.shader = LinearGradient(0f, 0f, maxOf(1, bounds.width()).toFloat(), 0f, c1, c2, Shader.TileMode.CLAMP)
     }
+
+    override fun onBoundsChange(b: android.graphics.Rect) { applyShader() }
+
+    override fun draw(c: Canvas) {
+        rect.set(bounds)
+        val r = minOf(rect.height() / 2f, 44f * d)
+        c.drawRoundRect(rect, r, r, bg)
+        if (target > 0f) {
+            c.save(); c.clipRect(rect.left, rect.top, rect.left + rect.width() * target, rect.bottom)
+            c.drawRoundRect(rect, r, r, fill); c.restore()
+        }
+        val half = line.strokeWidth / 2f
+        rect.inset(half, half)
+        c.drawRoundRect(rect, r - half, r - half, line)
+    }
+
+    override fun getOutline(o: android.graphics.Outline) { o.setRoundRect(bounds, minOf(bounds.height() / 2f, 44f * d)) }
+    override fun setAlpha(a: Int) {}
+    override fun setColorFilter(f: android.graphics.ColorFilter?) {}
+    @Deprecated("Deprecated in Java")
+    override fun getOpacity() = android.graphics.PixelFormat.TRANSLUCENT
 }
 
 private class UpdMaxHeightScroll(ctx: Context, private val maxH: Int) : android.widget.ScrollView(ctx) {

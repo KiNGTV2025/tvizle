@@ -25,8 +25,8 @@ android {
         applicationId = "com.umitm0d.tvizle"
         minSdk = 26                          
         targetSdk = 30
-        versionCode = (project.findProperty("vcode") as String?)?.toIntOrNull() ?: 4770
-        versionName = (project.findProperty("vname") as String?) ?: "47.7"
+        versionCode = (project.findProperty("vcode") as String?)?.toIntOrNull() ?: 4709
+        versionName = (project.findProperty("vname") as String?) ?: "47.9"
                                                                                                              
         val appSec = appHmacSecret
         val appSecEnc = Base64.getEncoder().encodeToString(
