@@ -949,6 +949,8 @@ class NativeVideo(
         val p = ensurePlayer()
         if (videoLost || bgNeedsRebind) {
             videoLost = false; bgNeedsRebind = false
+            // Player kapalıyken arka plana gidildiyse eski yüzey bayat kalır: yeniden bağlamadan önce yenile
+            recreateVideoView(p)
             reattachSurface()
             ensureVideoOutput(1500L)                                                                       
         }
