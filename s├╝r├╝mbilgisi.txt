@@ -1,0 +1,3 @@
+Güncelleme kapsülü yenilendi: küçük kapsül, sonra kur, kaldığı yerden devam
+Uygulama ikonu telefon ve tablette artık kesilmiyor
+Küçük kapsül kumandada MENÜ tuşuyla büyür

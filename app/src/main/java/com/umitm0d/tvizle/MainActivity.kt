@@ -3117,6 +3117,11 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
         if (SHOW_KEYCODES && e.action == KeyEvent.ACTION_DOWN && e.repeatCount == 0)
             toast("Tuş kodu: ${e.keyCode} (${KeyEvent.keyCodeToString(e.keyCode)})")
                                                                                                                
+        // Küçük kapsül görünürken MENÜ / INFO / yeşil tuş büyütür
+        if (updMini != null && (e.keyCode == KeyEvent.KEYCODE_MENU || e.keyCode == KeyEvent.KEYCODE_INFO || e.keyCode == KeyEvent.KEYCODE_PROG_GREEN)) {
+            if (e.action == KeyEvent.ACTION_UP) { updHidden = false; ensureUpdBanner() }
+            return true
+        }
         val ub = updBanner
         if (ub != null && e.keyCode == KeyEvent.KEYCODE_BACK) {
             if (e.action == KeyEvent.ACTION_UP) onUpdBack()
@@ -3691,6 +3696,7 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
         if (manual) {
             if (pendingDownloadId != -1L || updArgs != null) { toastUpd("Güncelleme zaten hazır / indiriliyor"); return }
             sp.edit().remove("upd_snooze_until").remove("upd_snooze_code").remove("upd_dismissed").apply()                                         
+            updLaterCode = 0
             toastUpd("Güncelleme kontrol ediliyor…")
         } else if (now - last < UPDATE_CHECK_MIN_GAP_MS || pendingDownloadId != -1L || updArgs != null) return
         sp.edit().putLong("upd_last_check", now).apply()
@@ -3746,6 +3752,7 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
                     return@Thread
                 }
                 if (sp.getInt("upd_dismissed", 0) >= remoteCode) return@Thread
+                if (!manual && remoteCode == updLaterCode) return@Thread
                                                                                                                        
                 if (System.currentTimeMillis() < sp.getLong("upd_snooze_until", 0L) && remoteCode <= sp.getInt("upd_snooze_code", 0)) return@Thread
                 val code = remoteCode; val u = url; val n = vName; val sz = sizeB; val nt = notes
@@ -3928,10 +3935,11 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
     private fun hideUpdateModal() {
         updHidden = true
         removeUpdModalViews()
+        if (updState == UPD_DL || updState == UPD_PREP) showUpdMini()
         web.requestFocus()
     }
 
-    private fun onUpdBack() { if (updBusy) hideUpdateModal() else snoozeUpdate() }
+    private fun onUpdBack() { if (updState == UPD_READY) laterUpdate() else if (updBusy) hideUpdateModal() else snoozeUpdate() }
 
     private var webTopAnim: ValueAnimator? = null
                                                                                                        
@@ -3962,6 +3970,8 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
     }
 
     private fun removeUpdModalViews() {
+        uiHandler.removeCallbacks(updCollapse)
+        removeUpdMini()
         val ov = updBanner
         updBanner = null; updCard = null; updBtn = null; updSecBtn = null
         updStatusTv = null; updTitleTv = null; updPctTv = null; updDetailTv = null; updProgView = null; updProgBox = null; updInfoBtn = null; updThemeApply = null
@@ -4078,6 +4088,7 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
     private fun showUpdateBanner(apkUrl: String, versionName: String, sizeBytes: Long, notes: String, code: Int, chime: Boolean = true) {
         if (updBanner != null || isFinishing) return
         updHidden = false
+        removeUpdMini()
         updArgs = UpdArgs(apkUrl, versionName, sizeBytes, notes, code)
         val ver = versionName.trim().removePrefix("ÜmitTV").trim().ifBlank { "yeni sürüm" }
         val verLabel = if (ver.firstOrNull()?.isDigit() == true) "v$ver" else ver
@@ -4132,6 +4143,13 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
             text = updIdleText; textSize = 12.5f; maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END
         }
         texts.addView(subTv)
+        // Sürüm notunun (sürümbilgisi.txt) ilk satırı
+        val news = notes.lineSequence().map { it.trim().trimStart('•', '-', '*', '✦', '#', ' ') }.firstOrNull { it.isNotBlank() } ?: ""
+        val newsTv = android.widget.TextView(this).apply {
+            text = "✦ $news"; textSize = 12f; maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END
+            visibility = if (news.isEmpty()) View.GONE else View.VISIBLE
+        }
+        texts.addView(newsTv)
         row.addView(texts, android.widget.LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { leftMargin = dp(14); rightMargin = dp(8) })
 
         val pctTv = android.widget.TextView(this).apply {
@@ -4148,7 +4166,18 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
         noSysHighlight(priBtn)
         row.addView(priBtn, android.widget.LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(48)).apply { rightMargin = dp(10) })
         // "Sonra": kapsülü yukarı kaydır ya da geri tuşu. Bu görünmez düğme yalnızca durum kodu için tutulur.
-        val xBtn = android.widget.TextView(this)
+        val xBtn = android.widget.TextView(this).apply {
+            text = "Sonra"; textSize = 14f; gravity = Gravity.CENTER; isFocusable = true; isClickable = true
+            visibility = View.GONE; setPadding(dp(14), 0, dp(14), 0)
+            setOnClickListener { laterUpdate() }
+        }
+        noSysHighlight(xBtn)
+        row.addView(xBtn, row.indexOfChild(priBtn), android.widget.LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(48)).apply { rightMargin = dp(6) })
+        fun laterBg(f: Boolean) = GradientDrawable().apply {
+            setColor(withAlpha(thText, if (f) 0.24f else 0.10f)); cornerRadius = dp(24).toFloat()
+            if (f) setStroke(dp(3), thText)
+        }
+        xBtn.setOnFocusChangeListener { v, f -> v.background = laterBg(f) }
 
         card.addView(row, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         card.isFocusable = true
@@ -4189,6 +4218,9 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
             titleTv.setTextColor(thText)
             subTv.setTextColor(withAlpha(thText, if (err) 0.94f else 0.76f))
             pctTv.setTextColor(thText)
+            newsTv.setTextColor(withAlpha(thText, 0.90f))
+            newsTv.visibility = if (news.isEmpty() || err) View.GONE else View.VISIBLE
+            xBtn.setTextColor(thText); xBtn.background = laterBg(xBtn.isFocused)
             priBtn.setTextColor(if (err) 0xFF7A0C08.toInt() else thOn)
             priBtn.background = roundBtn(priBtn.isFocused)
         }
@@ -4216,6 +4248,7 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
             .setInterpolator(android.view.animation.DecelerateInterpolator()).start()
 
         setUpdState(updState)
+        if (updState == UPD_DL && updFrac > 0f) { prog.indeterminate = false; prog.setTarget(updFrac); pctTv.text = "%" + (updFrac * 100).toInt(); pctTv.visibility = View.VISIBLE }
         if (updState == UPD_DL && pendingDownloadId != -1L) startUpdPoll()
         if (chime) {
             playUpdateChime()
@@ -4228,7 +4261,9 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
             UPD_IDLE, UPD_ERR -> startUpdateFlow()
             UPD_READY -> {
                 val apk = updReadyApk
-                if (apk != null && apk.exists()) installApk(apk) else startUpdateFlow()
+                if (apk != null && apk.exists()) {
+                    if (!installApk(apk)) { apk.delete(); updReadyApk = null; setUpdState(UPD_ERR, "İndirilen dosya geçersiz") }
+                } else startUpdateFlow()
             }
             else -> {                       }
         }
@@ -4237,6 +4272,13 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
     private fun startUpdateFlow() {
         val a = updArgs ?: return
         updReadyApk = null
+        setUpdFrac(0f)
+        val sp = getSharedPreferences("umittv", MODE_PRIVATE)
+        val saved = File(sp.getString("upd_ready_path", "") ?: "")
+        if (a.code > 0 && sp.getInt("upd_ready_code", 0) == a.code && saved.isFile &&
+            (updExpectedSha.isEmpty() || fileSha256(saved) == updExpectedSha)) {
+            updReadyApk = saved; setUpdState(UPD_READY); return
+        }
         setUpdState(UPD_PREP)
         beginDownload(a.url)
     }
@@ -4272,10 +4314,13 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
                 pv?.indeterminate = false   // dolgu kaldığı yerde kalır
             }
         }
+        x.visibility = if (st == UPD_READY) View.VISIBLE else View.GONE
         updThemeApply?.invoke()
+        uiHandler.removeCallbacks(updCollapse)
+        if (st == UPD_DL) uiHandler.postDelayed(updCollapse, 4000L)
         val info = updInfoBtn
-        updFocusables = listOfNotNull(info, pri.takeIf { it.visibility == View.VISIBLE })
-        if (pri.visibility == View.VISIBLE) pri.requestFocus() else (updCard ?: info)?.requestFocus()                                 
+        updFocusables = listOfNotNull(info, x.takeIf { it.visibility == View.VISIBLE }, pri.takeIf { it.visibility == View.VISIBLE })
+        if (st == UPD_READY) x.requestFocus() else if (pri.visibility == View.VISIBLE) pri.requestFocus() else (updCard ?: info)?.requestFocus()                                 
     }
 
                                                                       
@@ -4345,7 +4390,7 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
             updStatusTv?.text = "İndiriliyor…"
             if (total > 0L) {
                 val p = (got.toFloat() / total).coerceIn(0f, 1f)
-                pv?.indeterminate = false; pv?.setTarget(p)
+                pv?.indeterminate = false; pv?.setTarget(p); setUpdFrac(p)
                 updPctTv?.text = "%" + (p * 100).toInt(); updPctTv?.visibility = View.VISIBLE
                 updStatusTv?.text = speedLine(got, total)
             } else {
@@ -4577,11 +4622,12 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
 
     private fun enqueueApk(apkUrl: String) {
         try {
+            if (File(updDir(), updPartName()).length() > 0L) { lastApkUrl = apkUrl; startOwnDownload(apkUrl); return }
             registerDownloadReceiverIfNeeded()
                                                                             
             runCatching {
                 getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS)?.listFiles()
-                    ?.filter { it.name.startsWith("UmitTV_update") }?.forEach { it.delete() }
+                    ?.filter { it.name.startsWith("UmitTV_update") && it.name != updPartName() }?.forEach { it.delete() }
             }
             pendingApkName = "UmitTV_update_" + System.currentTimeMillis() + ".apk"
             lastApkUrl = apkUrl; ownDlTried = false; dlStartT = SystemClock.uptimeMillis()
@@ -4618,10 +4664,11 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
 
     private fun ownProgress(got: Long, total: Long) {
         val pv = updProgView
+        if (updWaiting) { updWaiting = false; updThemeApply?.invoke(); updLastT = SystemClock.uptimeMillis(); updLastBytes = got }
         updStatusTv?.text = "İndiriliyor…"
         if (total > 0L) {
             val p = (got.toFloat() / total).coerceIn(0f, 1f)
-            pv?.indeterminate = false; pv?.setTarget(p)
+            pv?.indeterminate = false; pv?.setTarget(p); setUpdFrac(p)
             updPctTv?.text = "%" + (p * 100).toInt(); updPctTv?.visibility = View.VISIBLE
             measureSpeed(got)
             updStatusTv?.text = speedLine(got, total)
@@ -4631,78 +4678,149 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
         }
     }
 
+    private fun updPartName() = "UmitTV_update_" + (updArgs?.code ?: 0) + ".part"
+    private fun updDir(): File = getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS) ?: cacheDir
+
+    // Yedek indirici: kaldığı yerden devam eder, bağlantı koparsa kendiliğinden yeniden dener.
     private fun startOwnDownload(url: String) {
         if (ownDlActive) return
-        if (url.isBlank()) { setUpdState(UPD_ERR, "Güncelleme adresi yok"); return }
+        // Asıl adres kullanılır: GitHub'ın süreli (imzalı) adresi her denemede yenilenir.
+        val src = updArgs?.url?.ifBlank { null } ?: url
+        if (src.isBlank()) { setUpdState(UPD_ERR, "Güncelleme adresi yok"); return }
         ownDlTried = true; ownDlActive = true
         updLastBytes = 0L; updLastT = SystemClock.uptimeMillis(); updSpeed = 0f
-        val dir = getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS) ?: cacheDir
+        val dir = updDir()
+        val part = File(dir, updPartName())
         runCatching {
             dir.mkdirs()
-            dir.listFiles()?.filter { it.name.startsWith("UmitTV_update") }?.forEach { it.delete() }
+            dir.listFiles()?.filter { it.name.startsWith("UmitTV_update") && it.name != part.name }?.forEach { it.delete() }
         }
-        pendingApkName = "UmitTV_update_" + System.currentTimeMillis() + ".apk"
+        pendingApkName = part.name.removeSuffix(".part") + ".apk"
         val out = File(dir, pendingApkName)
         setUpdState(UPD_DL)
         updStatusTv?.text = "İndiriliyor…"; updProgView?.indeterminate = true
         val expected = updArgs?.size ?: 0L
         Thread {
             var err: String? = null
-            try {
-                fun open(addr: String): HttpURLConnection = (URL(addr).openConnection() as HttpURLConnection).apply {
-                    connectTimeout = 15000; readTimeout = 25000; instanceFollowRedirects = false
-                    setRequestProperty("Accept", "application/octet-stream")
-                    setRequestProperty("User-Agent", "UmitTV")
-                }
-                var u = url
-                var hops = 0
-                var conn = open(u)
-                while (true) {
-                    val code = conn.responseCode
-                    if (code in 300..399 && hops < 6) {
+            var fails = 0
+            while (!isDestroyed) {
+                var fatal = false
+                val before = part.length()
+                try {
+                    if (expected > 0L && before == expected) { err = null; break }
+                    fun open(addr: String): HttpURLConnection = (URL(addr).openConnection() as HttpURLConnection).apply {
+                        connectTimeout = 15000; readTimeout = 25000; instanceFollowRedirects = false
+                        setRequestProperty("Accept", "application/octet-stream")
+                        setRequestProperty("User-Agent", "UmitTV")
+                        if (before > 0L) setRequestProperty("Range", "bytes=$before-")
+                    }
+                    var u = src
+                    var hops = 0
+                    var conn = open(u)
+                    var code = conn.responseCode
+                    while (code in 300..399 && hops < 6) {
                         val loc = conn.getHeaderField("Location")
                         conn.disconnect()
                         if (loc.isNullOrBlank()) throw java.io.IOException("yönlendirme hatası")
                         u = URL(URL(u), loc).toString(); hops++
                         conn = open(u)
-                        continue
+                        code = conn.responseCode
                     }
-                    if (code !in 200..299) { conn.disconnect(); throw java.io.IOException("HTTP $code") }
-                    break
-                }
-                val total = conn.contentLength.toLong().takeIf { it > 0L } ?: expected
-                var got = 0L
-                var lastUi = 0L
-                conn.inputStream.use { ins ->
-                    out.outputStream().use { os ->
-                        val buf = ByteArray(64 * 1024)
-                        while (true) {
-                            val n = ins.read(buf)
-                            if (n < 0) break
-                            os.write(buf, 0, n)
-                            got += n
-                            val now = SystemClock.uptimeMillis()
-                            if (now - lastUi > 250L) { lastUi = now; val g = got; runOnUiThread { ownProgress(g, total) } }
+                    if (code == 416) { conn.disconnect(); part.delete(); throw java.io.IOException("HTTP 416") }
+                    if (code !in 200..299) {
+                        conn.disconnect()
+                        fatal = code in 400..499 && code != 408 && code != 429
+                        throw java.io.IOException("HTTP $code")
+                    }
+                    val resume = code == 206 && before > 0L
+                    var got = if (resume) before else 0L
+                    val len = conn.contentLength.toLong()
+                    val total = if (len > 0L) got + len else expected
+                    var lastUi = 0L
+                    conn.inputStream.use { ins ->
+                        java.io.FileOutputStream(part, resume).use { os ->
+                            val buf = ByteArray(64 * 1024)
+                            while (!isDestroyed) {
+                                val n = ins.read(buf)
+                                if (n < 0) break
+                                os.write(buf, 0, n)
+                                got += n
+                                val now = SystemClock.uptimeMillis()
+                                if (now - lastUi > 500L) { lastUi = now; val g = got; runOnUiThread { ownProgress(g, total) } }
+                            }
                         }
                     }
+                    conn.disconnect()
+                    if (total > 0L && got < total) throw java.io.IOException("eksik indirme")
+                    err = null; break
+                } catch (e: Exception) {
+                    err = e.message ?: "bağlantı hatası"
+                    if (part.length() > before) fails = 0
+                    fails++
+                    if (fatal || fails > 30) break
+                    runOnUiThread { ownWaiting() }
+                    try { Thread.sleep(minOf(30_000L, 3_000L * fails)) } catch (x: InterruptedException) { break }
                 }
-                conn.disconnect()
-                if (total > 0L && got < total) throw java.io.IOException("eksik indirme")
-            } catch (e: Exception) { err = e.message ?: "bağlantı hatası" }
+            }
             runOnUiThread {
                 ownDlActive = false
                 if (isFinishing || isDestroyed) return@runOnUiThread
-                if (err == null) onApkDownloaded(out)
+                if (err == null && part.renameTo(out)) onApkDownloaded(out)
                 else {
-                    runCatching { out.delete() }
                     if (updHidden) { updHidden = false; ensureUpdBanner() }
-                    setUpdState(UPD_ERR, "İndirme başarısız: $err")
+                    setUpdState(UPD_ERR, "İndirme başarısız: " + (err ?: "dosya kaydedilemedi"))
                 }
             }
         }.start()
     }
 
-                                                                                       
+    private fun ownWaiting() {
+        updStatusTv?.text = "İnternet bekleniyor…"
+        updSpeed = 0f
+        if (!updWaiting) { updWaiting = true; updThemeApply?.invoke() }
+    }
+
+    // ---- Küçük kapsül: üst ortada halka + yüzde. Kumanda tuşlarını almaz; dokununca büyür. ----
+    private var updFrac = 0f
+    private var updMini: View? = null
+    private var updMiniRing: UpdRingView? = null
+    private var updMiniPct: android.widget.TextView? = null
+    private val updCollapse = Runnable { if (updState == UPD_DL && !updWaiting && updBanner != null) hideUpdateModal() }
+
+    private fun showUpdMini() {
+        removeUpdMini()
+        val box = FrameLayout(this).apply {
+            isClickable = true; isFocusable = false
+            contentDescription = "Güncelleme indiriliyor"
+            setOnClickListener { updHidden = false; ensureUpdBanner() }
+        }
+        val ring = UpdRingView(this, withAlpha(thText, 0.22f), thAcc).apply { frac = updFrac }
+        box.addView(ring, FrameLayout.LayoutParams(dp(64), dp(64), Gravity.TOP or Gravity.CENTER_HORIZONTAL))
+        val lion = android.widget.ImageView(this).apply { setImageResource(R.drawable.ic_launcher_fg); scaleX = 432f / 323f; scaleY = 432f / 323f }
+        box.addView(lion, FrameLayout.LayoutParams(dp(52), dp(52), Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { topMargin = dp(6) })
+        val pct = android.widget.TextView(this).apply {
+            text = "%" + (updFrac * 100).toInt(); textSize = 13f; gravity = Gravity.CENTER; setTextColor(thOn)
+            setTypeface(typeface, android.graphics.Typeface.BOLD)
+            background = GradientDrawable().apply { setColor(thAcc); cornerRadius = dp(11).toFloat() }
+        }
+        box.addView(pct, FrameLayout.LayoutParams(dp(52), dp(22), Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL))
+        val cutTop = if (!onTvDevice && Build.VERSION.SDK_INT >= 28) window.decorView.rootWindowInsets?.displayCutout?.safeInsetTop ?: 0 else 0
+        root.addView(box, FrameLayout.LayoutParams(dp(72), dp(78), Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { topMargin = if (onTvDevice) dp(16) else cutTop + dp(8) })
+        box.bringToFront()
+        updMini = box; updMiniRing = ring; updMiniPct = pct
+    }
+
+    private fun removeUpdMini() {
+        updMini?.let { (it.parent as? ViewGroup)?.removeView(it) }
+        updMini = null; updMiniRing = null; updMiniPct = null
+    }
+
+    private fun setUpdFrac(p: Float) {
+        updFrac = p
+        updMiniRing?.frac = p
+        updMiniPct?.text = "%" + (p * 100).toInt()
+    }
+
     private fun onApkDownloaded(apk: File) {
         val want = updExpectedSha
         if (want.isNotEmpty() && fileSha256(apk) != want) {
@@ -4712,13 +4830,19 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
             return
         }
         updReadyApk = apk
+        getSharedPreferences("umittv", MODE_PRIVATE).edit()
+            .putInt("upd_ready_code", updArgs?.code ?: 0).putString("upd_ready_path", apk.absolutePath).apply()
         if (updHidden) { updHidden = false; ensureUpdBanner() }
-        setUpdState(UPD_INSTALLING)
-        uiHandler.postDelayed({
-            if (isFinishing) return@postDelayed
-            if (installApk(apk)) { setUpdState(UPD_READY); uiHandler.postDelayed({ if (!isFinishing && updState == UPD_READY) finishUpdateModal() }, 1600) }
-            else { updReadyApk = null; setUpdState(UPD_ERR, "İndirilen dosya geçersiz") }
-        }, 700)
+        setUpdState(UPD_READY)
+    }
+
+    private var updLaterCode = 0
+
+    // "Sonra kur": indirilen dosya saklanır, uygulama bir sonraki açılışta yeniden sorar.
+    private fun laterUpdate() {
+        updLaterCode = updArgs?.code ?: 0
+        getSharedPreferences("umittv", MODE_PRIVATE).edit().remove("upd_last_check").apply()
+        closeUpdateBanner(false)
     }
 
     private fun registerDownloadReceiverIfNeeded() {
@@ -4857,6 +4981,20 @@ private class UpdFillDrawable(private val d: Float) : android.graphics.drawable.
     override fun setColorFilter(f: android.graphics.ColorFilter?) {}
     @Deprecated("Deprecated in Java")
     override fun getOpacity() = android.graphics.PixelFormat.TRANSLUCENT
+}
+
+private class UpdRingView(ctx: Context, private val back: Int, private val main: Int) : View(ctx) {
+    private val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 5f * resources.displayMetrics.density }
+    private val oval = android.graphics.RectF()
+    var frac = 0f
+        set(v) { if (v != field) { field = v; invalidate() } }
+
+    override fun onDraw(c: Canvas) {
+        val pad = p.strokeWidth / 2f
+        oval.set(pad, pad, width - pad, height - pad)
+        p.color = back; c.drawOval(oval, p)
+        p.color = main; c.drawArc(oval, -90f, 360f * frac, false, p)
+    }
 }
 
 private class UpdMaxHeightScroll(ctx: Context, private val maxH: Int) : android.widget.ScrollView(ctx) {

@@ -114,10 +114,14 @@ jobs:
           GH_TOKEN: ${{ secrets.RELEASE_TOKEN }}
         run: |
           TAG="v${{ steps.ver.outputs.vcode }}"
+          # Sürüm notları sürümbilgisi.txt dosyasından gelir
+          NOTES="$RUNNER_TEMP/notlar.txt"
+          if [ -s "sürümbilgisi.txt" ]; then cp "sürümbilgisi.txt" "$NOTES"; else echo "ÜmitTV ${{ steps.ver.outputs.vname }}" > "$NOTES"; fi
           if gh release view "$TAG" --repo "$REL_REPO" >/dev/null 2>&1; then
-            echo "Release $TAG zaten var, yayınlanmadı. Yeni sürüm için version.txt'yi artır." >> "$GITHUB_STEP_SUMMARY"
+            gh release edit "$TAG" --repo "$REL_REPO" --notes-file "$NOTES"
+            echo "Release $TAG zaten var: yalnızca sürüm notları güncellendi. Yeni APK için version.txt'yi artır." >> "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
           cp app/build/outputs/apk/auto/release/app-auto-release.apk UmitTV.apk
           cp installer/build/outputs/apk/release/installer-release.apk UmitTV-Kurulum.apk
-          gh release create "$TAG" UmitTV.apk UmitTV-Kurulum.apk --repo "$REL_REPO" --title "ÜmitTV ${{ steps.ver.outputs.vname }}" --notes "ÜmitTV ${{ steps.ver.outputs.vname }} ve ÜmitTV Kurulum" --latest
+          gh release create "$TAG" UmitTV.apk UmitTV-Kurulum.apk --repo "$REL_REPO" --title "ÜmitTV ${{ steps.ver.outputs.vname }}" --notes-file "$NOTES" --latest
