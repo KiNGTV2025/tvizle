@@ -122,7 +122,7 @@ class NativeVideo(
     }
     private var player: ExoPlayer? = null
     private val holder = FrameLayout(act)
-    private val surface = SurfaceView(act)
+    private var surface = SurfaceView(act)
                                                                                                                            
     private val freezeImg = ImageView(act).apply { scaleType = ImageView.ScaleType.FIT_XY; visibility = View.GONE }
                                                                                                                                    
@@ -946,13 +946,21 @@ class NativeVideo(
         }
         clearVodFrameRateHint()
         pendingResumeSeekMs = C.TIME_UNSET
-        val p = ensurePlayer()
-        if (videoLost || bgNeedsRebind) {
+        // Arka plandan sonraki ilk oynatma: oynatıcıyı ve video görünümünü sıfırdan kur (uygulama yeni açılmış gibi)
+        val rebuild = videoLost || bgNeedsRebind
+        if (rebuild) {
             videoLost = false; bgNeedsRebind = false
-            // Player kapalıyken arka plana gidildiyse eski yüzey bayat kalır: yeniden bağlamadan önce yenile
-            recreateVideoView(p)
-            reattachSurface()
-            ensureVideoOutput(1500L)                                                                       
+            handler.removeCallbacks(retryRun)
+            runCatching { player?.release() }
+            player = null
+            runCatching { newVideoView() }
+        }
+        val p = ensurePlayer()
+        if (rebuild) {
+            refreshVisibility()
+            applyFit()
+            applyFx()
+            ensureVideoOutput(1500L)
         }
         adaptiveEngine.beginSession()
         lastAdaptiveReportAt = 0L
@@ -1474,17 +1482,27 @@ class NativeVideo(
     private fun recreateVideoView(p: ExoPlayer) {
         runCatching {
             val old = tex
-            if (useTex && old != null) {
-                p.clearVideoTextureView(old)
-                holder.removeView(old)
-                tex = null
-                p.setVideoTextureView(prepareTextureView())
-                applyFit()
-                applyFx()
-            } else {
-                surface.visibility = View.GONE
-                surface.visibility = View.VISIBLE
-            }
+            if (useTex && old != null) p.clearVideoTextureView(old) else p.clearVideoSurfaceView(surface)
+            newVideoView()
+            val t = tex
+            if (useTex && t != null) p.setVideoTextureView(t) else p.setVideoSurfaceView(surface)
+            applyFit()
+            applyFx()
+        }
+    }
+    // Eski görünümü gizle-göster yapmak yetmiyor: görünümü kaldırıp yenisini ekle
+    private fun newVideoView() {
+        val old = tex
+        if (useTex && old != null) {
+            holder.removeView(old)
+            tex = null
+            prepareTextureView()
+        } else {
+            val i = holder.indexOfChild(surface).coerceAtLeast(0)
+            holder.removeView(surface)
+            surface = SurfaceView(act)
+            holder.addView(surface, i, FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT, Gravity.CENTER))
         }
     }
     private fun verifyFrame(gen: Int, stamp: Int, waits: Int) {

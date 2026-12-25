@@ -1815,6 +1815,7 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
         fun enterPip(): Boolean {
             pipLastError = ""
             lastPipFailure = ""
+            if (inPip()) return true
             if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
                 pipLastError = "Android 8.0 veya üzeri gerekli"
                 return false
