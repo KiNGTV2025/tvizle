@@ -232,8 +232,8 @@ open class MainActivity : com.lagradost.cloudstream3.MainActivity() {
         }
                                                                                                                                                      
         private const val PAGE_CACHE_FIRST = true
-        private const val PAGE_RETRY_WINDOW_MS = 40_000L
-        private const val PAGE_WAIT_S = 60L
+        private const val PAGE_RETRY_WINDOW_MS = 90_000L
+        private const val PAGE_WAIT_S = 125L
         private const val REQ_INSTALL_SRC = 4104
                                                                                                                                         
         private const val USE_BUILTIN_PLAYER = true

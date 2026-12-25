@@ -42,7 +42,10 @@ object SecurePage {
     @Synchronized
     fun load(ctx: Context, blobUrl: String, keyUrls: List<String>, appSecret: String, certSha: String, cacheFirst: Boolean = false, onUpdated: (() -> Unit)? = null): ByteArray? {
         if (cacheFirst) {
-            val cached = runCatching { loadCached(ctx) }.getOrNull()
+            val cached = runCatching { loadCached(ctx) }
+                .onFailure { CrashReporter.appendOnvoLog(ctx, "PAGE_CACHE_FAIL", it.toString()) }
+                .getOrNull()
+            if (cached == null) CrashReporter.appendOnvoLog(ctx, "PAGE_CACHE_MISS", "pg=${File(ctx.filesDir, ".pg").exists()}")
             if (cached != null) {
                 if (!refreshing) {
                     refreshing = true
