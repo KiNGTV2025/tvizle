@@ -2113,6 +2113,17 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
             }
         }
         @JavascriptInterface
+        fun getAutoInstall(): Boolean = this@MainActivity.getSharedPreferences("umittv", MODE_PRIVATE).getBoolean("upd_autoinstall", false)
+        @JavascriptInterface
+        fun setAutoInstall(on: Boolean) {
+            runOnUiThread {
+                val u = web.url
+                if (u == null || !u.startsWith(REMOTE_URL)) return@runOnUiThread
+                this@MainActivity.getSharedPreferences("umittv", MODE_PRIVATE).edit().putBoolean("upd_autoinstall", on).apply()
+                if (on) maybeAutoInstall()
+            }
+        }
+        @JavascriptInterface
         fun checkUpdateNow() {
             runOnUiThread {
                 val u = web.url
@@ -3732,7 +3743,8 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
             sp.edit().remove("upd_snooze_until").remove("upd_snooze_code").remove("upd_dismissed").apply()                                         
             updLaterCode = 0
             toastUpd("Güncelleme kontrol ediliyor…")
-        } else if (now - last < UPDATE_CHECK_MIN_GAP_MS || pendingDownloadId != -1L || updArgs != null) return
+        } else if ((updCheckedThisLaunch && now - last < UPDATE_CHECK_MIN_GAP_MS) || pendingDownloadId != -1L || updArgs != null) return
+        updCheckedThisLaunch = true
         sp.edit().putLong("upd_last_check", now).apply()
         Thread {
             try {
@@ -3785,10 +3797,11 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
                         diagText(remoteCode, vName, src, wHttp, gHttp, url.isNotBlank(), null))
                     return@Thread
                 }
-                if (sp.getInt("upd_dismissed", 0) >= remoteCode) return@Thread
-                if (!manual && remoteCode == updLaterCode) return@Thread
+                val quiet = !manual && updateMode() == "manual"
+                if (!quiet && sp.getInt("upd_dismissed", 0) >= remoteCode) return@Thread
+                if (!manual && !quiet && remoteCode == updLaterCode) return@Thread
                                                                                                                        
-                if (System.currentTimeMillis() < sp.getLong("upd_snooze_until", 0L) && remoteCode <= sp.getInt("upd_snooze_code", 0)) return@Thread
+                if (!quiet && System.currentTimeMillis() < sp.getLong("upd_snooze_until", 0L) && remoteCode <= sp.getInt("upd_snooze_code", 0)) return@Thread
                 val code = remoteCode; val u = url; val n = vName; val sz = sizeB; val nt = notes
                 updExpectedSha = if (src == "Worker" && UpdateUtil.isValidSha256(sha)) sha else ""
                 runOnUiThread {
@@ -3860,6 +3873,7 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
         host.addView(tv, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
             Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { topMargin = sbH + dp(10) })
         updNoticeView = tv
+        playUpdateChime()
         tv.animate().alpha(1f).setDuration(200).start()
         uiHandler.postDelayed({
             tv.animate().alpha(0f).setDuration(300).withEndAction {
@@ -3870,6 +3884,19 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
 
                                                                                                                                          
     private fun checkUpdateNow() { maybeCheckForUpdate(true) }
+    private var updCheckedThisLaunch = false
+    private var updAutoCode = -1
+    /** "Otomatik kur" açıksa indirme bitince kurulum ekranını kendiliğinden açar (sürüm başına bir kez). */
+    private fun maybeAutoInstall(tries: Int = 0) {
+        uiHandler.postDelayed({
+            if (isFinishing || !getSharedPreferences("umittv", MODE_PRIVATE).getBoolean("upd_autoinstall", false)) return@postDelayed
+            val code = updArgs?.code ?: return@postDelayed
+            if (updState != UPD_READY || updAutoCode == code) return@postDelayed
+            if (!hasWindowFocus()) { if (tries < 60) maybeAutoInstall(tries + 1); return@postDelayed }
+            updAutoCode = code
+            onUpdPrimaryClick()
+        }, 1500L)
+    }
 
                                                                     
     private var updBanner: View? = null                                                           
@@ -3912,6 +3939,7 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
         }
     }
     private var updFocusables: List<View> = emptyList()
+    private var updIBtn: View? = null
     private var updBusy = false
     private var updHidden = false                                                               
     private var updState = UPD_IDLE
@@ -4115,6 +4143,8 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
             updNotesDlg = dlg
             dlg.show()
             ok.requestFocus()
+            // uzun notlarda kumanda ok tuşlarıyla kaydırılabilsin
+            sc.post { if (sc.canScrollVertically(1)) sc.requestFocus() }
         }
     }
 
@@ -4207,6 +4237,22 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
         }
         noSysHighlight(xBtn)
         row.addView(xBtn, row.indexOfChild(priBtn), android.widget.LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(48)).apply { rightMargin = dp(6) })
+        // "i": sürüm bilgisinin tamamı (kumanda ve dokunmatik)
+        val iBtn = android.widget.TextView(this).apply {
+            text = "i"; textSize = 20f; gravity = Gravity.CENTER
+            setTypeface(android.graphics.Typeface.SERIF, android.graphics.Typeface.BOLD_ITALIC); setTextColor(thText)
+            contentDescription = "Sürüm bilgisi"; isFocusable = true; isClickable = true
+            val ring = { focused: Boolean -> GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setStroke(dp(if (focused) 3 else 1), if (focused) thAcc else withAlpha(thText, 0.45f))
+            } }
+            background = ring(false)
+            setOnFocusChangeListener { v, f -> v.background = ring(f); v.animate().scaleX(if (f) 1.12f else 1f).scaleY(if (f) 1.12f else 1f).setDuration(120).start() }
+            setOnClickListener { showUpdNotes("ÜmitTV $verLabel", notes.trim().ifBlank { "Yeni sürüm yayınlandı." }) }
+        }
+        noSysHighlight(iBtn)
+        updIBtn = iBtn
+        row.addView(iBtn, row.indexOfChild(xBtn), android.widget.LinearLayout.LayoutParams(dp(40), dp(40)).apply { rightMargin = dp(8) })
         fun laterBg(f: Boolean) = GradientDrawable().apply {
             setColor(withAlpha(thText, if (f) 0.24f else 0.10f)); cornerRadius = dp(24).toFloat()
             if (f) setStroke(dp(3), thText)
@@ -4350,10 +4396,11 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
         }
         x.visibility = if (st == UPD_READY) View.VISIBLE else View.GONE
         updThemeApply?.invoke()
+        if (st == UPD_READY) maybeAutoInstall()
         uiHandler.removeCallbacks(updCollapse)
         if (st == UPD_DL) uiHandler.postDelayed(updCollapse, 4000L)
         val info = updInfoBtn
-        updFocusables = listOfNotNull(info, x.takeIf { it.visibility == View.VISIBLE }, pri.takeIf { it.visibility == View.VISIBLE })
+        updFocusables = listOfNotNull(info, updIBtn, x.takeIf { it.visibility == View.VISIBLE }, pri.takeIf { it.visibility == View.VISIBLE })
         if (st == UPD_READY) x.requestFocus() else if (pri.visibility == View.VISIBLE) pri.requestFocus() else (updCard ?: info)?.requestFocus()                                 
     }
 
@@ -4486,7 +4533,7 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
                 }
                 val t = AudioTrack.Builder()
                     .setAudioAttributes(AudioAttributes.Builder()
-                        .setUsage(AudioAttributes.USAGE_NOTIFICATION)
+                        .setUsage(AudioAttributes.USAGE_MEDIA)
                         .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build())
                     .setAudioFormat(AudioFormat.Builder()
                         .setEncoding(AudioFormat.ENCODING_PCM_16BIT)

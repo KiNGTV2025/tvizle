@@ -1,2 +1,8 @@
-Slider ve kısa videolarda ortadaki YouTube butonu gizlendi
-Videolar daha erken başlıyor
+ÜmitTV 48.5
+
+• Güncellemeyi otomatik kur seçeneği eklendi (Ayarlar)
+• Manuel güncellemede yeni sürüm bilgisi her açılışta sesli gösterilir
+• Güncelleme penceresinin sesi geri geldi
+• Güncelleme penceresine sürüm bilgisi için "i" düğmesi eklendi
+• Slider ve kısa videolarda ortadaki YouTube düğmesi gizlendi
+• Videolar daha hızlı başlıyor
