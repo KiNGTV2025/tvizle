@@ -1863,6 +1863,23 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
         @JavascriptInterface fun boostSupported(): Boolean = true
         @JavascriptInterface fun getBoost(): Int = UmitBoost.percent
         @JavascriptInterface fun setBoost(p: Int) { UmitBoost.save(this@MainActivity, p) }
+        /* Cihazın gerçek medya sesi. Basamak 0 ise (sabit ses, ör. bazı HDMI kutuları) sayfa eski davranışa döner. */
+        @JavascriptInterface fun getDeviceSteps(): Int = runCatching {
+            val am = getSystemService(AUDIO_SERVICE) as android.media.AudioManager
+            if (am.isVolumeFixed) 0 else am.getStreamMaxVolume(android.media.AudioManager.STREAM_MUSIC)
+        }.getOrDefault(0)
+        @JavascriptInterface fun getDeviceVolume(): Int = runCatching {
+            val am = getSystemService(AUDIO_SERVICE) as android.media.AudioManager
+            val max = am.getStreamMaxVolume(android.media.AudioManager.STREAM_MUSIC).coerceAtLeast(1)
+            Math.round(am.getStreamVolume(android.media.AudioManager.STREAM_MUSIC) * 100f / max)
+        }.getOrDefault(100)
+        @JavascriptInterface fun setDeviceVolume(percent: Int) {
+            runCatching {
+                val am = getSystemService(AUDIO_SERVICE) as android.media.AudioManager
+                val max = am.getStreamMaxVolume(android.media.AudioManager.STREAM_MUSIC)
+                am.setStreamVolume(android.media.AudioManager.STREAM_MUSIC, Math.round(percent.coerceIn(0, 100) * max / 100f), 0)
+            }
+        }
         @JavascriptInterface fun fxSupported(): Boolean = true
         @JavascriptInterface fun fxSetEq(band: Int, db: Double) { UmitAudioFx.setEq(band, db.toFloat()) }
         @JavascriptInterface fun fxSetTrim(g: Double) { UmitAudioFx.setTrim(g.toFloat()) }
