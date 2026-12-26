@@ -1,8 +1,8 @@
-ÜmitTV 48.5
+ÜmitTV 48.7
 
 • Güncellemeyi otomatik kur seçeneği eklendi (Ayarlar)
 • Manuel güncellemede yeni sürüm bilgisi her açılışta sesli gösterilir
 • Güncelleme penceresinin sesi geri geldi
 • Güncelleme penceresine sürüm bilgisi için "i" düğmesi eklendi
-• Slider ve kısa videolarda ortadaki YouTube düğmesi gizlendi
+• Slider ve kısa videolarda ortadaki düğmesi gizlendi
 • Videolar daha hızlı başlıyor
