@@ -1,3 +1,2 @@
-Güncelleme kapsülü yenilendi: küçük kapsül, sonra kur, kaldığı yerden devam
-Uygulama ikonu telefon ve tablette artık kesilmiyor
-Küçük kapsül kumandada MENÜ tuşuyla büyür
+Slider ve kısa videolarda ortadaki YouTube butonu gizlendi
+Videolar daha erken başlıyor

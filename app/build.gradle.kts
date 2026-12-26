@@ -25,8 +25,8 @@ android {
         applicationId = "com.umitm0d.tvizle"
         minSdk = 26                          
         targetSdk = 30
-        versionCode = (project.findProperty("vcode") as String?)?.toIntOrNull() ?: 4803
-        versionName = (project.findProperty("vname") as String?) ?: "48.3"
+        versionCode = (project.findProperty("vcode") as String?)?.toIntOrNull() ?: 4804
+        versionName = (project.findProperty("vname") as String?) ?: "48.4"
                                                                                                              
         val appSec = appHmacSecret
         val appSecEnc = Base64.getEncoder().encodeToString(
@@ -90,6 +90,7 @@ dependencies {
                                                               
     implementation("androidx.car.app:app:1.7.0")
     implementation("androidx.lifecycle:lifecycle-common:2.6.2")
+    implementation("androidx.webkit:webkit:1.12.1")
     implementation("androidx.core:core-ktx:1.13.1")
     implementation("androidx.profileinstaller:profileinstaller:1.4.1")                                                                                 
     implementation("com.google.android.gms:play-services-code-scanner:16.1.0")                                                 

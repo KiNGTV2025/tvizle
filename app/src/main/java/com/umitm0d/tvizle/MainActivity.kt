@@ -733,6 +733,22 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
         }.start()
     }
 
+    /** Slider ve kısa videolardaki (controls=0) YouTube orta butonunu çerçevenin içinde gizler. */
+    private fun hideYouTubeCenterButton() {
+        if (!androidx.webkit.WebViewFeature.isFeatureSupported(androidx.webkit.WebViewFeature.DOCUMENT_START_SCRIPT)) return
+        val js = """
+            (function(){
+              var h=location.hostname;
+              if(!/(^|\.)youtube(-nocookie)?\.com$/.test(h)){window.__umitYtHide=1;return;}
+              if(location.pathname.indexOf('/embed/')!==0||!/[?&]controls=0(&|$)/.test(location.search))return;
+              var s=document.createElement('style');
+              s.textContent='body *{visibility:hidden!important}video,.ytp-caption-window-container,.ytp-caption-window-container *{visibility:visible!important}';
+              (document.head||document.documentElement).appendChild(s);
+            })();
+        """.trimIndent()
+        runCatching { androidx.webkit.WebViewCompat.addDocumentStartJavaScript(web, js, setOf("*")) }
+    }
+
     @SuppressLint("SetJavaScriptEnabled")
     @Suppress("DEPRECATION")
     override fun onCreate(b: Bundle?) {
@@ -823,6 +839,7 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
         }
 
                                                                                                        
+        hideYouTubeCenterButton()
         web.addJavascriptInterface(SpeechBridge(), "UmitNative")
                                                                                                  
         companionBridge = NativeCompanionBridge(this, { trustedForBridge() }, { onTvDevice })
