@@ -1,8 +1,8 @@
-ÜmitTV 48.7
+ÜmitTV 48.8
 
-• Güncellemeyi otomatik kur seçeneği eklendi (Ayarlar)
-• Manuel güncellemede yeni sürüm bilgisi her açılışta sesli gösterilir
-• Güncelleme penceresinin sesi geri geldi
-• Güncelleme penceresine sürüm bilgisi için "i" düğmesi eklendi
-• Slider ve kısa videolarda ortadaki düğmesi gizlendi
-• Videolar daha hızlı başlıyor
+• Klavyede "Yapıştır" artık telefonun panosundan yapıştırıyor
+• Kartlı "Pano" ekranı ve "Geri al" düğmesi eklendi
+• Klavye aşağı kaydırınca kapanıyor
+• Klavye hafifletildi; TV box'ta tuş sesi kapalı geliyor
+• Klavye açılınca "q" tuşu seçili gelmiyor
+• "Kaldığın yerden devam et" kartı açılışta yalnızca bir kez gösteriliyor

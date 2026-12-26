@@ -893,6 +893,18 @@ a{background:#ff8a1f;color:#140b05;padding:14px 32px;border-radius:12px;font-wei
         }
                                                                                                                    
         web.addJavascriptInterface(VideoBridge(), "UmitVideo")
+        // Sanal klavye "Yapıştır": WebView panoyu okuyamadığı için native köprü
+        web.addJavascriptInterface(object {
+            @JavascriptInterface
+            fun get(): String {
+                if (!trustedForBridge()) return ""
+                return runCatching {
+                    val cm = getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                    cm.primaryClip?.takeIf { it.itemCount > 0 }
+                        ?.getItemAt(0)?.coerceToText(applicationContext)?.toString()?.take(2000) ?: ""
+                }.getOrDefault("")
+            }
+        }, "UmitClip")
                                                                                 
         runCatching { com.umitm0d.tvizle.cs.CsEngine.init(this) }
         web.addJavascriptInterface(
