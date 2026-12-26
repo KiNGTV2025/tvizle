@@ -1,4 +1,4 @@
-ÜmitTV 48.8
+ÜmitTV 48.9
 
 • Klavyede "Yapıştır" artık telefonun panosundan yapıştırıyor
 • Kartlı "Pano" ekranı ve "Geri al" düğmesi eklendi
@@ -6,3 +6,5 @@
 • Klavye hafifletildi; TV box'ta tuş sesi kapalı geliyor
 • Klavye açılınca "q" tuşu seçili gelmiyor
 • "Kaldığın yerden devam et" kartı açılışta yalnızca bir kez gösteriliyor
+• Çalışmayan eklentiler türüne göre gruplandı
+• Bazı eklentilerin yüklenmesini engelleyen hatalar için düzeltme
