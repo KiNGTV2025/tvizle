@@ -1,3 +1,8 @@
-Güncelleme kapsülü yenilendi: küçük kapsül, sonra kur, kaldığı yerden devam
-Uygulama ikonu telefon ve tablette artık kesilmiyor
-Küçük kapsül kumandada MENÜ tuşuyla büyür
+ÜmitTV 48.5
+
+• Güncellemeyi otomatik kur seçeneği eklendi (Ayarlar)
+• Manuel güncellemede yeni sürüm bilgisi her açılışta sesli gösterilir
+• Güncelleme penceresinin sesi geri geldi
+• Güncelleme penceresine sürüm bilgisi için "i" düğmesi eklendi
+• Slider ve kısa videolarda ortadaki YouTube düğmesi gizlendi
+• Videolar daha hızlı başlıyor
